@@ -1,0 +1,113 @@
+import pytest
+
+from src.core.grading import calc_percent, clean_answers, grade, rank
+from src.core.key_parser import KeyParseError, parse_key, parse_quick_submission, parse_quick_test
+from src.core.normalize import answers_match, normalize
+from src.core.test_draft import DraftError, from_manual, from_quick_key, parse_test_json
+
+
+# ── key_parser ──
+def test_quick_test_letters():
+    assert parse_quick_test("Algebra+ABCDab") == ("Algebra", {1: "a", 2: "b", 3: "c", 4: "d", 5: "a", 6: "b"})
+
+def test_quick_test_numbered_and_title_with_digits():
+    title, key = parse_quick_test("11-A Algebra + 1a 2B 3c")
+    assert title == "11-A Algebra" and key == {1: "a", 2: "b", 3: "c"}
+
+def test_quick_test_not_matching():
+    assert parse_quick_test("salom") is None
+
+def test_quick_test_gap_rejected():
+    with pytest.raises(KeyParseError, match="Tushib qolgan: 2"):
+        parse_quick_test("T+1a3b")
+
+def test_bad_letter():
+    with pytest.raises(KeyParseError, match="F"):
+        parse_key("abf", require_contiguous=True)
+
+def test_submission_formats():
+    assert parse_quick_submission("13*abcd") == (13, {1: "a", 2: "b", 3: "c", 4: "d"})
+    assert parse_quick_submission(" 13 * 1a 5C ") == (13, {1: "a", 5: "c"})
+    assert parse_quick_submission("13+abcd") is None
+
+
+# ── normalize ──
+@pytest.mark.parametrize("given,accepted", [
+    ("0.5", ["1/2"]), ("1/2", ["0.5"]), ("2/4", ["1/2"]), ("0,75", ["3/4"]),
+    ("√2", ["sqrt(2)"]), ("x²", ["x^2"]), ("\\frac{3}{4}", ["0.75"]), ("π", ["pi"]),
+    (" -3 ", ["−3"]), ("X ≥ 2", ["x>=2"]), ("$\\sqrt{3}$", ["√3"]),
+])
+def test_answers_match(given, accepted):
+    assert answers_match(given, accepted)
+
+@pytest.mark.parametrize("given,accepted", [("0.33", ["1/3"]), ("2", ["-2"]), ("", ["0"]), ("1/0", ["1"])])
+def test_answers_no_match(given, accepted):
+    assert not answers_match(given, accepted)
+
+def test_superscript_not_flattened():
+    assert normalize("x²") == "x^2" and normalize("x²") != normalize("x2")
+
+
+# ── grading ──
+def test_grade_mixed():
+    key = {"1": ["a"], "2": ["3/4", "0.75"], "3": ["c"]}
+    r = grade({"1": "A", "2": "0,75"}, key, "coc")
+    assert (r.correct, r.total, r.wrong, r.percent) == (2, 3, [3], 66.7)
+
+def test_clean_answers_filters():
+    out = clean_answers({"1": "E", "2": "zz", "3": "  ", "9": "a", "x": "a", "4": "b"}, "cocc", "5054")
+    assert out == {"1": "e", "2": "zz", "4": "b"}
+    assert clean_answers({"1": "e"}, "c", "4") == {}  # 4 variantli savolda E yo'q
+
+def test_percent_bonus_capped():
+    assert calc_percent(29, 5, 30) == 100.0 and calc_percent(0, -2, 10) == 0.0
+
+def test_rank_ties():
+    subs = [{"percent": 90, "submitted_at": 2}, {"percent": 100, "submitted_at": 3}, {"percent": 90, "submitted_at": 1},
+            {"percent": 50, "submitted_at": 1}]
+    assert [p for p, _ in rank(subs)] == [1, 2, 2, 4]
+
+
+# ── drafts ──
+SAMPLE = """Mana test:
+```json
+{
+  "title": "Kvadrat tenglamalar",
+  "keyboard_type": "math",
+  "questions": [
+    {"num": 2, "type": "open", "text": "$\\\\frac{1}{2}+\\\\frac{1}{4}$", "answer": ["3/4", "0.75"]},
+    {"num": 1, "type": "choice", "text": "$x^2-5x+6=0$", "options": {"A": "5", "B": "6", "C": "-5", "D": "1"}, "answer": "a"},
+  ]
+}
+```"""
+
+def test_json_import_ok():
+    d = parse_test_json(SAMPLE)
+    assert d.title == "Kvadrat tenglamalar" and d.keyboard_type == "math"
+    assert d.question_types == "co" and d.options_count == "40"
+    assert d.key == {"1": ["a"], "2": ["3/4", "0.75"]}
+    assert d.questions[0]["options"]["D"] == "1" and "answer" not in d.questions[0]
+
+def test_json_import_errors():
+    bad = '{"title":"T","questions":[{"type":"choice","options":{"A":"1","B":"2"},"answer":"F"},{"type":"open"}]}'
+    with pytest.raises(DraftError) as e:
+        parse_test_json(bad)
+    assert any("1-savol" in m and "F" in m for m in e.value.errors)
+    assert any("2-savol" in m for m in e.value.errors)
+
+def test_json_import_duplicate_num():
+    with pytest.raises(DraftError, match="takrorlangan"):
+        parse_test_json('{"questions":[{"num":1,"answer":"x"},{"num":1,"answer":"y"}]}')
+
+def test_json_answer_sheet_only():
+    d = parse_test_json('{"title":"T","questions":[{"type":"open","answer":"5"}]}')
+    assert d.questions is None and d.has_text is False
+
+def test_manual_and_quick():
+    d = from_manual({"title": "M", "keyboard_type": "math",
+                     "questions": [{"type": "choice", "answer": "B"}, {"type": "open", "answers": ["1/2", "0.5"]}]})
+    assert d.question_types == "co" and d.key["1"] == ["b"]
+    with pytest.raises(DraftError):
+        from_manual({"title": "M", "questions": [{"type": "choice"}]})
+    q = from_quick_key("Q", {1: "a", 2: "e"})
+    assert q.key == {"1": ["a"], "2": ["e"]} and q.options_count == "55"

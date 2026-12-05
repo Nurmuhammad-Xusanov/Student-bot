@@ -1,0 +1,291 @@
+"""Bot + API'ning to'liq sikli Firestore emulyatorida.
+
+Ishga tushirish:
+    npx firebase-tools emulators:start --only firestore --project demo-testbot
+    FIRESTORE_EMULATOR_HOST=127.0.0.1:8085 .venv/bin/python -m pytest tests/test_integration.py -q
+Telegram API chaqiruvlari soxta sessiya orqali ushlanadi (tarmoqqa hech narsa ketmaydi).
+"""
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import html
+import hmac
+import json
+import os
+import re
+import time
+from urllib.parse import urlencode
+
+import pytest
+
+pytestmark = pytest.mark.skipif(not os.environ.get("FIRESTORE_EMULATOR_HOST"), reason="Firestore emulyatori kerak")
+
+TOKEN = "123456:TEST-token"
+os.environ.update(BOT_TOKEN=TOKEN, BOT_USERNAME="test_bot", PUBLIC_URL="https://x.vercel.app",
+                  SUPER_ADMIN_ID="1", WEBHOOK_SECRET="whsecret", CRON_SECRET="cron", SETUP_KEY="setup")
+
+from aiogram import Bot  # noqa: E402
+from aiogram.client.session.base import BaseSession  # noqa: E402
+from aiogram.methods import AnswerCallbackQuery, TelegramMethod  # noqa: E402
+from aiogram.types import Chat, Message  # noqa: E402
+
+ADMIN, TEACHER, STUDENT, OUTSIDER, TEACHER2 = 1, 2, 3, 4, 5
+
+
+class FakeSession(BaseSession):
+    def __init__(self) -> None:
+        super().__init__()
+        self.calls: list[dict] = []
+        self._mid = 100
+
+    async def make_request(self, bot, method: TelegramMethod, timeout=None):
+        data = method.model_dump()
+        self.calls.append({"method": type(method).__name__, **data})
+        if isinstance(method, AnswerCallbackQuery) or type(method).__name__ in {"EditMessageReplyMarkup"}:
+            return True
+        self._mid += 1
+        return Message(message_id=self._mid, date=int(time.time()),
+                       chat=Chat(id=data.get("chat_id") or 0, type="private"), text=data.get("text"))
+
+    async def stream_content(self, *a, **kw):
+        yield b""
+
+    async def close(self) -> None:
+        pass
+
+    def texts(self, chat_id: int) -> list[str]:
+        return [html.unescape(c.get("text") or c.get("caption") or "") for c in self.calls if c.get("chat_id") == chat_id]
+
+    def last(self, chat_id: int) -> str:
+        t = self.texts(chat_id)
+        return t[-1] if t else ""
+
+    def clear(self) -> None:
+        self.calls.clear()
+
+
+@pytest.fixture(scope="module")
+def env():
+    import src.bot.loader as loader
+    from src.db import client
+
+    # Emulyatorni tozalash
+    import urllib.request
+    host = os.environ["FIRESTORE_EMULATOR_HOST"]
+    req = urllib.request.Request(f"http://{host}/emulator/v1/projects/demo-testbot/databases/(default)/documents",
+                                 method="DELETE")
+    urllib.request.urlopen(req)
+    client._db = None
+
+    session = FakeSession()
+    bot = Bot(TOKEN, session=session)
+    loader.make_bot = lambda: bot  # API endpointlari ham shu soxta botni ishlatadi
+    return loader.dp, bot, session
+
+
+_uid = 1000
+
+
+def _user(uid: int) -> dict:
+    return {"id": uid, "is_bot": False, "first_name": f"U{uid}", "username": f"user{uid}"}
+
+
+def msg_update(uid: int, text: str | None = None, document: dict | None = None) -> dict:
+    global _uid
+    _uid += 1
+    m = {"message_id": _uid, "date": int(time.time()), "chat": {"id": uid, "type": "private"}, "from": _user(uid)}
+    if text is not None:
+        m["text"] = text
+        if text.startswith("/"):
+            m["entities"] = [{"type": "bot_command", "offset": 0, "length": len(text.split()[0])}]
+    if document:
+        m["document"] = document
+    return {"update_id": _uid, "message": m}
+
+
+def cb_update(uid: int, data: str) -> dict:
+    global _uid
+    _uid += 1
+    return {"update_id": _uid, "callback_query": {
+        "id": str(_uid), "from": _user(uid), "chat_instance": "x", "data": data,
+        "message": {"message_id": 1, "date": int(time.time()), "chat": {"id": uid, "type": "private"},
+                    "from": {"id": 123456, "is_bot": True, "first_name": "bot"}, "text": "..."}}}
+
+
+def feed(env, update: dict) -> None:
+    from aiogram.types import Update
+    dp, bot, _ = env
+    asyncio.run(dp.feed_update(bot, Update.model_validate(update, context={"bot": bot})))
+
+
+def buttons(session: FakeSession, chat_id: int) -> list[tuple[str, str]]:
+    """Oxirgi tugmali xabardagi (matn, callback_data) juftliklari."""
+    for c in reversed(session.calls):
+        if c.get("chat_id") == chat_id and c.get("reply_markup") and "inline_keyboard" in c["reply_markup"]:
+            return [(b["text"], b.get("callback_data") or "") for row in c["reply_markup"]["inline_keyboard"]
+                    for b in row]
+    return []
+
+
+def init_data(uid: int) -> str:
+    fields = {"auth_date": str(int(time.time())), "query_id": "q", "user": json.dumps(_user(uid))}
+    check = "\n".join(f"{k}={v}" for k, v in sorted(fields.items()))
+    secret = hmac.new(b"WebAppData", TOKEN.encode(), hashlib.sha256).digest()
+    fields["hash"] = hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()
+    return urlencode(fields)
+
+
+@pytest.fixture(scope="module")
+def api(env):
+    from fastapi.testclient import TestClient
+    from src.main import app
+    c = TestClient(app)
+
+    def call(method: str, path: str, uid: int, **kw):
+        return c.request(method, path, headers={"X-Telegram-Init-Data": init_data(uid)}, **kw)
+    return call
+
+
+def register(env, uid: int, name: str, payload: str = "") -> None:
+    feed(env, msg_update(uid, f"/start {payload}".strip()))
+    feed(env, msg_update(uid, name))
+
+
+def test_full_flow(env, api):
+    from src.db import repo
+    dp, bot, s = env
+    run = asyncio.run
+
+    # 1) Super-admin ro'yxatdan o'tadi
+    feed(env, msg_update(ADMIN, "salom"))  # ro'yxatdan o'tmagan → ism so'raladi
+    assert "Ism va familiyangizni" in s.last(ADMIN)
+    feed(env, msg_update(ADMIN, "Admin Bek"))
+    assert "Super-admin" in s.last(ADMIN)
+
+    # 2) /gen_teacher → bir martalik havola → ustoz
+    feed(env, msg_update(ADMIN, "/gen_teacher"))
+    token = re.search(r"start=teach_([\w-]+)", s.last(ADMIN)).group(1)
+    register(env, TEACHER, "Ustoz Aliyev", f"teach_{token}")
+    assert "ustoz huquqi berildi" in s.last(TEACHER)
+    assert run(repo.get_user(TEACHER))["role"] == "teacher"
+    register(env, OUTSIDER, "Begona Odam", f"teach_{token}")
+    assert "allaqachon ishlatilgan" in s.last(OUTSIDER)
+    assert run(repo.get_user(OUTSIDER))["role"] == "student"
+
+    # O'quvchi ustoz buyrug'ini bajara olmaydi
+    feed(env, msg_update(OUTSIDER, "/admin"))
+    assert "Tushunmadim" in s.last(OUTSIDER)
+
+    # 3) Guruh yaratish → o'quvchi havola orqali qo'shiladi
+    feed(env, cb_update(TEACHER, "g:new:-:0"))
+    feed(env, msg_update(TEACHER, "11-A Matematika"))
+    assert "Guruh yaratildi" in s.last(TEACHER)
+    group = run(repo.list_owner_groups(TEACHER))[0]
+    register(env, STUDENT, "Ali Valiyev", f"grp_{group['invite_code']}")
+    assert "guruhiga qo'shildingiz" in s.last(STUDENT)
+    feed(env, msg_update(STUDENT, f"/start grp_{group['invite_code']}"))
+    assert "allaqachon" in s.last(STUDENT)
+
+    # 4) Tezkor kalit → guruhga biriktirish
+    feed(env, msg_update(TEACHER, "Algebra+abcd"))
+    btns = dict(buttons(s, TEACHER))
+    feed(env, cb_update(TEACHER, btns["🏫 11-A Matematika (uyga vazifa)"]))
+    t1 = run(repo.list_owner_tests(TEACHER))[0]
+    assert t1["group_id"] == group["id"] and t1["question_types"] == "cccc"
+
+    # 5) Guruhda bo'lmagan o'quvchi yecha olmaydi; a'zo yechadi; ikkinchi marta — yo'q
+    feed(env, msg_update(OUTSIDER, f"{t1['code']}*abcd"))
+    assert "guruh a'zolari uchun" in s.last(OUTSIDER)
+    s.clear()
+    feed(env, msg_update(STUDENT, f"{t1['code']}*abca"))
+    assert "3/4 — 75%" in s.last(STUDENT) and "4. siz: A ❌" in s.last(STUDENT)
+    assert "Ali Valiyev" in s.last(TEACHER) and "Yechganlar: 1/1" in s.last(TEACHER)
+    feed(env, msg_update(STUDENT, f"{t1['code']}*abcd"))
+    assert "allaqachon yechgansiz" in s.last(STUDENT)
+
+    # 6) Bildirishnomani test panelidan o'chirish
+    feed(env, cb_update(TEACHER, f"t:tg_notify:{t1['id']}:0"))
+    assert run(repo.get_test(t1["id"]))["notify"] is False
+
+    # 7) JSON import (ochiq test) → boshqa o'quvchi Mini App orqali yechadi
+    js = json.dumps({"title": "Kasrlar", "keyboard_type": "math", "questions": [
+        {"type": "choice", "text": "$1+1$", "options": {"A": "2", "B": "3"}, "answer": "A"},
+        {"type": "open", "text": "$\\frac12+\\frac14$", "answer": ["3/4"]}]})
+    feed(env, msg_update(TEACHER, js))
+    feed(env, cb_update(TEACHER, dict(buttons(s, TEACHER))["🌐 Ochiq test (kodni bilgan har kim)"]))
+    t2 = run(repo.list_owner_tests(TEACHER))[0]
+    assert t2["title"] == "Kasrlar" and t2["has_text"]
+
+    r = api("GET", f"/api/tests/by-code/{t2['code']}", OUTSIDER)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["access"]["ok"] and body["questions"][1]["text"].startswith("$")
+    assert "answer" not in json.dumps(body["questions"]) and "key" not in body  # kalit chiqib ketmaydi
+    r = api("POST", f"/api/tests/by-code/{t2['code']}/submit", OUTSIDER, json={"answers": {"1": "a", "2": "0,75"}})
+    assert r.status_code == 200, r.text
+    assert r.json()["submission"]["percent"] == 100.0
+    r = api("POST", f"/api/tests/by-code/{t2['code']}/submit", OUTSIDER, json={"answers": {"1": "a"}})
+    assert r.status_code == 409
+
+    # 8) Mini App: o'quvchi ustoz endpointlariga kira olmaydi; imzosiz so'rov rad etiladi
+    assert api("GET", "/api/tests/mine", STUDENT).status_code == 403
+    from fastapi.testclient import TestClient
+    from src.main import app
+    assert TestClient(app).get("/api/me", headers={"X-Telegram-Init-Data": "user=%7B%22id%22%3A2%7D&hash=bad"}).status_code == 401
+
+    # 9) Jurnal matritsasi
+    m = api("GET", f"/api/groups/{group['id']}/matrix", TEACHER).json()
+    row = m["students"][0]
+    assert row["name"] == "Ali Valiyev" and row["cells"][t1["id"]]["percent"] == 75.0 and row["done"] == 1
+
+    # 10) Student Inspector: ruxsat qoidalari
+    register(env, TEACHER2, "Ikkinchi Ustoz")
+    run(repo.set_role(TEACHER2, "teacher"))
+    assert api("GET", f"/api/students/{STUDENT}", TEACHER).status_code == 200
+    assert api("GET", f"/api/students/{OUTSIDER}", TEACHER).status_code == 200  # ochiq testini yechgan
+    assert api("GET", f"/api/students/{STUDENT}", TEACHER2).status_code == 403  # begona ustoz
+    assert api("GET", f"/api/students/{STUDENT}", ADMIN).status_code == 200     # super-admin hammasini
+    found = api("GET", "/api/students/search?q=vali", TEACHER).json()["students"]
+    assert [f["id"] for f in found] == [STUDENT]
+    assert api("GET", "/api/students/search?q=vali", TEACHER2).json()["students"] == []
+    det = api("GET", f"/api/students/{STUDENT}/tests/{t1['id']}", TEACHER).json()
+    assert [q["ok"] for q in det["questions"]] == [True, True, True, False]
+
+    # 11) Ball qo'shish
+    sid = repo.submission_id(t1["id"], STUDENT)
+    r = api("POST", f"/api/submissions/{sid}/bonus", TEACHER, json={"delta": 1})
+    assert r.json()["submission"]["percent"] == 100.0
+    assert api("POST", f"/api/submissions/{sid}/bonus", TEACHER2, json={"delta": 1}).status_code == 404
+
+    # 12) Testni yakunlash → o'quvchiga ball, o'rin va kalit
+    s.clear()
+    feed(env, cb_update(TEACHER, f"t:fin_ok:{t1['id']}:0"))
+    final = s.last(STUDENT)
+    assert "Test yakunlandi" in final and "O'rningiz: <b>1</b> / 1" in final and "4. ❌ siz: A → to'g'ri: <b>D</b>" in final
+    assert run(repo.get_test(t1["id"]))["broadcast"]["status"] == "done"
+    feed(env, msg_update(STUDENT, f"{t1['code']}"))
+    assert "allaqachon yechgansiz" in s.last(STUDENT)
+
+    # 13) Admin ustozlikni olib tashlaydi
+    feed(env, cb_update(ADMIN, f"a:demote:{TEACHER}"))
+    assert run(repo.get_user(TEACHER))["role"] == "student"
+    assert "bekor qilindi" in " ".join(s.texts(TEACHER))
+
+
+def test_webhook_and_cron(env):
+    from fastapi.testclient import TestClient
+    from src.main import app
+    _, _, s = env
+    c = TestClient(app)
+    upd = msg_update(OUTSIDER, "/start")
+    assert c.post("/api/webhook", json=upd, headers={"X-Telegram-Bot-Api-Secret-Token": "wrong"}).status_code == 403
+    s.clear()
+    r = c.post("/api/webhook", json=upd, headers={"X-Telegram-Bot-Api-Secret-Token": "whsecret"})
+    assert r.status_code == 200 and "Bosh menyu" in s.last(OUTSIDER)
+    # Buzilgan update ham 200 qaytaradi (Telegram qayta yubormasligi uchun)
+    assert c.post("/api/webhook", json={"update_id": 1, "message": {"bad": 1}},
+                  headers={"X-Telegram-Bot-Api-Secret-Token": "whsecret"}).status_code == 200
+    assert c.get("/api/cron/close-expired").status_code == 401
+    r = c.get("/api/cron/close-expired", headers={"Authorization": "Bearer cron"})
+    assert r.status_code == 200 and r.json()["ok"]

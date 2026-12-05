@@ -1,0 +1,278 @@
+"""Mini App API: profil, testlar (yaratish/import/yechish/boshqarish), ball qo'shish."""
+from __future__ import annotations
+
+import asyncio
+from datetime import datetime, timezone
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+
+from src.bot.loader import bot_session
+from src.core.grading import rank
+from src.core.test_draft import DraftError, TestDraft, from_manual, parse_test_json
+from src.db import repo
+from src.services.roles import can_manage
+from src.services.submission_flow import SubmitError, check_access, submit
+from src.services.test_flow import DEFAULT_OPTIONS, create_test, finish_test, run_broadcast
+from src.web.auth import Actor, current_actor, teacher_actor
+
+router = APIRouter(prefix="/api")
+
+
+# ───────────────────────────── modellar ─────────────────────────────
+
+class TestOptions(BaseModel):
+    show_mistakes: bool = True
+    reveal_key: bool = True
+    notify: bool = True
+    accept_late: bool = False
+
+
+class CreateCommon(BaseModel):
+    group_id: str | None = None
+    deadline: datetime | None = None
+    options: TestOptions = Field(default_factory=TestOptions)
+
+
+class ManualCreate(CreateCommon):
+    title: str
+    keyboard_type: str = "normal"
+    questions: list[dict[str, Any]]
+
+
+class JsonImport(CreateCommon):
+    json_data: Any = Field(alias="json")
+    dry_run: bool = False
+
+
+class SubmitBody(BaseModel):
+    answers: dict[str, str]
+
+
+class TestPatch(BaseModel):
+    title: str | None = None
+    deadline: datetime | None = None
+    clear_deadline: bool = False
+    show_mistakes: bool | None = None
+    reveal_key: bool | None = None
+    notify: bool | None = None
+    accept_late: bool | None = None
+
+
+class BonusBody(BaseModel):
+    delta: float = Field(ge=-1000, le=1000)
+
+
+# ───────────────────────────── yordamchilar ─────────────────────────────
+
+def _test_out(t: dict) -> dict:
+    st = t.get("stats") or {}
+    n = st.get("submissions", 0)
+    return {
+        "id": t["id"], "code": t["code"], "title": t["title"], "group_id": t.get("group_id"),
+        "kind": t.get("kind"), "source": t.get("source"), "keyboard_type": t["keyboard_type"],
+        "question_count": t["question_count"], "question_types": t["question_types"],
+        "options_count": t["options_count"], "has_text": t.get("has_text", False),
+        "deadline": t.get("deadline"), "status": t["status"], "created_at": t.get("created_at"),
+        **{k: t.get(k, v) for k, v in DEFAULT_OPTIONS.items()},
+        "stats": {"submissions": n, "avg": round(st.get("sum_percent", 0) / n, 1) if n else None},
+        "broadcast": t.get("broadcast"),
+    }
+
+
+async def _managed_test(tid: str, actor: Actor) -> dict:
+    t = await repo.get_test(tid)
+    if not can_manage(actor.uid, actor.role, t):
+        raise HTTPException(404, "Test topilmadi.")
+    return t
+
+
+async def _check_group(group_id: str | None, actor: Actor) -> dict | None:
+    if not group_id:
+        return None
+    g = await repo.get_group(group_id)
+    if not can_manage(actor.uid, actor.role, g) or g.get("is_archived"):
+        raise HTTPException(404, "Guruh topilmadi.")
+    return g
+
+
+def _check_deadline(dl: datetime | None) -> datetime | None:
+    if dl is None:
+        return None
+    if dl.tzinfo is None:
+        dl = dl.replace(tzinfo=timezone.utc)
+    if dl <= repo.now():
+        raise HTTPException(400, "Tugash vaqti kelajakda bo'lishi kerak.")
+    return dl
+
+
+async def _create(draft: TestDraft, body: CreateCommon, actor: Actor) -> dict:
+    group = await _check_group(body.group_id, actor)
+    t = await create_test(draft, owner_id=actor.uid, group_id=group["id"] if group else None,
+                          deadline=_check_deadline(body.deadline), options=body.options.model_dump())
+    return {"test": _test_out(t)}
+
+
+# ───────────────────────────── profil ─────────────────────────────
+
+@router.get("/me")
+async def me(actor: Actor = Depends(current_actor)) -> dict:
+    groups = await repo.get_groups(actor.user.get("group_ids") or [])
+    return {"id": actor.uid, "name": actor.user["full_name"], "role": actor.role, "is_teacher": actor.is_teacher,
+            "notify": (actor.user.get("settings") or {}).get("notify", True),
+            "groups": [{"id": g["id"], "name": g["name"]} for g in groups.values() if not g.get("is_archived")]}
+
+
+@router.get("/my/results")
+async def my_results(actor: Actor = Depends(current_actor)) -> dict:
+    subs = await repo.list_student_submissions(actor.uid, limit=100)
+    return {"results": [{"test_id": s["test_id"], "code": s["test_code"], "title": s["test_title"],
+                         "correct": s["correct"], "total": s["total"], "bonus": s.get("bonus", 0),
+                         "percent": s["percent"], "late": s.get("is_late", False),
+                         "submitted_at": s["submitted_at"]} for s in subs]}
+
+
+# ───────────────────────────── o'quvchi: yechish ─────────────────────────────
+
+@router.get("/tests/by-code/{code}")
+async def test_for_solving(code: int, actor: Actor = Depends(current_actor)) -> dict:
+    t = await repo.get_test_by_code(code)
+    if not t:
+        raise HTTPException(404, f"{code} kodli test topilmadi.")
+    sub, content = await asyncio.gather(
+        repo.get_submission(repo.submission_id(t["id"], actor.uid)),
+        repo.get_content(t["id"], t.get("content_parts", 0)))
+    access = check_access(t, actor.uid, actor.user, actor.role)
+    out = {
+        "test": {k: v for k, v in _test_out(t).items() if k not in ("stats", "broadcast", "notify")},
+        "questions": content,  # javobsiz! kalit alohida hujjatda
+        "access": {"ok": access.ok and not sub, "reason": access.reason, "code": access.code,
+                   "late": access.is_late},
+        "submission": None,
+    }
+    if sub:
+        out["access"].update(ok=False, code="duplicate", reason="Siz bu testni allaqachon yechgansiz.")
+        out["submission"] = _own_submission(t, sub)
+    return out
+
+
+def _own_submission(t: dict, sub: dict) -> dict:
+    return {"correct": sub["correct"], "total": sub["total"], "bonus": sub.get("bonus", 0),
+            "percent": sub["percent"], "late": sub.get("is_late", False), "submitted_at": sub["submitted_at"],
+            "answers": sub["answers"], "wrong": sub["wrong"] if t.get("show_mistakes") else None}
+
+
+@router.post("/tests/by-code/{code}/submit")
+async def submit_answers(code: int, body: SubmitBody, actor: Actor = Depends(current_actor)) -> dict:
+    async with bot_session() as bot:
+        try:
+            t, sub = await submit(bot, uid=actor.uid, user=actor.user, role=actor.role, code=code,
+                                  raw_answers=body.answers, source="webapp")
+        except SubmitError as e:
+            raise HTTPException(409 if e.code == "duplicate" else 400, e.message)
+    return {"submission": _own_submission(t, sub)}
+
+
+# ───────────────────────────── ustoz: yaratish ─────────────────────────────
+
+@router.post("/tests")
+async def create_manual(body: ManualCreate, actor: Actor = Depends(teacher_actor)) -> dict:
+    try:
+        draft = from_manual(body.model_dump(include={"title", "keyboard_type", "questions"}))
+    except DraftError as e:
+        raise HTTPException(422, {"errors": e.errors})
+    return await _create(draft, body, actor)
+
+
+@router.post("/tests/import")
+async def import_json(body: JsonImport, actor: Actor = Depends(teacher_actor)) -> dict:
+    try:
+        draft = parse_test_json(body.json_data)
+    except DraftError as e:
+        raise HTTPException(422, {"errors": e.errors})
+    if body.dry_run:
+        return {"preview": draft.summary(), "questions": draft.questions or []}
+    return await _create(draft, body, actor)
+
+
+# ───────────────────────────── ustoz: boshqarish ─────────────────────────────
+
+@router.get("/tests/mine")
+async def my_tests(actor: Actor = Depends(teacher_actor)) -> dict:
+    tests, groups = await asyncio.gather(repo.list_owner_tests(actor.uid, limit=100),
+                                         repo.list_owner_groups(actor.uid))
+    names = {g["id"]: g["name"] for g in groups}
+    return {"tests": [{**_test_out(t), "group_name": names.get(t.get("group_id"))} for t in tests]}
+
+
+@router.get("/tests/{tid}/results")
+async def test_results(tid: str, actor: Actor = Depends(teacher_actor)) -> dict:
+    t = await _managed_test(tid, actor)
+    subs, key, content, group = await asyncio.gather(
+        repo.list_test_submissions(tid), repo.get_key(tid), repo.get_content(tid, t.get("content_parts", 0)),
+        repo.get_group(t["group_id"]) if t.get("group_id") else asyncio.sleep(0, None))
+    total = t["question_count"]
+    miss = [0] * (total + 1)
+    for s in subs:
+        for q in s["wrong"]:
+            miss[q] += 1
+    ranking = [{"place": p, "sid": s["id"], "student_id": s["student_id"], "name": s["student_name"],
+                "correct": s["correct"], "total": s["total"], "bonus": s.get("bonus", 0), "percent": s["percent"],
+                "wrong": s["wrong"], "answers": s["answers"], "late": s.get("is_late", False),
+                "submitted_at": s["submitted_at"]} for p, s in rank(subs)]
+    not_solved = []
+    if group:
+        solved = {s["student_id"] for s in subs}
+        not_solved = sorted((m.get("name") or "" for u, m in (group.get("members") or {}).items()
+                             if int(u) not in solved), key=str.lower)
+    return {"test": {**_test_out(t), "group_name": group["name"] if group else None},
+            "ranking": ranking, "not_solved": not_solved, "key": key, "questions": content,
+            "question_stats": [{"num": q, "wrong": miss[q], "total": len(subs)} for q in range(1, total + 1)]}
+
+
+@router.patch("/tests/{tid}")
+async def patch_test(tid: str, body: TestPatch, actor: Actor = Depends(teacher_actor)) -> dict:
+    t = await _managed_test(tid, actor)
+    fields: dict[str, Any] = {k: v for k, v in body.model_dump(
+        include={"show_mistakes", "reveal_key", "notify", "accept_late"}).items() if v is not None}
+    if body.title is not None:
+        title = " ".join(body.title.split())
+        if not 1 <= len(title) <= 100:
+            raise HTTPException(400, "Test nomi 1–100 belgi bo'lishi kerak.")
+        fields["title"] = title
+    if body.clear_deadline:
+        fields["deadline"] = None
+    elif body.deadline is not None:
+        fields["deadline"] = _check_deadline(body.deadline)
+    if fields:
+        await repo.update_test(tid, fields)
+        t.update(fields)
+    return {"test": _test_out(t)}
+
+
+@router.post("/tests/{tid}/finish")
+async def finish(tid: str, actor: Actor = Depends(teacher_actor)) -> dict:
+    t = await _managed_test(tid, actor)
+    async with bot_session() as bot:
+        res = await finish_test(bot, t)
+    return {"broadcast": res}
+
+
+@router.post("/tests/{tid}/broadcast")
+async def continue_broadcast(tid: str, actor: Actor = Depends(teacher_actor)) -> dict:
+    t = await _managed_test(tid, actor)
+    async with bot_session() as bot:
+        res = await run_broadcast(bot, t)
+    return {"broadcast": res}
+
+
+@router.post("/submissions/{sid}/bonus")
+async def bonus(sid: str, body: BonusBody, actor: Actor = Depends(teacher_actor)) -> dict:
+    sub = await repo.get_submission(sid)
+    if not sub or not can_manage(actor.uid, actor.role, sub):  # submission.owner_id — test egasi
+        raise HTTPException(404, "Natija topilmadi.")
+    if body.delta == 0:
+        raise HTTPException(400, "Ball 0 bo'lmasin.")
+    updated = await repo.add_bonus(sid, body.delta)
+    return {"submission": {"sid": sid, "bonus": updated["bonus"], "percent": updated["percent"]}}

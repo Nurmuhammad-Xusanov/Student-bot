@@ -1,0 +1,9 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Faqat backend (Admin SDK) kiradi — u qoidalarni chetlab o'tadi.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

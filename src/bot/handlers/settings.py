@@ -1,0 +1,76 @@
+"""/settings — ismni o'zgartirish va (ustoz uchun) umumiy bildirishnomalar."""
+from __future__ import annotations
+
+import re
+from html import escape as esc
+
+from aiogram import F, Router
+from aiogram.filters import Command
+from aiogram.fsm.context import FSMContext
+from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
+from aiogram.utils.keyboard import InlineKeyboardBuilder
+
+from src.bot.filters import TEXT_INPUT
+from src.bot.keyboards import BTN_SETTINGS, SetCb, onoff
+from src.bot.states import SettingsSt
+from src.db import repo
+from src.services.roles import ROLE_LABELS, is_teacher
+
+router = Router(name="settings")
+
+_NAME_RE = re.compile(r"^[^\d@/#<>]{3,60}$")
+
+
+def _view(user: dict, role: str) -> tuple[str, InlineKeyboardMarkup]:
+    notify = (user.get("settings") or {}).get("notify", True)
+    lines = ["⚙️ <b>Sozlamalar</b>", "", f"👤 Ism: <b>{esc(user['full_name'])}</b>", f"🎭 Rol: {ROLE_LABELS[role]}"]
+    b = InlineKeyboardBuilder()
+    b.button(text="✏️ Ismni o'zgartirish", callback_data=SetCb(action="name"))
+    if is_teacher(role):
+        lines.append("\n🔔 Bildirishnomalar — o'quvchi test yechganda darhol xabar keladi. "
+                     "Har bir test panelida alohida ham o'chirish mumkin.")
+        b.button(text=f"🔔 Bildirishnomalar: {onoff(notify)}", callback_data=SetCb(action="notify"))
+    b.adjust(1)
+    return "\n".join(lines), b.as_markup()
+
+
+@router.message(Command("settings"))
+@router.message(F.text == BTN_SETTINGS)
+async def cmd_settings(msg: Message, state: FSMContext, user: dict, role: str) -> None:
+    await state.clear()
+    text, kb = _view(user, role)
+    await msg.answer(text, reply_markup=kb)
+
+
+@router.callback_query(SetCb.filter(F.action == "notify"))
+async def cb_notify(cq: CallbackQuery, user: dict, role: str) -> None:
+    if not is_teacher(role):
+        await cq.answer()
+        return
+    new = not (user.get("settings") or {}).get("notify", True)
+    await repo.update_user_setting(cq.from_user.id, "notify", new)
+    user.setdefault("settings", {})["notify"] = new
+    text, kb = _view(user, role)
+    await cq.message.edit_text(text, reply_markup=kb)
+    await cq.answer("Bildirishnomalar " + ("yoqildi 🔔" if new else "o'chirildi 🔕"))
+
+
+@router.callback_query(SetCb.filter(F.action == "name"))
+async def cb_name(cq: CallbackQuery, state: FSMContext) -> None:
+    await state.set_state(SettingsSt.name)
+    await cq.message.answer("✍️ Yangi ism va familiyangizni yozing:")
+    await cq.answer()
+
+
+@router.message(SettingsSt.name, TEXT_INPUT)
+async def name_input(msg: Message, state: FSMContext, user: dict, role: str) -> None:
+    name = " ".join(msg.text.split())
+    if not _NAME_RE.match(name):
+        await msg.answer("❗️ Ism 3–60 belgi bo'lsin va raqam/maxsus belgilarsiz. Qaytadan yozing:")
+        return
+    await state.clear()
+    await repo.rename_user(msg.from_user.id, name, user.get("group_ids") or [])
+    user.update(full_name=name)
+    await msg.answer("✅ Ism yangilandi.")
+    text, kb = _view(user, role)
+    await msg.answer(text, reply_markup=kb)

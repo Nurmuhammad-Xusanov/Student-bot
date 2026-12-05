@@ -1,0 +1,19 @@
+{
+  "indexes": [
+    { "collectionGroup": "submissions", "queryScope": "COLLECTION",
+      "fields": [ { "fieldPath": "group_id", "order": "ASCENDING" }, { "fieldPath": "submitted_at", "order": "DESCENDING" } ] },
+    { "collectionGroup": "submissions", "queryScope": "COLLECTION",
+      "fields": [ { "fieldPath": "test_id", "order": "ASCENDING" }, { "fieldPath": "percent", "order": "DESCENDING" } ] },
+    { "collectionGroup": "submissions", "queryScope": "COLLECTION",
+      "fields": [ { "fieldPath": "student_id", "order": "ASCENDING" }, { "fieldPath": "submitted_at", "order": "DESCENDING" } ] },
+    { "collectionGroup": "submissions", "queryScope": "COLLECTION",
+      "fields": [ { "fieldPath": "owner_id", "order": "ASCENDING" }, { "fieldPath": "submitted_at", "order": "DESCENDING" } ] },
+    { "collectionGroup": "tests", "queryScope": "COLLECTION",
+      "fields": [ { "fieldPath": "owner_id", "order": "ASCENDING" }, { "fieldPath": "created_at", "order": "DESCENDING" } ] },
+    { "collectionGroup": "tests", "queryScope": "COLLECTION",
+      "fields": [ { "fieldPath": "status", "order": "ASCENDING" }, { "fieldPath": "deadline", "order": "ASCENDING" } ] },
+    { "collectionGroup": "groups", "queryScope": "COLLECTION",
+      "fields": [ { "fieldPath": "owner_id", "order": "ASCENDING" }, { "fieldPath": "created_at", "order": "DESCENDING" } ] }
+  ],
+  "fieldOverrides": []
+}
