@@ -101,13 +101,20 @@ def rename_user(uid: int, full_name: str, group_ids: list[str]) -> None:
     batch.commit()
 
 
+def teacher_until(days: int | None) -> datetime | None:
+    """Ustozlik tugash vaqti: days=None → umrbod."""
+    return now() + timedelta(days=days) if days else None
+
+
 @aio
-def set_role(uid: int, role: str) -> None:
+def set_role(uid: int, role: str, until: datetime | None = None) -> None:
+    """role='teacher' bo'lsa `until` — ustozlik tugash vaqti (None → umrbod)."""
     ref = db().collection(USERS).document(str(uid))
+    fields = {"role": role, "teacher_until": until if role == "teacher" else None}
     if ref.get().exists:
-        ref.update({"role": role})
+        ref.update(fields)
     else:  # hali botga kirmagan — "stub" hujjat; ro'yxatdan o'tganda rol saqlanadi
-        ref.set({"tg_id": uid, "full_name": None, "role": role, "group_ids": [],
+        ref.set({"tg_id": uid, "full_name": None, **fields, "group_ids": [],
                  "settings": {"notify": True}, "created_at": now()})
 
 
@@ -141,33 +148,36 @@ def search_users_global(q: str, limit: int = 30) -> list[dict]:
 # ───────────────────────────── teacher_invites ─────────────────────────────
 
 @aio
-def create_invite(created_by: int) -> str:
+def create_invite(created_by: int, days: int | None = None) -> str:
+    """days — ustozlik muddati (kun), None → umrbod. Havolaning o'zi INVITE_TTL ichida ishlatilishi kerak."""
     token = secrets.token_urlsafe(18)
     db().collection(INVITES).document(token).set(
-        {"created_by": created_by, "created_at": now(), "used": False, "used_by": None, "used_at": None})
+        {"created_by": created_by, "created_at": now(), "days": days, "used": False, "used_by": None,
+         "used_at": None})
     return token
 
 
 @aio
-def redeem_invite(token: str, uid: int) -> str:
-    """'ok' | 'missing' | 'used' | 'expired'. Tranzaksiya — bitta token faqat bir marta ishlaydi."""
+def redeem_invite(token: str, uid: int) -> tuple[str, datetime | None]:
+    """('ok' | 'missing' | 'used' | 'expired', ustozlik tugash vaqti). Bitta token faqat bir marta ishlaydi."""
     client = db()
     inv_ref = client.collection(INVITES).document(token)
     user_ref = client.collection(USERS).document(str(uid))
 
     @transactional
-    def run(tx) -> str:
+    def run(tx) -> tuple[str, datetime | None]:
         snap = inv_ref.get(transaction=tx)
         if not snap.exists:
-            return "missing"
+            return "missing", None
         inv = snap.to_dict()
         if inv.get("used"):
-            return "used"
+            return "used", None
         if inv["created_at"] + INVITE_TTL < now():
-            return "expired"
+            return "expired", None
+        until = teacher_until(inv.get("days"))
         tx.update(inv_ref, {"used": True, "used_by": uid, "used_at": now()})
-        tx.update(user_ref, {"role": "teacher"})
-        return "ok"
+        tx.update(user_ref, {"role": "teacher", "teacher_until": until})
+        return "ok", until
 
     return run(client.transaction())
 
@@ -411,6 +421,14 @@ def list_group_submissions(gid: str) -> list[dict]:
 @aio
 def list_student_submissions(uid: int, limit: int = 300) -> list[dict]:
     q = (db().collection(SUBS).where(filter=_where("student_id", "==", uid))
+         .order_by("submitted_at", direction=Query.DESCENDING).limit(limit))
+    return [_d(s) for s in q.stream()]
+
+
+@aio
+def list_owner_submissions(owner_id: int, limit: int = 3000) -> list[dict]:
+    """Ustoz testlariga berilgan barcha javoblar (guruh jurnalidagi qo'shimcha ustunlar uchun)."""
+    q = (db().collection(SUBS).where(filter=_where("owner_id", "==", owner_id))
          .order_by("submitted_at", direction=Query.DESCENDING).limit(limit))
     return [_d(s) for s in q.stream()]
 
