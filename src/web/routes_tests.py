@@ -10,7 +10,8 @@ from pydantic import BaseModel, Field
 
 from src.bot.loader import bot_session
 from src.core.grading import rank
-from src.core.test_draft import DraftError, TestDraft, from_manual, parse_test_json
+from src.config import get_settings
+from src.core.test_draft import AI_PROMPT, DraftError, TestDraft, from_manual, parse_test_json
 from src.db import repo
 from src.services.roles import can_manage
 from src.services.submission_flow import SubmitError, check_access, submit
@@ -121,6 +122,8 @@ async def me(actor: Actor = Depends(current_actor)) -> dict:
     groups = await repo.get_groups(actor.user.get("group_ids") or [])
     return {"id": actor.uid, "name": actor.user["full_name"], "role": actor.role, "is_teacher": actor.is_teacher,
             "notify": (actor.user.get("settings") or {}).get("notify", True),
+            "bot_username": get_settings().bot_username,
+            "ai_prompt": AI_PROMPT if actor.is_teacher else None,
             "groups": [{"id": g["id"], "name": g["name"]} for g in groups.values() if not g.get("is_archived")]}
 
 

@@ -2,26 +2,28 @@
 <html lang="uz">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
   <title>Test Nazorati</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <style>
-    :root { color-scheme: dark; }
-    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #000; color: #f5f5f5;
-           font: 16px/1.5 -apple-system, system-ui, sans-serif; padding: 16px; box-sizing: border-box; text-align: center; }
-    .card { background: #121212; border: 1px solid #1f1f1f; border-radius: 16px; padding: 24px; max-width: 360px; }
-    p { color: #8a8a8a; margin: 8px 0 0; }
-  </style>
-</head>
-<body>
-  <div class="card">
-    <div style="font-size:40px">🛠</div>
-    <h2 style="margin:8px 0 0">Mini App tayyorlanmoqda</h2>
-    <p>Hozircha barcha funksiyalar bot ichida ishlaydi: test kodini yoki <b>13*abcd</b> ko'rinishida javob yuboring.</p>
-  </div>
+  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
   <script>
-    const tg = window.Telegram && Telegram.WebApp;
-    if (tg) { tg.ready(); tg.expand(); tg.setHeaderColor('#000000'); tg.setBackgroundColor('#000000'); }
+    tailwind.config = {
+      theme: { extend: {
+        colors: { card: '#121212', card2: '#1a1a1a', line: '#262626', muted: '#8a8a8a',
+                  accent: 'var(--accent)', ok: '#22c55e', bad: '#ef4444', warn: '#f59e0b' },
+        fontFamily: { sans: ['-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'] },
+      } },
+    };
   </script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body class="bg-black text-neutral-100 antialiased">
+  <main id="app" class="mx-auto max-w-2xl px-4 pt-4 pb-28"></main>
+  <div id="toast" class="toast hidden"></div>
+  <button id="dev-main" class="dev-main hidden"></button>
+  <script type="module" src="js/main.js"></script>
 </body>
 </html>

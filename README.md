@@ -16,6 +16,15 @@ npx -y firebase-tools@13.29.1 emulators:start --only firestore --project demo-te
 FIRESTORE_EMULATOR_HOST=127.0.0.1:8085 .venv/bin/python -m pytest tests -q
 ```
 
+Mini App'ni brauzerda sinash (emulyator ishlab turganda):
+
+```bash
+cd scripts && FIRESTORE_EMULATOR_HOST=127.0.0.1:8085 ../.venv/bin/python dev_seed.py   # sinov ma'lumotlari + havolalar
+cd .. && FIRESTORE_EMULATOR_HOST=127.0.0.1:8085 .venv/bin/uvicorn scripts.dev_server:app --port 8000
+```
+
+`dev_seed.py` chiqargan havolalarni (ustoz / o'quvchi) brauzerda oching. Telegram'ga hech narsa yuborilmaydi.
+
 ## Deploy (Vercel + Firebase)
 
 1. **Firebase Console** → yangi loyiha → Firestore Database (production mode).
