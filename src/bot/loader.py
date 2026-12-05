@@ -2,17 +2,21 @@
 (aiohttp sessiyasi event-loop'ga bog'liq — serverless'da qayta ishlatish xavfli)."""
 from __future__ import annotations
 
+import logging
 from contextlib import asynccontextmanager
 from typing import AsyncIterator
 
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
+from aiogram.types import ErrorEvent
 
 from src.bot.fsm_storage import FirestoreStorage
 from src.bot.handlers import admin, groups, settings, start, student, teacher_tests
 from src.bot.middlewares import UserMiddleware
 from src.config import get_settings
+
+log = logging.getLogger(__name__)
 
 
 def _build_dispatcher() -> Dispatcher:
@@ -23,7 +27,22 @@ def _build_dispatcher() -> Dispatcher:
     # Tartib muhim: aniq holat/tugma handlerlari oldin, umumiy (fallback) — eng oxirida
     dp.include_routers(start.router, admin.router, settings.router, groups.router, teacher_tests.router,
                        student.router)
+    dp.errors.register(_on_error)
     return dp
+
+
+async def _on_error(event: ErrorEvent) -> bool:
+    """Handler xatosi: logga yozish va foydalanuvchiga jim qolmasdan xabar berish."""
+    log.error("update %s failed", event.update.update_id, exc_info=event.exception)
+    text = "⚠️ Kutilmagan xatolik yuz berdi. Birozdan keyin qayta urinib ko'ring."
+    try:
+        if event.update.message:
+            await event.update.message.answer(text)
+        elif event.update.callback_query:
+            await event.update.callback_query.answer(text, show_alert=True)
+    except Exception:  # noqa: BLE001
+        pass
+    return True
 
 
 dp = _build_dispatcher()
