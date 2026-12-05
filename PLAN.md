@@ -136,6 +136,7 @@ test-bot/
 | `super_admin` | `.env` dagi `SUPER_ADMIN_ID` (bazadagi qiymatdan qat'i nazar) | + ustozlarni boshqarish, barcha o'quvchilarni ko'rish |
 
 - Rol bitta maydon: `users.role`. `super_admin` bazaga yozilmaydi — har safar `SUPER_ADMIN_ID` bilan solishtiriladi (`services/roles.effective_role`).
+- **Ustozlik muddati:** havola yaratishda yoki ID bilan qo'shishda tanlanadi — `⏳ 7 kunlik` yoki `♾ umrbod` (`users.teacher_until`, `teacher_invites.days`). Muddat tugagach rol avtomatik `student` hisoblanadi; `/admin`da `♾ umrbod qilish` tugmasi bor.
 - **`/gen_teacher`** → `teacher_invites/{token}` (24 belgi, `secrets.token_urlsafe`) → `https://t.me/<bot>?start=teach_<token>`. Token tranzaksiyada tekshiriladi: mavjud, `used == false`, 7 kundan eski emas → `used: true`, `used_by`, `used_at`.
 - **`/admin`** → ustozlar ro'yxati (har biri yonida `[🚫 Ustozlikni olib tashlash]`), `[➕ ID orqali qo'shish]`, `[🔗 Taklif havolasi]`. ID bilan qo'shilgan odam hali botga kirmagan bo'lsa — `users/{id}` "stub" hujjat yaratiladi, ro'yxatdan o'tganda rol saqlanib qoladi.
 - Rol o'zgarganda foydalanuvchiga xabar + yangi menyu yuboriladi.
@@ -275,6 +276,7 @@ Bildirishnoma faqat **ikkalasi ham ON** bo'lsa yuboriladi: ustozning umumiy sozl
 
 Matritsa bitta API chaqiruvida keladi (`GET /api/groups/{id}/matrix`), Firestore o'qishlari: `1 (guruh) + T (testlar) + S (submissionlar)`.
 O'quvchi ismini bosish → 3.3 dagi profil ochiladi.
+Guruh a'zolari ustozning boshqa testlarini (ochiq testlar) yechgan bo'lsa, ular `🌐` belgili qo'shimcha ustunlarda ko'rinadi va o'rtacha foizga qo'shiladi, lekin "bajarilmagan" hisoblanmaydi.
 
 ### 3.3 🔍 O'quvchi profili (Student Inspector — faqat o'qish uchun)
 - Kirish: guruh jurnalida ismni bosish **yoki** `🔍 O'quvchi qidirish` sahifasida ism/familiya yozish.
@@ -334,6 +336,7 @@ Vaqt maydonlari — Firestore `Timestamp` (UTC). Ko'rsatishda `Asia/Tashkent`.
   "name_tokens": ["ali", "valiyev"],   // qidiruv (so'z bo'yicha)
   "tg_username": "ali_v",              // null bo'lishi mumkin
   "role": "student",                   // "student" | "teacher"  (super_admin — faqat .env orqali)
+  "teacher_until": Timestamp | null,   // vaqtinchalik ustozlik tugash vaqti; null → umrbod
   "group_ids": ["g_8f3k2m1x"],         // a'zo bo'lgan guruhlar
   "settings": { "notify": true },      // ustozning umumiy bildirishnoma sozlamasi
   "created_at": Timestamp,
@@ -436,6 +439,7 @@ Vaqt maydonlari — Firestore `Timestamp` (UTC). Ko'rsatishda `Asia/Tashkent`.
 ```jsonc
 {
   "created_by": 111111111,             // super_admin
+  "days": 7,                           // ustozlik muddati (kun); null → umrbod
   "created_at": Timestamp,
   "used": false,
   "used_by": null,                     // tg_id

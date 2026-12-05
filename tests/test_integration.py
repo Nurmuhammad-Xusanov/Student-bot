@@ -165,6 +165,8 @@ def test_full_flow(env, api):
 
     # 2) /gen_teacher → bir martalik havola → ustoz
     feed(env, msg_update(ADMIN, "/gen_teacher"))
+    assert "qancha muddatga" in s.last(ADMIN)
+    feed(env, cb_update(ADMIN, "a:gen:0:0"))  # umrbod
     token = re.search(r"start=teach_([\w-]+)", s.last(ADMIN)).group(1)
     register(env, TEACHER, "Ustoz Aliyev", f"teach_{token}")
     assert "ustoz huquqi berildi" in s.last(TEACHER)
@@ -238,6 +240,14 @@ def test_full_flow(env, api):
     m = api("GET", f"/api/groups/{group['id']}/matrix", TEACHER).json()
     row = m["students"][0]
     assert row["name"] == "Ali Valiyev" and row["cells"][t1["id"]]["percent"] == 75.0 and row["done"] == 1
+    # Guruh a'zosi ochiq testni ham yechsa — jurnalda qo'shimcha ustun (uyga vazifa hisoblanmaydi)
+    assert [t["homework"] for t in m["tests"]] == [True]
+    assert api("POST", f"/api/tests/by-code/{t2['code']}/submit", STUDENT, json={"answers": {"1": "a"}}).status_code == 200
+    m = api("GET", f"/api/groups/{group['id']}/matrix", TEACHER).json()
+    assert [(t["id"], t["homework"]) for t in m["tests"]] == [(t1["id"], True), (t2["id"], False)]
+    row = m["students"][0]
+    assert row["cells"][t2["id"]]["percent"] == 50.0 and row["assigned"] == 1 and row["solved"] == 2
+    assert row["avg"] == 62.5 and m["tests"][1]["done"] == 1
 
     # 10) Student Inspector: ruxsat qoidalari
     register(env, TEACHER2, "Ikkinchi Ustoz")
@@ -268,7 +278,7 @@ def test_full_flow(env, api):
     assert "allaqachon yechgansiz" in s.last(STUDENT)
 
     # 13) Admin ustozlikni olib tashlaydi
-    feed(env, cb_update(ADMIN, f"a:demote:{TEACHER}"))
+    feed(env, cb_update(ADMIN, f"a:demote:{TEACHER}:0"))
     assert run(repo.get_user(TEACHER))["role"] == "student"
     assert "bekor qilindi" in " ".join(s.texts(TEACHER))
 
@@ -289,3 +299,28 @@ def test_webhook_and_cron(env):
     assert c.get("/api/cron/close-expired").status_code == 401
     r = c.get("/api/cron/close-expired", headers={"Authorization": "Bearer cron"})
     assert r.status_code == 200 and r.json()["ok"]
+
+
+def test_teacher_term(env, api):
+    """7 kunlik ustozlik: havola orqali beriladi, muddat tugagach avtomatik o'quvchiga aylanadi."""
+    from datetime import timedelta
+    from src.db import repo
+    _, _, s = env
+    feed(env, cb_update(ADMIN, "a:gen:0:7"))
+    token = re.search(r"start=teach_([\w-]+)", s.last(ADMIN)).group(1)
+    assert "7 kun" in s.last(ADMIN)
+    uid = 77
+    register(env, uid, "Vaqtinchalik Ustoz", f"teach_{token}")
+    assert "gacha" in s.last(uid)
+    u = asyncio.run(repo.get_user(uid))
+    assert u["role"] == "teacher" and timedelta(days=6) < u["teacher_until"] - repo.now() <= timedelta(days=7)
+    assert api("GET", "/api/me", uid).json()["role"] == "teacher"
+    asyncio.run(repo.set_role(uid, "teacher", repo.now() - timedelta(minutes=1)))  # muddat tugadi
+    assert api("GET", "/api/me", uid).json()["role"] == "student"
+    assert api("GET", "/api/tests/mine", uid).status_code == 403
+    feed(env, cb_update(ADMIN, f"a:forever:{uid}:0"))
+    assert asyncio.run(repo.get_user(uid))["teacher_until"] is None
+    assert api("GET", "/api/me", uid).json()["role"] == "teacher"
+    # ID orqali 7 kunlik qo'shish
+    feed(env, cb_update(ADMIN, "a:add_ok:88:7"))
+    assert asyncio.run(repo.get_user(88))["teacher_until"] is not None

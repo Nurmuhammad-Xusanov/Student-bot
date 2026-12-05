@@ -15,6 +15,7 @@ export default async function dashboard(view, gid) {
     const c = s.cells[t.id];
     if (!c || c.status === 'missing') return '<span class="cell cell-miss">❌ Bajarilmagan</span>';
     if (c.status === 'pending') return '<span class="cell cell-pend">⏳ Kutilmoqda</span>';
+    if (c.status === 'na') return '<span class="cell text-muted">—</span>';
     return `<button class="cell ${pctClass(c.percent)} w-full" data-go="student/${s.id}/${t.id}">
       ${fmtNum(c.score)}/${c.total} <span class="opacity-75">(${fmtNum(c.percent)}%)</span>${c.late ? ' ⏰' : ''}</button>`;
   };
@@ -26,7 +27,8 @@ export default async function dashboard(view, gid) {
   });
 
   const render = () => {
-    const totalHw = m.tests.length;
+    const totalHw = m.tests.filter((t) => t.homework).length;
+    const extraCount = m.tests.length - totalHw;
     const doneAll = m.students.reduce((s, x) => s + x.done, 0);
     const avgs = m.students.map((s) => s.avg).filter((x) => x !== null);
     view.innerHTML = pageHeader('📊 Guruh jurnali', 'Natijalar va uyga vazifalar') + `
@@ -51,21 +53,24 @@ export default async function dashboard(view, gid) {
       </div>
 
       ${!m.students.length ? empty('👥', "Guruhda hali o'quvchi yo'q.<br>Taklif havolasini o'quvchilarga yuboring.")
-        : !totalHw ? empty('📝', "Bu guruhga hali uyga vazifa berilmagan.<br>Test yaratishda shu guruhni tanlang.<br><button class=\"btn btn-primary mt-4\" data-go=\"create\">⚡ Test tuzish</button>")
-        : `<div class="mb-2 flex items-center gap-2 text-sm"><span class="text-muted">Saralash:</span>
+        : `${!totalHw ? `<div class="card mb-3 flex items-center gap-3 p-3 text-sm">
+            <span class="flex-1 text-muted">Bu guruhga hali uyga vazifa berilmagan. Test yaratishda shu guruhni tanlang.</span>
+            <button class="btn btn-primary shrink-0 !py-2 text-sm" data-go="create">⚡ Test</button></div>` : ''}
+          ${extraCount ? `<div class="mb-2 text-xs text-muted">🌐 belgili ustunlar — o'quvchilar yechgan boshqa testlaringiz (uyga vazifa emas, «bajarilmagan» hisoblanmaydi).</div>` : ''}
+          <div class="mb-2 flex items-center gap-2 text-sm"><span class="text-muted">Saralash:</span>
             ${SORTS.map(([k, l]) => `<button class="tab !py-1 ${sort === k ? 'on' : ''}" data-sort="${k}">${l}</button>`).join('')}</div>
           <div class="matrix-wrap"><table class="matrix">
             <thead><tr>
-              <th class="sticky-col">O'quvchi</th><th>Bajarilgan</th><th>O'rtacha</th>
+              <th class="sticky-col">O'quvchi</th><th>Uyga vazifa</th><th>O'rtacha</th>
               ${m.tests.map((t) => `<th><button class="text-left" data-go="test/${t.id}">
-                <div class="max-w-[9rem] truncate font-semibold">#${t.code} ${esc(t.title)}</div>
+                <div class="max-w-[9rem] truncate font-semibold">${t.homework ? '' : '🌐 '}#${t.code} ${esc(t.title)}</div>
                 <div class="text-[11px] font-normal text-muted">${t.deadline ? '🕒 ' + fmtDate(t.deadline) : fmtDate(t.created_at).split(' ')[0]}</div>
                 <div class="text-[11px] font-normal text-muted">${t.done}/${m.students.length} · ${t.avg === null ? '—' : fmtNum(t.avg) + '%'}</div>
               </button></th>`).join('')}
             </tr></thead>
             <tbody>${sorted().map((s) => `<tr>
               <td class="sticky-col"><button class="truncate text-left font-semibold text-accent max-w-[9rem]" data-go="student/${s.id}">${esc(s.name)}</button></td>
-              <td class="text-center ${s.missing ? 'text-red-300' : 'text-ok'} font-semibold">${s.done}/${s.assigned}</td>
+              <td class="text-center ${s.missing ? 'text-red-300' : s.assigned ? 'text-ok' : 'text-muted'} font-semibold">${s.assigned ? `${s.done}/${s.assigned}` : '—'}</td>
               <td><span class="cell ${pctClass(s.avg)}">${s.avg === null ? '—' : fmtNum(s.avg) + '%'}</span></td>
               ${m.tests.map((t) => `<td>${cell(s, t)}</td>`).join('')}
             </tr>`).join('')}</tbody>
