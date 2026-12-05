@@ -1,0 +1,102 @@
+:root {
+  --accent: #2ea6ff;
+  color-scheme: dark;
+}
+html, body { background: #000; }
+body { -webkit-tap-highlight-color: transparent; overscroll-behavior-y: none; }
+button { touch-action: manipulation; }
+
+.card { background: #121212; border: 1px solid #1f1f1f; border-radius: 16px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; border-radius: 12px;
+       padding: .7rem 1rem; font-weight: 600; transition: opacity .15s, transform .05s; }
+.btn:active { transform: scale(.98); }
+.btn:disabled { opacity: .45; }
+.btn-primary { background: var(--accent); color: #fff; }
+.btn-ghost { background: #1a1a1a; color: #f5f5f5; border: 1px solid #262626; }
+.btn-danger { background: rgba(239, 68, 68, .14); color: #f87171; border: 1px solid rgba(239, 68, 68, .3); }
+.input { width: 100%; background: #0b0b0b; border: 1px solid #262626; border-radius: 12px; padding: .7rem .85rem;
+         color: #f5f5f5; outline: none; font-size: 16px; }
+.input:focus { border-color: var(--accent); }
+.label { display: block; font-size: .8rem; color: #8a8a8a; margin-bottom: .35rem; }
+
+.chip { min-width: 2.35rem; height: 2.5rem; border-radius: 10px; background: #1a1a1a; border: 1px solid #262626;
+        font-weight: 700; display: inline-flex; align-items: center; justify-content: center; padding: 0 .6rem;
+        transition: background .1s, border-color .1s; }
+.chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.chip.ok { background: rgba(34, 197, 94, .18); border-color: #22c55e; color: #4ade80; }
+.chip.bad { background: rgba(239, 68, 68, .18); border-color: #ef4444; color: #f87171; }
+.chip.missing { border-color: #ef4444; }
+
+.opt { width: 100%; text-align: left; display: flex; gap: .65rem; align-items: flex-start; padding: .7rem .8rem;
+       border-radius: 12px; background: #1a1a1a; border: 1px solid #262626; }
+.opt .letter { flex: none; width: 1.8rem; height: 1.8rem; border-radius: 8px; background: #262626; font-weight: 700;
+               display: inline-flex; align-items: center; justify-content: center; }
+.opt.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, #121212); }
+.opt.on .letter { background: var(--accent); color: #fff; }
+.opt.ok { border-color: #22c55e; } .opt.ok .letter { background: #22c55e; color: #fff; }
+.opt.bad { border-color: #ef4444; } .opt.bad .letter { background: #ef4444; color: #fff; }
+
+.qtext { white-space: pre-wrap; word-break: break-word; line-height: 1.55; }
+.katex { font-size: 1.08em; }
+.katex-display { overflow-x: auto; overflow-y: hidden; padding: .2rem 0; }
+
+.tile { background: #121212; border: 1px solid #1f1f1f; border-radius: 16px; padding: 1rem; text-align: left;
+        display: flex; flex-direction: column; gap: .25rem; }
+.tile:active { background: #1a1a1a; }
+
+.tabs { display: flex; gap: .4rem; overflow-x: auto; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tab { flex: none; padding: .5rem .8rem; border-radius: 999px; background: #121212; border: 1px solid #1f1f1f;
+       font-size: .85rem; font-weight: 600; color: #bdbdbd; }
+.tab.on { background: #f5f5f5; color: #000; border-color: #f5f5f5; }
+
+.switch { position: relative; width: 44px; height: 26px; flex: none; border-radius: 999px; background: #333;
+          transition: background .15s; }
+.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%;
+                 background: #fff; transition: transform .15s; }
+.switch.on { background: #22c55e; } .switch.on::after { transform: translateX(18px); }
+
+/* Jurnal matritsasi */
+.matrix-wrap { overflow: auto; max-height: 70vh; border: 1px solid #1f1f1f; border-radius: 14px; }
+.matrix { border-collapse: separate; border-spacing: 0; font-size: .8rem; min-width: 100%; }
+.matrix th, .matrix td { padding: .5rem .55rem; border-bottom: 1px solid #1f1f1f; border-right: 1px solid #1a1a1a;
+                         white-space: nowrap; background: #0d0d0d; }
+.matrix thead th { position: sticky; top: 0; z-index: 2; background: #151515; vertical-align: bottom; text-align: left; }
+.matrix .sticky-col { position: sticky; left: 0; z-index: 1; background: #121212; max-width: 9.5rem;
+                      overflow: hidden; text-overflow: ellipsis; }
+.matrix thead .sticky-col { z-index: 3; background: #151515; }
+.cell { display: block; border-radius: 8px; padding: .3rem .45rem; text-align: center; font-weight: 600; }
+.cell-good { background: rgba(34, 197, 94, .16); color: #4ade80; }
+.cell-mid { background: rgba(245, 158, 11, .16); color: #fbbf24; }
+.cell-low { background: rgba(249, 115, 22, .18); color: #fb923c; }
+.cell-miss { background: rgba(239, 68, 68, .14); color: #f87171; }
+.cell-pend { background: #1a1a1a; color: #8a8a8a; }
+
+/* Matematik klaviatura */
+.mathkb { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; background: #0d0d0d; border-top: 1px solid #262626;
+          padding: .5rem .5rem calc(.5rem + env(safe-area-inset-bottom)); }
+.mathkb .preview { min-height: 2.4rem; display: flex; align-items: center; justify-content: center; padding: .2rem .5rem;
+                   margin-bottom: .4rem; border-radius: 10px; background: #121212; overflow-x: auto; }
+.mathkb .grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: .35rem; }
+.mathkb .key { height: 2.75rem; border-radius: 10px; background: #1f1f1f; font-size: 1.1rem; font-weight: 600; }
+.mathkb .key:active { background: #333; }
+.mathkb .key.fn { background: #262626; color: #9ad0ff; }
+.mathkb .key.done { background: var(--accent); color: #fff; grid-column: span 3; }
+.mathkb .key.del { grid-column: span 3; }
+.math-input { cursor: pointer; caret-color: transparent; }
+
+.toast { position: fixed; left: 50%; bottom: calc(1.25rem + env(safe-area-inset-bottom)); transform: translateX(-50%);
+         z-index: 60; max-width: 90vw; padding: .65rem 1rem; border-radius: 12px; background: #262626; color: #fff;
+         font-size: .9rem; box-shadow: 0 8px 30px rgba(0, 0, 0, .6); }
+.toast.ok { background: #166534; } .toast.bad { background: #991b1b; }
+
+/* Telegram'dan tashqarida (lokal sinov) MainButton o'rnini bosadi */
+.dev-main { position: fixed; left: 1rem; right: 1rem; bottom: 1rem; z-index: 40; height: 3rem; border-radius: 12px;
+            background: var(--accent); color: #fff; font-weight: 700; }
+.dev-main:disabled { opacity: .5; }
+
+.spinner { width: 28px; height: 28px; border-radius: 50%; border: 3px solid #262626; border-top-color: var(--accent);
+           animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.bar { height: 6px; border-radius: 999px; background: #1f1f1f; overflow: hidden; }
+.bar > i { display: block; height: 100%; border-radius: 999px; }

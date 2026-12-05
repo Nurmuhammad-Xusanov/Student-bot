@@ -339,6 +339,9 @@ def get_content(tid: str, parts: int) -> list[dict]:
     out: list[dict] = []
     for i in range(parts):
         out.extend(by_id.get(f"part_{i}", []))
+    for q in out:  # Firestore map kalitlar tartibini saqlamaydi → A, B, C, ... tartibida qaytarish
+        if isinstance(q.get("options"), dict):
+            q["options"] = dict(sorted(q["options"].items()))
     return out
 
 

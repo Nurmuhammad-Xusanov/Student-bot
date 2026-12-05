@@ -7,3 +7,4 @@ __pycache__/
 firebase-debug.log
 firestore-debug.log
 .env*
+.claude/
