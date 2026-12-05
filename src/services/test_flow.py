@@ -1,0 +1,84 @@
+"""Test yaratish (3 usul uchun umumiy) va yakunlash + ommaviy xabar."""
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+from datetime import datetime
+
+from aiogram import Bot
+
+from src.core.grading import rank
+from src.core.test_draft import TestDraft
+from src.db import repo
+from src.services import texts
+from src.services.messaging import BROADCAST_DELAY, send_chunks
+
+log = logging.getLogger(__name__)
+
+BROADCAST_BUDGET_S = 45  # Vercel maxDuration=60 dan oldin to'xtab, joyini saqlab qo'yish
+CURSOR_SAVE_EVERY = 20
+
+DEFAULT_OPTIONS = {"show_mistakes": True, "reveal_key": True, "notify": True, "accept_late": False}
+
+
+async def create_test(draft: TestDraft, *, owner_id: int, group_id: str | None,
+                      deadline: datetime | None = None, options: dict | None = None) -> dict:
+    opts = {**DEFAULT_OPTIONS, **{k: bool(v) for k, v in (options or {}).items() if k in DEFAULT_OPTIONS}}
+    meta = {
+        "title": draft.title,
+        "owner_id": owner_id,
+        "group_id": group_id,
+        "kind": "homework" if group_id else "public",
+        "source": draft.source,
+        "keyboard_type": draft.keyboard_type,
+        "question_count": draft.total,
+        "question_types": draft.question_types,
+        "options_count": draft.options_count,
+        "has_text": draft.has_text,
+        "deadline": deadline,
+        **opts,
+    }
+    return await repo.create_test(meta, draft.questions, draft.key)
+
+
+async def finish_test(bot: Bot, test: dict) -> dict:
+    """Testni yakunlaydi, ustozga reyting yuboradi va o'quvchilarga ommaviy xabarni boshlaydi."""
+    if test["status"] != "finished":
+        subs = await repo.list_test_submissions(test["id"])
+        test["status"] = "finished"
+        test["broadcast"] = {"status": "partial", "cursor": 0, "total": len(subs)}
+        await repo.update_test(test["id"], {"status": "finished", "finished_at": repo.now(),
+                                            "broadcast": test["broadcast"]})
+        ranked = rank(subs)
+        await send_chunks(bot, test["owner_id"], texts.chunk(texts.ranking_lines(test, ranked, "🏁 Yakuniy natijalar")))
+    return await run_broadcast(bot, test)
+
+
+async def run_broadcast(bot: Bot, test: dict) -> dict:
+    """Yechgan har bir o'quvchiga: ball + o'rin (+ reveal_key bo'lsa to'liq kalit).
+    Vaqt byudjeti tugasa — cursor saqlanadi va 'partial' qaytadi (keyin davom ettiriladi)."""
+    bc = test.get("broadcast") or {}
+    if bc.get("status") != "partial":
+        return {"status": "done", "sent": bc.get("cursor", 0), "total": bc.get("total", 0)}
+
+    subs = await repo.list_test_submissions(test["id"])
+    ranked = rank(subs)
+    key = await repo.get_key(test["id"]) if test.get("reveal_key") else None
+    n = len(ranked)
+    start = time.monotonic()
+    i = int(bc.get("cursor", 0))
+    while i < n:
+        if time.monotonic() - start > BROADCAST_BUDGET_S:
+            await repo.update_test(test["id"], {"broadcast": {"status": "partial", "cursor": i, "total": n}})
+            log.info("broadcast %s paused at %s/%s", test["id"], i, n)
+            return {"status": "partial", "sent": i, "total": n}
+        place, sub = ranked[i]
+        lines = texts.final_student_lines(test, sub, place, n, key)
+        await send_chunks(bot, sub["student_id"], texts.chunk(lines))
+        await asyncio.sleep(BROADCAST_DELAY)
+        i += 1
+        if i % CURSOR_SAVE_EVERY == 0 and i < n:
+            await repo.update_test(test["id"], {"broadcast.cursor": i})
+    await repo.update_test(test["id"], {"broadcast": {"status": "done", "cursor": n, "total": n}})
+    return {"status": "done", "sent": n, "total": n}
