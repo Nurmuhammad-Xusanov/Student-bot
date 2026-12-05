@@ -1,0 +1,190 @@
+"""Demo ma'lumotlar: guruh, soxta o'quvchilar, testlar va natijalar (ko'rsatish/tekshirish uchun).
+
+    set -a && . ./.env && set +a && .venv/bin/python scripts/demo_seed.py --owner <ustoz_tg_id>
+    set -a && . ./.env && set +a && .venv/bin/python scripts/demo_seed.py --clean
+
+Barcha yozuvlar `demo: true` bilan belgilanadi. Natijalar to'g'ridan-to'g'ri bazaga yoziladi —
+Telegram'ga hech qanday xabar yuborilmaydi. O'quvchilar ID'lari soxta (9100000001...).
+"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import random
+import sys
+from datetime import timedelta
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from src.core.grading import grade  # noqa: E402
+from src.core.test_draft import from_manual, from_quick_key, parse_test_json  # noqa: E402
+from src.db import repo  # noqa: E402
+from google.cloud.firestore_v1.base_query import FieldFilter  # noqa: E402
+
+from src.db.client import db  # noqa: E402
+from src.services.test_flow import create_test  # noqa: E402
+
+STUDENTS = ["Ali Valiyev", "Zarina Karimova", "Bobur Toshmatov", "Madina Rahimova", "Jasur Qodirov",
+            "Nilufar Ismoilova", "Sardor Yusupov", "Dilnoza Ahmedova", "Otabek Nazarov", "Shahnoza Ergasheva"]
+BASE_ID = 9_100_000_001
+# Har bir o'quvchining "kuchi" (to'g'ri javob ehtimoli) — natijalar turlicha chiqishi uchun
+SKILL = [0.95, 0.9, 0.55, 0.8, 0.35, 0.7, 0.85, 0.6, 0.45, 1.0]
+
+ALGEBRA = {
+    "title": "Algebra: Kvadrat tenglamalar", "keyboard_type": "math",
+    "questions": [
+        {"type": "choice", "text": "$x^2 - 5x + 6 = 0$ tenglamaning ildizlari yig'indisi nechaga teng?",
+         "options": {"A": "$5$", "B": "$6$", "C": "$-5$", "D": "$1$"}, "answer": "A"},
+        {"type": "choice", "text": "Diskriminant formulasi qaysi?",
+         "options": {"A": "$b^2-4ac$", "B": "$b^2+4ac$", "C": "$4ac-b^2$", "D": "$\\sqrt{b^2-4ac}$"}, "answer": "A"},
+        {"type": "choice", "text": "$x^2 = 49$ tenglamaning musbat ildizi:",
+         "options": {"A": "$5$", "B": "$7$", "C": "$9$", "D": "$49$"}, "answer": "B"},
+        {"type": "open", "text": "$x^2 - 9 = 0$ tenglamaning musbat ildizini yozing", "answer": ["3"]},
+        {"type": "open", "text": "Hisoblang: $\\frac{1}{2} + \\frac{1}{4}$", "answer": ["3/4", "0.75"]},
+        {"type": "choice", "text": "$(x-2)(x+3)=0$ tenglamaning ildizlari:",
+         "options": {"A": "$2; 3$", "B": "$-2; 3$", "C": "$2; -3$", "D": "$-2; -3$"}, "answer": "C"},
+    ],
+}
+MANTIQ = {
+    "title": "Mantiqiy savollar (ochiq test)", "keyboard_type": "math",
+    "questions": [
+        {"type": "choice", "text": "Ketma-ketlikni davom ettiring: $2, 4, 8, 16, \\dots$",
+         "options": {"A": "$24$", "B": "$32$", "C": "$30$", "D": "$20$"}, "answer": "B"},
+        {"type": "choice", "text": "Agar $3x + 2 = 11$ bo'lsa, $x$ = ?",
+         "options": {"A": "$2$", "B": "$3$", "C": "$4$", "D": "$5$"}, "answer": "B"},
+        {"type": "open", "text": "$\\sqrt{144}$ ni hisoblang", "answer": ["12"]},
+        {"type": "open", "text": "$0.25$ ni oddiy kasr ko'rinishida yozing", "answer": ["1/4", "0.25"]},
+        {"type": "choice", "text": "Uchburchak ichki burchaklari yig'indisi:",
+         "options": {"A": "$90^\\circ$", "B": "$180^\\circ$", "C": "$270^\\circ$", "D": "$360^\\circ$"}, "answer": "B"},
+    ],
+}
+KASRLAR = {
+    "title": "Kasrlar va foizlar", "keyboard_type": "math",
+    "questions": [{"type": "open", "answers": a} for a in
+                  (["1/2", "0.5"], ["3/4", "0.75"], ["20"], ["1/5", "0.2"], ["150"])],
+}
+GEOMETRIYA_KEY = "bcadbacdba"
+
+
+def wrong_choice(correct: str, count: int, rnd: random.Random) -> str:
+    return rnd.choice([c for c in "abcde"[:count] if c != correct])
+
+
+def answers_for(test: dict, key: dict, skill: float, rnd: random.Random) -> dict[str, str]:
+    out = {}
+    for n, qt in enumerate(test["question_types"], 1):
+        if rnd.random() < 0.05:
+            continue  # ba'zan javobsiz qoldiradi
+        right = key[str(n)][0]
+        if rnd.random() < skill:
+            out[str(n)] = right
+        elif qt == "c":
+            out[str(n)] = wrong_choice(right, int(test["options_count"][n - 1]), rnd)
+        else:
+            out[str(n)] = rnd.choice(["2", "1/3", "0.4", "5"])
+    return out
+
+
+async def add_submission(test: dict, key: dict, uid: int, name: str, skill: float, rnd: random.Random,
+                         when, late: bool = False, bonus: float = 0) -> None:
+    from src.core.grading import calc_percent
+    answers = answers_for(test, key, skill, rnd)
+    g = grade(answers, key, test["question_types"])
+    await repo.create_submission({
+        "test_id": test["id"], "test_code": test["code"], "test_title": test["title"],
+        "group_id": test.get("group_id"), "owner_id": test["owner_id"], "student_id": uid, "student_name": name,
+        "answers": answers, "wrong": g.wrong, "correct": g.correct, "total": g.total, "bonus": bonus,
+        "percent": calc_percent(g.correct, bonus, g.total), "source": "webapp", "submitted_at": when,
+        "is_late": late, "demo": True,
+    })
+
+
+def mark_demo(collection: str, doc_id: str) -> None:
+    db().collection(collection).document(doc_id).update({"demo": True})
+
+
+async def seed(owner: int) -> None:
+    rnd = random.Random(42)
+    now = repo.now()
+    owner_doc = await repo.get_user(owner)
+    if not owner_doc:
+        sys.exit(f"Ustoz {owner} topilmadi — avval botda /start bosilgan bo'lishi kerak.")
+
+    group = await repo.create_group(owner, "11-A Matematika (demo)")
+    mark_demo("groups", group["id"])
+    students = []
+    for i, name in enumerate(STUDENTS):
+        uid = BASE_ID + i
+        await repo.register_user(uid, name, None)
+        db().collection("users").document(str(uid)).update({"demo": True})
+        await repo.add_member(group["id"], uid, name)
+        students.append((uid, name, SKILL[i]))
+
+    async def mk(draft, group_id, **kw):
+        t = await create_test(draft, owner_id=owner, group_id=group_id, **kw)
+        mark_demo("tests", t["id"])
+        return t, await repo.get_key(t["id"])
+
+    # 1) Uyga vazifa, muddati o'tgan — kimdir topshirmagan (❌), kimdir kechikkan (⏰)
+    t1, k1 = await mk(parse_test_json(ALGEBRA), group["id"], deadline=now + timedelta(minutes=1),
+                      options={"accept_late": True})
+    for j, (uid, name, sk) in enumerate(students):
+        if j in (4, 8):
+            continue
+        await add_submission(t1, k1, uid, name, sk, rnd, now - timedelta(days=3, hours=j), late=(j == 6),
+                             bonus=1 if j == 2 else 0)
+    await repo.update_test(t1["id"], {"deadline": now - timedelta(days=1)})
+
+    # 2) Uyga vazifa, faqat javob varaqasi (tezkor kalit), muddatsiz
+    t2, k2 = await mk(from_quick_key("Geometriya: Uchburchaklar", {i + 1: c for i, c in enumerate(GEOMETRIYA_KEY)}),
+                      group["id"])
+    for j, (uid, name, sk) in enumerate(students):
+        if j in (4,):
+            continue
+        await add_submission(t2, k2, uid, name, sk, rnd, now - timedelta(days=2, hours=j))
+
+    # 3) Uyga vazifa, ochiq javobli, muddati hali bor — ko'pchilik hali topshirmagan (⏳)
+    t3, k3 = await mk(from_manual({"title": KASRLAR["title"], "keyboard_type": "math",
+                                   "questions": KASRLAR["questions"]}), group["id"],
+                      deadline=now + timedelta(days=3))
+    for j, (uid, name, sk) in enumerate(students[:4]):
+        await add_submission(t3, k3, uid, name, sk, rnd, now - timedelta(hours=5 - j))
+
+    # 4) Ochiq test — kodni bilgan har kim yecha oladi (tekshiruvchi uchun)
+    t4, k4 = await mk(parse_test_json(MANTIQ), None)
+    for j, (uid, name, sk) in enumerate(students[:6]):
+        await add_submission(t4, k4, uid, name, sk, rnd, now - timedelta(hours=20 - j))
+
+    print(f"Guruh: {group['name']}  ({group['id']})")
+    for t in (t1, t2, t3, t4):
+        print(f"  #{t['code']:<4} {t['title']}")
+    print(f"O'quvchilar: {len(students)} ta (demo)")
+
+
+async def clean() -> None:
+    c = db()
+    counts = {}
+    for col in ("submissions", "tests", "groups", "users"):
+        docs = list(c.collection(col).where(filter=FieldFilter("demo", "==", True)).stream())
+        for s in docs:
+            if col == "tests":
+                for sub in ("private", "content"):
+                    for d in s.reference.collection(sub).stream():
+                        d.reference.delete()
+            s.reference.delete()
+        counts[col] = len(docs)
+    print("O'chirildi:", counts)
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--owner", type=int, help="Demo ma'lumotlar egasi (ustoz) Telegram ID")
+    ap.add_argument("--clean", action="store_true", help="Barcha demo ma'lumotlarni o'chirish")
+    a = ap.parse_args()
+    if a.clean:
+        asyncio.run(clean())
+    elif a.owner:
+        asyncio.run(seed(a.owner))
+    else:
+        ap.error("--owner yoki --clean kerak")
