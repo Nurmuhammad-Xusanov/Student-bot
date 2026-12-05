@@ -130,19 +130,18 @@ def update_user_setting(uid: int, key: str, value: Any) -> None:
 
 
 @aio
-def search_users_global(q: str, limit: int = 30) -> list[dict]:
-    q = " ".join(q.lower().split())
-    if not q:
+def search_users_global(q: str, limit: int = 30, scan: int = 5000) -> list[dict]:
+    """Super-admin qidiruvi: ism/familiyaning istalgan qismi bo'yicha (Firestore'da substring qidiruv yo'q,
+    shuning uchun faqat kerakli maydonlar o'qilib, xotirada filtrlanadi)."""
+    words = " ".join(q.lower().split()).split()
+    if not words:
         return []
-    found: dict[str, dict] = {}
-    col = db().collection(USERS)
-    first = q.split()[0]
-    for s in col.where(filter=_where("name_tokens", "array_contains", first)).limit(limit).stream():
-        found[s.id] = _d(s)
-    for s in (col.where(filter=_where("name_lc", ">=", q))
-              .where(filter=_where("name_lc", "<", q + "")).limit(limit).stream()):
-        found[s.id] = _d(s)
-    return [u for u in found.values() if q in (u.get("name_lc") or "")][:limit]
+    out = []
+    for s in db().collection(USERS).select(["full_name", "name_lc", "tg_username"]).limit(scan).stream():
+        u = _d(s)
+        if u.get("name_lc") and all(w in u["name_lc"] for w in words):
+            out.append(u)
+    return sorted(out, key=lambda u: u["name_lc"])[:limit]
 
 
 # ───────────────────────────── teacher_invites ─────────────────────────────
