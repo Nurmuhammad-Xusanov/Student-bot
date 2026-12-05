@@ -39,9 +39,21 @@ def _cell(sub: dict) -> dict:
 
 
 async def build_matrix(group: dict) -> dict:
-    tests_by_id, subs = await asyncio.gather(
-        repo.get_tests(group.get("test_ids") or []), repo.list_group_submissions(group["id"]))
-    tests = [tests_by_id[t] for t in (group.get("test_ids") or []) if t in tests_by_id]
+    """Ustunlar: avval guruhga berilgan uyga vazifalar, keyin guruh a'zolari yechgan ustozning boshqa testlari
+    (ochiq testlar va h.k.). Boshqa testlarni yechmaganlik "bajarilmagan" hisoblanmaydi."""
+    hw_ids = group.get("test_ids") or []
+    member_ids = {int(u) for u in (group.get("members") or {})}
+    hw_by_id, group_subs, owner_subs = await asyncio.gather(
+        repo.get_tests(hw_ids), repo.list_group_submissions(group["id"]),
+        repo.list_owner_submissions(group["owner_id"]))
+    homework = [hw_by_id[t] for t in hw_ids if t in hw_by_id]
+    hw_set = {t["id"] for t in homework}
+
+    extra_subs = [s for s in owner_subs if s["student_id"] in member_ids and s["test_id"] not in hw_set]
+    extra_by_id = await repo.get_tests({s["test_id"] for s in extra_subs})
+    extra = sorted(extra_by_id.values(), key=lambda t: t["created_at"])
+
+    subs = [s for s in group_subs if s["test_id"] in hw_set] + extra_subs
     by_key = {(s["student_id"], s["test_id"]): s for s in subs}
     now = repo.now()
 
@@ -49,7 +61,7 @@ async def build_matrix(group: dict) -> dict:
     for uid_s, m in (group.get("members") or {}).items():
         uid = int(uid_s)
         cells, done, percents, missing = {}, 0, [], 0
-        for t in tests:
+        for t in homework:
             s = by_key.get((uid, t["id"]))
             if s:
                 cells[t["id"]] = _cell(s)
@@ -60,15 +72,19 @@ async def build_matrix(group: dict) -> dict:
             else:
                 cells[t["id"]] = {"status": "missing"}
                 missing += 1
-        students.append({"id": uid, "name": m.get("name") or "Nomsiz", "done": done, "assigned": len(tests),
-                         "missing": missing, "avg": _avg(percents), "cells": cells})
+        for t in extra:
+            s = by_key.get((uid, t["id"]))
+            cells[t["id"]] = _cell(s) if s else {"status": "na"}
+            if s:
+                percents.append(s["percent"])
+        students.append({"id": uid, "name": m.get("name") or "Nomsiz", "done": done, "assigned": len(homework),
+                         "missing": missing, "solved": len(percents), "avg": _avg(percents), "cells": cells})
     students.sort(key=lambda s: s["name"].lower())
 
-    member_ids = {s["id"] for s in students}
     test_rows = []
-    for t in tests:
+    for t in homework + extra:
         ps = [s["percent"] for s in subs if s["test_id"] == t["id"] and s["student_id"] in member_ids]
-        test_rows.append({**_test_brief(t), "avg": _avg(ps), "done": len(ps)})
+        test_rows.append({**_test_brief(t), "homework": t["id"] in hw_set, "avg": _avg(ps), "done": len(ps)})
 
     return {"group": {"id": group["id"], "name": group["name"], "member_count": group.get("member_count", 0)},
             "tests": test_rows, "students": students}

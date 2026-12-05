@@ -15,6 +15,7 @@ from src.bot.states import Reg
 from src.bot.handlers.common import show_test_intro
 from src.db import repo
 from src.services.roles import ROLE_LABELS, SUPER_ADMIN, TEACHER, effective_role
+from src.services.texts import fmt_dt
 
 router = Router(name="start")
 
@@ -95,9 +96,10 @@ async def _redeem_teacher(msg: Message, token: str, role: str) -> None:
     if role == TEACHER:
         await msg.answer("ℹ️ Siz allaqachon ustozsiz.", reply_markup=main_menu(role))
         return
-    res = await repo.redeem_invite(token, msg.from_user.id)
+    res, until = await repo.redeem_invite(token, msg.from_user.id)
     if res == "ok":
-        await msg.answer("🎉 <b>Tabriklaymiz! Sizga ustoz huquqi berildi.</b>\n\n"
+        term = f"\n⏳ Muddat: <b>{fmt_dt(until)}</b> gacha" if until else "\n♾ Muddat: umrbod"
+        await msg.answer("🎉 <b>Tabriklaymiz! Sizga ustoz huquqi berildi.</b>" + term + "\n\n"
                          "Endi test tuzish, JSON import, guruhlar va guruh jurnali bo'limlari ochiq.",
                          reply_markup=main_menu(TEACHER))
     else:

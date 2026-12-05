@@ -40,6 +40,7 @@ class AssignCb(CallbackData, prefix="as"):
 class AdminCb(CallbackData, prefix="a"):
     action: str
     uid: int = 0
+    days: int = 0  # ustozlik muddati; 0 → umrbod
 
 
 class SetCb(CallbackData, prefix="s"):

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 from src.config import get_settings
 
 STUDENT, TEACHER, SUPER_ADMIN = "student", "teacher", "super_admin"
@@ -11,8 +13,13 @@ def effective_role(uid: int, user: dict | None) -> str:
     sid = get_settings().super_admin_id
     if sid and uid == sid:
         return SUPER_ADMIN
-    role = (user or {}).get("role")
-    return TEACHER if role == TEACHER else STUDENT
+    user = user or {}
+    if user.get("role") != TEACHER:
+        return STUDENT
+    until = user.get("teacher_until")
+    if until and until <= datetime.now(timezone.utc):
+        return STUDENT  # vaqtinchalik ustozlik muddati tugagan
+    return TEACHER
 
 
 def is_teacher(role: str) -> bool:
@@ -22,3 +29,6 @@ def is_teacher(role: str) -> bool:
 def can_manage(uid: int, role: str, doc: dict | None) -> bool:
     """Test yoki guruhni boshqarish: egasi yoki super-admin."""
     return bool(doc) and (role == SUPER_ADMIN or doc.get("owner_id") == uid)
+
+
+TEACHER_DURATIONS = {7: "⏳ 7 kunlik ustoz", 0: "♾ Umrbod ustoz"}  # 0 → umrbod

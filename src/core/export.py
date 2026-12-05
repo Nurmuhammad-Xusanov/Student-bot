@@ -11,7 +11,7 @@ from openpyxl.utils import get_column_letter
 
 def _rows(matrix: dict) -> tuple[list[str], list[list]]:
     tests = matrix["tests"]
-    header = ["№", "O'quvchi", "Bajarilgan", "O'rtacha %"] + [f"#{t['code']} {t['title']}" for t in tests]
+    header = ["№", "O'quvchi", "Bajarilgan", "O'rtacha %"] + [f"#{t['code']} {t['title']}" + ("" if t.get("homework", True) else " (qo'shimcha)") for t in tests]
     rows = []
     for i, st in enumerate(matrix["students"], 1):
         row = [i, st["name"], f"{st['done']}/{st['assigned']}", st["avg"] if st["avg"] is not None else ""]
@@ -21,6 +21,8 @@ def _rows(matrix: dict) -> tuple[list[str], list[list]]:
                 row.append(f"{c['score']}/{c['total']} ({c['percent']}%)" + (" kech" if c.get("late") else ""))
             elif c and c["status"] == "pending":
                 row.append("Kutilmoqda")
+            elif c and c["status"] == "na":
+                row.append("")
             else:
                 row.append("Bajarilmagan")
         rows.append(row)
@@ -53,7 +55,8 @@ def to_xlsx(matrix: dict) -> bytes:
     for row in ws.iter_rows(min_row=2, min_col=5):
         for c in row:
             v = str(c.value or "")
-            c.fill = red if v == "Bajarilmagan" else grey if v == "Kutilmoqda" else green
+            if v:
+                c.fill = red if v == "Bajarilmagan" else grey if v == "Kutilmoqda" else green
     ws.column_dimensions["A"].width = 5
     ws.column_dimensions["B"].width = 28
     ws.column_dimensions["C"].width = 12
