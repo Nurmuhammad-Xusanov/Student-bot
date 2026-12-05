@@ -1,0 +1,8 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+.pytest_cache/
+.vercel
+firebase-debug.log
+firestore-debug.log
