@@ -1,0 +1,35 @@
+import { boot, getMe, go, route } from './core.js';
+import create from './pages/create.js';
+import dashboard from './pages/dashboard.js';
+import home from './pages/home.js';
+import importPage from './pages/import.js';
+import panel from './pages/panel.js';
+import results from './pages/results.js';
+import search from './pages/search.js';
+import solve from './pages/solve.js';
+import student from './pages/student.js';
+import tests from './pages/tests.js';
+
+// Ustoz sahifalari: o'quvchi ochsa — bosh sahifa (backend baribir 403 qaytaradi)
+const teacherOnly = (page) => async (view, ...args) => {
+  const me = await getMe();
+  return me.is_teacher ? page(view, ...args) : home(view);
+};
+
+route('', home);
+route('solve', solve);
+route('results', results);
+route('create', teacherOnly(create));
+route('import', teacherOnly(importPage));
+route('tests', teacherOnly(tests));
+route('test', teacherOnly(panel));
+route('dashboard', teacherOnly(dashboard));
+route('search', teacherOnly(search));
+route('student', teacherOnly(student));
+
+boot(() => {
+  // Bot tugmalari ?r=solve/13 ko'rinishida ochadi
+  const r = new URLSearchParams(location.search).get('r') || '';
+  if (r) go('', { silent: true });  // orqaga tugmasi bosh sahifaga qaytarsin
+  go(r.replace(/^\/+|\/+$/g, ''));
+});
