@@ -511,6 +511,7 @@ TZ_NAME=Asia/Tashkent
 - [x] Savol matnlari faqat testni yecha oladiganlarga (guruh a'zosi / ochiq test) beriladi.
 - [x] So'rovlar cheklovi: Mini App — 60/daqiqa (og'ir endpointlar 15/daqiqa), bot — 20 update / 30 s (webhook kirishida, Firestore'ga yetmasdan). Xotirada, Vercel instansiyasi ichida.
 - [x] Zaxira nusxa: har kuni cron → barcha kolleksiyalar `backup_*.json.gz` qilib super-admin'ga Telegram orqali; `/backup` — qo'lda; `scripts/restore_backup.py` — tiklash.
+- [x] Pentest (2026-12-06) bo'yicha: startup guard (zaif/namunaviy kalit → ilova ishga tushmaydi), CSP + HSTS + Permissions-Policy (`frame-ancestors` faqat Telegram — Telegram Web uchun `X-Frame-Options: DENY` ishlatilmaydi), ixtiyoriy Upstash taqsimlangan cheklov, har bir marshrutda auth qamrovi testi, xatolar haqida admin ogohlantirishi, pre-commit/CI kalit skaneri.
 - [x] O'quvchi test yakunlangach (va `reveal_key` ON bo'lsa) «Natijalarim»da o'z javoblari + to'g'ri javoblarni ko'radi (`/api/my/results/{test_id}`).
 
 ---

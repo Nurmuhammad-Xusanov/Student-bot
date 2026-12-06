@@ -5,6 +5,7 @@ import logging
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from src.config import enforce_production_secrets
 from src.web import routes_groups, routes_tests, routes_webhook
 from src.web.limits import RateLimitMiddleware
 
@@ -13,6 +14,7 @@ log = logging.getLogger(__name__)
 
 
 def create_app() -> FastAPI:
+    enforce_production_secrets()
     app = FastAPI(title="Test bot API", docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(RateLimitMiddleware)
     app.include_router(routes_webhook.router)
