@@ -14,7 +14,7 @@ HEAVY = DistributedLimiter("heavy", capacity=15, per_seconds=60)
 UNAUTH = DistributedLimiter("unauth", capacity=20, per_seconds=60)
 
 SKIP = ("/api/webhook", "/api/cron/", "/api/health", "/api/set-webhook")
-HEAVY_PARTS = ("/students/", "/matrix", "/export", "/results", "/import", "/finish", "/broadcast")
+HEAVY_PARTS = ("/students/", "/matrix", "/export", "/results", "/import", "/finish", "/broadcast", "/by-code/")
 
 
 def client_ip(request: Request) -> str:

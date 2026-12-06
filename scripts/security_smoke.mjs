@@ -61,8 +61,8 @@ const st = await session('ustoz', teacher, ['', 'dashboard', 'tests', `test/${t2
     (await page.evaluate(() => document.querySelectorAll('.katex').length)) > 0 ? ok('KaTeX formulalari chizildi') : fail('KaTeX ishlamadi (CSP?)'); });
 
 const student = initOf('Bobur');
-await session("o'quvchi", student, ['solve/2', 'results', ''], async (page) => {
-  await page.goto(`${BASE}?r=solve/2`); await page.waitForTimeout(1500);
+await session("o'quvchi", student, [`solve/${t2.code}`, 'results', ''], async (page) => {
+  await page.goto(`${BASE}?r=solve/${t2.code}`); await page.waitForTimeout(1500);
   (await page.evaluate(() => document.querySelectorAll('.katex').length)) > 0 ? ok('Savoldagi formulalar chizildi') : fail('savol KaTeX ishlamadi');
   await page.click('.math-input >> nth=0'); await page.waitForTimeout(300);
   (await page.evaluate(() => !!document.querySelector('.mathkb'))) ? ok('Matematik klaviatura ochildi') : fail('klaviatura ochilmadi');
