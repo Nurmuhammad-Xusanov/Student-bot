@@ -66,8 +66,9 @@ def get_settings() -> Settings:
         firebase_sa_b64=env("FIREBASE_SERVICE_ACCOUNT_B64", ""),
         super_admin_id=_int("SUPER_ADMIN_ID"),
         tz_name=env("TZ_NAME", "Asia/Tashkent"),
-        redis_url=env("UPSTASH_REDIS_REST_URL", "").rstrip("/"),
-        redis_token=env("UPSTASH_REDIS_REST_TOKEN", ""),
+        # Upstash'ni to'g'ridan-to'g'ri yoki Vercel Marketplace (KV_REST_API_*) orqali ulash mumkin
+        redis_url=(env("UPSTASH_REDIS_REST_URL") or env("KV_REST_API_URL", "")).rstrip("/"),
+        redis_token=env("UPSTASH_REDIS_REST_TOKEN") or env("KV_REST_API_TOKEN", ""),
     )
 
 
