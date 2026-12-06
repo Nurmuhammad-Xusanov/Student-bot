@@ -36,3 +36,16 @@ cd .. && FIRESTORE_EMULATOR_HOST=127.0.0.1:8085 .venv/bin/uvicorn scripts.dev_se
 5. **Vercel** → GitHub repo'ni import qiling → Environment Variables (`.env.example` dagilarning hammasi) → Deploy.
 6. Brauzerda bir marta oching: `https://<project>.vercel.app/api/set-webhook?key=<SETUP_KEY>`
 7. Botga `/start` yozing — siz super-admin bo'lasiz. `/gen_teacher` bilan ustozlarga havola bering.
+
+## Xavfsizlik
+
+- **Startup guard:** Vercel production'da `WEBHOOK_SECRET`, `SETUP_KEY`, `CRON_SECRET` 24 belgidan qisqa, bir-biriga teng yoki
+  `.env.example` dagi namunaviy qiymat bo'lsa — ilova ishga tushmaydi (xato xabarida qaysi o'zgaruvchi ekani yoziladi).
+- **Maxfiy kalitlar:** `cp scripts/pre-commit .git/hooks/pre-commit` — commit oldidan tekshiradi (`scripts/check_secrets.py`);
+  GitHub Actions (`.github/workflows/ci.yml`) ham shuni va testlarni ishga tushiradi.
+- **So'rovlar cheklovi:** `UPSTASH_REDIS_REST_URL` va `UPSTASH_REDIS_REST_TOKEN` berilsa — barcha Vercel instansiyalari uchun
+  yagona hisob; berilmasa xotiradagi (instansiya ichidagi) cheklov.
+- **Brauzer sinovi:** emulyator + `dev_seed.py` + `dev_server.py` ishlab turganda `node scripts/security_smoke.mjs seed.txt`
+  (CSP buzilmaganini, har bir `/api` so'rovida imzolangan initData borligini tekshiradi).
+- **Xatolar haqida ogohlantirish:** bot yoki webhook'da kutilmagan xato bo'lsa, super-admin'ga Telegram xabari boradi
+  (bir xil xato 5 daqiqada 1 marta).

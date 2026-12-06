@@ -15,6 +15,7 @@ from src.bot.fsm_storage import FirestoreStorage
 from src.bot.handlers import admin, groups, settings, start, student, teacher_tests
 from src.bot.middlewares import UserMiddleware
 from src.config import get_settings
+from src.services.alerts import alert_admin
 
 log = logging.getLogger(__name__)
 
@@ -31,9 +32,10 @@ def _build_dispatcher() -> Dispatcher:
     return dp
 
 
-async def _on_error(event: ErrorEvent) -> bool:
+async def _on_error(event: ErrorEvent, bot: Bot) -> bool:
     """Handler xatosi: logga yozish va foydalanuvchiga jim qolmasdan xabar berish."""
     log.error("update %s failed", event.update.update_id, exc_info=event.exception)
+    await alert_admin(bot, "bot handler", event.exception)
     text = "⚠️ Kutilmagan xatolik yuz berdi. Birozdan keyin qayta urinib ko'ring."
     try:
         if event.update.message:

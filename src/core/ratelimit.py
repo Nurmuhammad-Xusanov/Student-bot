@@ -53,3 +53,45 @@ class RateLimiter:
         if len(self._buckets) >= MAX_KEYS:  # baribir to'la — eng eskilarini tashlash
             for k in sorted(self._buckets, key=lambda k: self._buckets[k].ts)[: MAX_KEYS // 2]:
                 del self._buckets[k]
+
+
+class DistributedLimiter:
+    """Upstash Redis (REST) asosidagi taqsimlangan cheklovchi: barcha Vercel instansiyalari uchun yagona hisob.
+
+    UPSTASH_REDIS_REST_URL/TOKEN berilmasa yoki Redis javob bermasa — xotiradagi (instansiya ichidagi)
+    cheklovchiga qaytadi, shuning uchun hech qachon so'rovlarni to'xtatib qo'ymaydi.
+    Fixed-window: kalit = nom + foydalanuvchi + vaqt oynasi raqami; INCR + EXPIRE bitta pipeline'da.
+    """
+
+    def __init__(self, name: str, capacity: int, per_seconds: int, transport=None) -> None:
+        self.name, self.capacity, self.per_seconds = name, capacity, per_seconds
+        self.local = RateLimiter(capacity=capacity, per_seconds=per_seconds)
+        self._transport = transport  # testlar uchun: callable(url, token, commands) -> list
+
+    def _call(self, url: str, token: str, commands: list) -> list:
+        if self._transport:
+            return self._transport(url, token, commands)
+        import json
+        import urllib.request
+        req = urllib.request.Request(f"{url}/pipeline", data=json.dumps(commands).encode(), method="POST",
+                                     headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=1.5) as r:  # noqa: S310 — URL muhit o'zgaruvchisidan
+            return json.loads(r.read())
+
+    async def hit(self, key: str, now: float | None = None) -> bool:
+        import asyncio
+        from src.config import get_settings
+        s = get_settings()
+        if not (s.redis_url and s.redis_token):
+            return self.local.hit(key)
+        window = int((time.time() if now is None else now) // self.per_seconds)
+        rkey = f"rl:{self.name}:{key}:{window}"
+        try:
+            res = await asyncio.to_thread(self._call, s.redis_url, s.redis_token,
+                                          [["INCR", rkey], ["EXPIRE", rkey, self.per_seconds * 2]])
+            return int(res[0]["result"]) <= self.capacity
+        except Exception:  # noqa: BLE001 — Redis ishlamasa: lokal cheklov (fail-open emas, lokal)
+            return self.local.hit(key)
+
+    def retry_after(self, key: str) -> int:
+        return max(1, int(self.per_seconds - (time.time() % self.per_seconds)))

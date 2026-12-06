@@ -18,6 +18,8 @@ class Settings:
     firebase_sa_b64: str
     super_admin_id: int
     tz_name: str
+    redis_url: str = ""
+    redis_token: str = ""
 
     @property
     def webapp_url(self) -> str:
@@ -64,4 +66,42 @@ def get_settings() -> Settings:
         firebase_sa_b64=env("FIREBASE_SERVICE_ACCOUNT_B64", ""),
         super_admin_id=_int("SUPER_ADMIN_ID"),
         tz_name=env("TZ_NAME", "Asia/Tashkent"),
+        redis_url=env("UPSTASH_REDIS_REST_URL", "").rstrip("/"),
+        redis_token=env("UPSTASH_REDIS_REST_TOKEN", ""),
     )
+
+
+# .env.example dagi namunaviy qiymatlar — productionda bularning birortasi ishlatilsa, ilova ishga tushmaydi
+EXAMPLE_DEFAULTS = {"change-me-random", "change-me-random-32-chars", "123456:ABC-your-token",
+                    "base64-of-service-account-json", "change-me", "secret", "test", "dev"}
+MIN_SECRET_LEN = 24
+
+
+def weak_secrets(s: Settings) -> list[str]:
+    """Zaif yoki namunaviy maxfiy qiymatlar ro'yxati (nomlari). Bo'sh ro'yxat — hammasi yaxshi."""
+    bad = []
+    for name, value in (("WEBHOOK_SECRET", s.webhook_secret), ("SETUP_KEY", s.setup_key),
+                        ("CRON_SECRET", s.cron_secret)):
+        v = (value or "").strip()
+        if len(v) < MIN_SECRET_LEN or v.lower() in EXAMPLE_DEFAULTS or "change-me" in v.lower():
+            bad.append(name)
+    if len({s.webhook_secret, s.setup_key, s.cron_secret}) < 3:
+        bad.append("WEBHOOK_SECRET/SETUP_KEY/CRON_SECRET bir xil")
+    if ":" not in (s.bot_token or "") or "ABC-your-token" in (s.bot_token or ""):
+        bad.append("BOT_TOKEN")
+    if not s.firebase_sa_b64 or s.firebase_sa_b64 == "base64-of-service-account-json":
+        bad.append("FIREBASE_SERVICE_ACCOUNT_B64")
+    if not s.super_admin_id:
+        bad.append("SUPER_ADMIN_ID")
+    return bad
+
+
+def enforce_production_secrets(s: Settings | None = None, env: str | None = None) -> None:
+    """Vercel production'da zaif/namunaviy kalit bo'lsa — ilova ataylab ishga tushmaydi (fail hard)."""
+    env = env if env is not None else os.environ.get("VERCEL_ENV", "")
+    if env != "production":
+        return
+    bad = weak_secrets(s or get_settings())
+    if bad:
+        raise RuntimeError("Xavfsizlik: zaif yoki namunaviy maxfiy qiymatlar — " + ", ".join(bad)
+                           + ". Vercel Environment Variables'da kuchli (>=24 belgi) tasodifiy qiymat qo'ying.")

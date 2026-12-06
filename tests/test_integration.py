@@ -378,3 +378,24 @@ def test_security_and_review(env, api):
     # So'rovlar cheklovi: bitta foydalanuvchi daqiqada 60 tadan ortiq — 429
     codes = [api("GET", "/api/me", 4242).status_code for _ in range(62)]
     assert codes[0] == 403 and codes[-1] == 429
+
+
+def test_student_cannot_reach_any_teacher_route(env, api):
+    """F-03: teacher_actor'ga bog'liq HAR BIR marshrut o'quvchiga 403 qaytaradi (marshrutlar avtomatik topiladi)."""
+    from fastapi.routing import APIRoute
+    from src.main import app
+    from src.web import limits
+    from src.web.auth import teacher_actor
+
+    def deps(d, acc):
+        for x in d.dependencies:
+            acc.append(x.call); deps(x, acc)
+        return acc
+
+    routes = [r for r in app.routes if isinstance(r, APIRoute) and teacher_actor in deps(r.dependant, [])]
+    assert len(routes) >= 15
+    for r in routes:
+        url = re.sub(r"\{[^}]+\}", "1", r.path)
+        for method in r.methods - {"HEAD", "OPTIONS"}:
+            limits.GENERAL.local._buckets.clear(); limits.HEAVY.local._buckets.clear()
+            assert api(method, url, STUDENT, json={}).status_code == 403, f"{method} {r.path}"

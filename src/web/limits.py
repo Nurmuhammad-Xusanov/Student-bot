@@ -6,18 +6,23 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from src.config import get_settings
-from src.core.ratelimit import RateLimiter
+from src.core.ratelimit import DistributedLimiter
 from src.web.auth import InitDataError, validate_init_data
 
-GENERAL = RateLimiter(capacity=60, per_seconds=60)
-HEAVY = RateLimiter(capacity=15, per_seconds=60)
-UNAUTH = RateLimiter(capacity=20, per_seconds=60)
+GENERAL = DistributedLimiter("general", capacity=60, per_seconds=60)
+HEAVY = DistributedLimiter("heavy", capacity=15, per_seconds=60)
+UNAUTH = DistributedLimiter("unauth", capacity=20, per_seconds=60)
 
 SKIP = ("/api/webhook", "/api/cron/", "/api/health", "/api/set-webhook")
 HEAVY_PARTS = ("/students/", "/matrix", "/export", "/results", "/import", "/finish", "/broadcast")
 
 
 def client_ip(request: Request) -> str:
+    """Vercel o'zi qo'yadigan sarlavhalar (mijoz o'zgartira olmaydi) birinchi o'rinda."""
+    for h in ("x-vercel-forwarded-for", "x-real-ip"):
+        v = request.headers.get(h, "").split(",")[0].strip()
+        if v:
+            return v
     fwd = request.headers.get("x-forwarded-for", "")
     return fwd.split(",")[0].strip() or (request.client.host if request.client else "?")
 
@@ -42,7 +47,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         heavy = any(p in path for p in HEAVY_PARTS) or path.endswith("/search")
         checks = [(GENERAL if authed else UNAUTH, key)] + ([(HEAVY, key)] if heavy else [])
         for lim, k in checks:
-            if not lim.hit(k):
+            if not await lim.hit(k):
                 wait = lim.retry_after(k)
                 return JSONResponse({"detail": f"Juda ko'p so'rov. {wait} soniyadan keyin qayta urinib ko'ring."},
                                     status_code=429, headers={"Retry-After": str(wait)})
