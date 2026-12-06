@@ -10,3 +10,4 @@ firestore-debug.log
 .claude/
 video/*.mp4
 video/src/node_modules/
+backups/
