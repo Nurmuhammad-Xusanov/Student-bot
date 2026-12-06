@@ -10,7 +10,7 @@ export default async function solve(view, code) {
   if (!code) return codeForm(view);
   const data = await api('GET', `/tests/by-code/${encodeURIComponent(code)}`);
   const { test, questions, access, submission } = data;
-  if (submission) return showResult(view, test, submission, true);
+  if (submission) return showResult(view, test, submission, true, data.review);
   if (!access.ok) {
     view.innerHTML = pageHeader(esc(test.title), `Kod: ${test.code}`) +
       `<div class="card p-6 text-center"><div class="text-4xl">⛔️</div><div class="mt-2 font-semibold">${esc(access.reason)}</div></div>`;
@@ -148,7 +148,7 @@ function renderSheet(view, test, questions, access) {
   }, { disabled: answered() === 0 });
 }
 
-function showResult(view, test, sub, already) {
+function showResult(view, test, sub, already, review = false) {
   hideMainButton();
   closeMathKb();
   const score = fmtNum(sub.correct + (sub.bonus || 0));
@@ -174,6 +174,8 @@ function showResult(view, test, sub, already) {
       }).join('')}</div>` : '<div class="text-ok">🏆 Barcha javoblar to\'g\'ri!</div>'}
       ${test.reveal_key && sub.wrong.length ? '<div class="mt-3 text-xs text-muted">🔑 To\'g\'ri javoblar test yakunlanganda botga yuboriladi.</div>' : ''}
     </div>` : ''}
+    ${review ? `<button class="btn btn-primary mt-4 w-full" data-go="review/${test.id}">🔍 To'g'ri javoblar va xatolarim</button>`
+      : already ? '<div class="mt-4 text-center text-xs text-muted">🔒 To\'g\'ri javoblar ustoz testni yakunlagandan keyin «Natijalarim» bo\'limida ko\'rinadi.</div>' : ''}
     <div class="mt-4 grid grid-cols-2 gap-3">
       <button class="btn btn-ghost" data-go="results">📈 Natijalarim</button>
       <button class="btn btn-ghost" data-go="">🏠 Bosh sahifa</button>
