@@ -275,25 +275,29 @@ def archive_group(gid: str) -> None:
 
 # ───────────────────────────── tests ─────────────────────────────
 
-def _next_code_tx(client) -> int:
-    ref = client.collection(META).document("counters")
+CODES = "test_codes"
+CODE_MIN, CODE_MAX = 100_000, 999_999   # 6 xonali, tasodifiy (taxmin qilib bo'lmaydi)
 
-    @transactional
-    def run(tx) -> int:
-        snap = ref.get(transaction=tx)
-        code = int((snap.to_dict() or {}).get("test_code", 0)) + 1 if snap.exists else 1
-        tx.set(ref, {"test_code": code}, merge=True)
-        return code
 
-    return run(client.transaction())
+def _reserve_code(client, test_id: str) -> int:
+    """Tasodifiy unikal kod. `test_codes/{kod}` hujjatini create() bilan band qilish atomik: ikki test bir kodni ololmaydi."""
+    for _ in range(30):
+        code = secrets.randbelow(CODE_MAX - CODE_MIN + 1) + CODE_MIN
+        try:
+            client.collection(CODES).document(str(code)).create({"test_id": test_id, "created_at": now()})
+            return code
+        except AlreadyExists:
+            continue
+    raise RuntimeError("Test kodi yaratib bo'lmadi (juda ko'p to'qnashuv)")
 
 
 @aio
 def create_test(meta: dict, questions: list[dict] | None, key: dict[str, list[str]]) -> dict:
     """meta — tests hujjati maydonlari (code/stats/... shu yerda qo'shiladi)."""
     client = db()
-    code = _next_code_tx(client)
-    ref = client.collection(TESTS).document(f"t_{_rand(12)}")
+    test_id = f"t_{_rand(12)}"
+    code = _reserve_code(client, test_id)
+    ref = client.collection(TESTS).document(test_id)
     parts = [questions[i:i + CONTENT_PART_SIZE] for i in range(0, len(questions or []), CONTENT_PART_SIZE)]
     data = {**meta, "code": code, "content_parts": len(parts), "status": "active",
             "stats": {"submissions": 0, "sum_percent": 0.0}, "broadcast": None,
@@ -307,6 +311,23 @@ def create_test(meta: dict, questions: list[dict] | None, key: dict[str, list[st
         batch.update(client.collection(GROUPS).document(meta["group_id"]), {"test_ids": ArrayUnion([ref.id])})
     batch.commit()
     return {**data, "id": ref.id}
+
+
+@aio
+def recode_test(tid: str) -> tuple[int, int]:
+    """Mavjud testga yangi tasodifiy kod berish (eski ketma-ket kodlarni almashtirish). Natijalardagi kod ham yangilanadi."""
+    client = db()
+    ref = client.collection(TESTS).document(tid)
+    old = int(ref.get().to_dict()["code"])
+    new = _reserve_code(client, tid)
+    ref.update({"code": new})
+    snaps = list(client.collection(SUBS).where(filter=_where("test_id", "==", tid)).stream())
+    for i in range(0, len(snaps), 400):
+        batch = client.batch()
+        for sn in snaps[i:i + 400]:
+            batch.update(sn.reference, {"test_code": new})
+        batch.commit()
+    return old, new
 
 
 @aio

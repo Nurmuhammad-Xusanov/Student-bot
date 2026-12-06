@@ -399,3 +399,30 @@ def test_student_cannot_reach_any_teacher_route(env, api):
         for method in r.methods - {"HEAD", "OPTIONS"}:
             limits.GENERAL.local._buckets.clear(); limits.HEAVY.local._buckets.clear()
             assert api(method, url, STUDENT, json={}).status_code == 403, f"{method} {r.path}"
+
+
+def test_random_codes_and_recode(env, api):
+    """Test kodlari tasodifiy 6 xonali va unikal; recode natijalardagi kodni ham yangilaydi."""
+    from src.core.test_draft import from_quick_key
+    from src.db import repo
+    from src.services.test_flow import create_test
+    run = asyncio.run
+    draft = from_quick_key("Tasodifiy", {1: "a", 2: "b"})
+    tests = [run(create_test(draft, owner_id=ADMIN, group_id=None)) for _ in range(12)]
+    codes = [t["code"] for t in tests]
+    assert len(set(codes)) == 12 and all(repo.CODE_MIN <= c <= repo.CODE_MAX for c in codes)
+    assert sorted(codes) != list(range(min(codes), min(codes) + 12))          # ketma-ket emas
+    assert run(repo.get_test_by_code(codes[0]))["id"] == tests[0]["id"]
+    # Band qilingan kod qayta berilmaydi
+    from src.db.client import db
+    from google.api_core.exceptions import AlreadyExists
+    with pytest.raises(AlreadyExists):
+        db().collection(repo.CODES).document(str(codes[0])).create({"x": 1})
+
+    t = tests[1]
+    assert api("POST", f"/api/tests/by-code/{t['code']}/submit", STUDENT, json={"answers": {"1": "a", "2": "b"}}).status_code == 200
+    old, new = run(repo.recode_test(t["id"]))
+    assert old == t["code"] and new != old and repo.CODE_MIN <= new <= repo.CODE_MAX
+    assert run(repo.get_test_by_code(old)) is None                              # eski kod endi ishlamaydi
+    assert api("GET", f"/api/tests/by-code/{new}", STUDENT).json()["access"]["code"] == "duplicate"
+    assert run(repo.get_submission(repo.submission_id(t["id"], STUDENT)))["test_code"] == new

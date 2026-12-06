@@ -21,7 +21,7 @@
 | 8 | Firestore'ga **faqat backend** (Admin SDK) kiradi, `firestore.rules` = hammasi yopiq | Javob kalitlari brauzerga hech qachon tushmaydi |
 | 9 | Javob kaliti testdan **alohida hujjatda** (`tests/{id}/private/key`) | O'quvchiga savollar yuborilganda kalit tasodifan chiqib ketmasin |
 | 10 | "1 o'quvchi = 1 javob" → submission ID = `{testId}_{userId}` + `create()` (mavjud bo'lsa xato) | Ikki marta tez bosilsa ham atomik ravishda faqat bittasi o'tadi |
-| 11 | Test kodi — ketma-ket raqam (`13`, `14`, …) tranzaksiya orqali (`meta/counters`) | `13*abcd` formatini qo'llab-quvvatlash uchun qisqa kod kerak |
+| 11 | Test kodi — **tasodifiy 6 xonali raqam** (100000–999999), `test_codes/{kod}` hujjatini `create()` bilan atomik band qilish | Taxmin qilib bo'lmasin; `123456*abcd` formati uchun baribir qisqa; so'rovlar cheklovi (15/daqiqa) bilan birga ishlaydi |
 | 12 | Og'ir kutubxonalar (sympy, pandas) **ishlatilmaydi** | Cold start tez bo'lsin, 250 MB limitdan uzoq bo'lish |
 | 13 | Excel eksport: backend `.csv` (UTF-8 BOM) + `.xlsx` (openpyxl) yaratib, **bot orqali ustozga fayl qilib yuboradi** | Telegram ichidagi WebView'da fayl yuklab olish ishonchsiz; botdagi fayl esa har doim ishlaydi |
 | 14 | "Tugash vaqti" — **lazy tekshiruv** (javob yuborilganda) + kuniga 1 marta Vercel Cron | Hobby rejada cron kuniga 1 marta; asosiy himoya baribir yuborish paytida |
