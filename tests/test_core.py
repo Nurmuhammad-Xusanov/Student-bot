@@ -111,3 +111,20 @@ def test_manual_and_quick():
         from_manual({"title": "M", "questions": [{"type": "choice"}]})
     q = from_quick_key("Q", {1: "a", 2: "e"})
     assert q.key == {"1": ["a"], "2": ["e"]} and q.options_count == "55"
+
+
+# ── rate limit ──
+def test_rate_limiter():
+    from src.core.ratelimit import RateLimiter
+    lim = RateLimiter(capacity=3, per_seconds=60)
+    assert [lim.hit("a", now=0) for _ in range(4)] == [True, True, True, False]
+    assert lim.hit("b", now=0)                 # boshqa foydalanuvchiga ta'sir qilmaydi
+    assert lim.hit("a", now=20)                # 20 s → 1 ta token tiklandi
+    assert not lim.hit("a", now=21)
+
+
+def test_backup_encode_roundtrip():
+    from datetime import datetime, timezone
+    from src.services.backup import decode, encode
+    v = {"a": datetime(2026, 1, 2, 3, 4, tzinfo=timezone.utc), "b": [{"c": datetime(2026, 5, 5, tzinfo=timezone.utc)}], "d": 1}
+    assert decode(encode(v)) == v

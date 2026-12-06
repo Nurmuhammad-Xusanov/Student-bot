@@ -7,7 +7,7 @@ import panel from './pages/panel.js';
 import results from './pages/results.js';
 import search from './pages/search.js';
 import solve from './pages/solve.js';
-import student from './pages/student.js';
+import student, { review } from './pages/student.js';
 import tests from './pages/tests.js';
 
 // Ustoz sahifalari: o'quvchi ochsa — bosh sahifa (backend baribir 403 qaytaradi)
@@ -19,6 +19,7 @@ const teacherOnly = (page) => async (view, ...args) => {
 route('', home);
 route('solve', solve);
 route('results', results);
+route('review', review);
 route('create', teacherOnly(create));
 route('import', teacherOnly(importPage));
 route('tests', teacherOnly(tests));

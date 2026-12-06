@@ -9,11 +9,27 @@ from fastapi import APIRouter, Header, HTTPException, Request
 
 from src.bot.loader import bot_session, dp
 from src.config import get_settings
+from src.core.ratelimit import RateLimiter
+from src.services.messaging import send_safe
 from src.db import repo
+from src.services.backup import send_backup
 from src.services.test_flow import finish_test, run_broadcast
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api")
+
+# Bir foydalanuvchidan 30 soniyada 20 tadan ortiq update — Firestore'ga yetkazmasdan tashlanadi
+BOT_LIMIT = RateLimiter(capacity=20, per_seconds=30)
+BOT_WARNED = RateLimiter(capacity=1, per_seconds=30)
+
+
+def _update_user(data: dict) -> tuple[int | None, str | None]:
+    """(foydalanuvchi ID, callback_query ID)"""
+    for kind in ("message", "callback_query", "edited_message"):
+        obj = data.get(kind)
+        if isinstance(obj, dict) and isinstance(obj.get("from"), dict):
+            return obj["from"].get("id"), obj.get("id") if kind == "callback_query" else None
+    return None, None
 
 
 def _eq(a: str, b: str) -> bool:
@@ -30,7 +46,17 @@ async def webhook(request: Request, x_telegram_bot_api_secret_token: str = Heade
     if not _eq(x_telegram_bot_api_secret_token, get_settings().webhook_secret):
         raise HTTPException(403, "forbidden")
     data = await request.json()
+    uid, cq_id = _update_user(data)
     async with bot_session() as bot:
+        if uid and not BOT_LIMIT.hit(str(uid)):
+            try:
+                if cq_id:
+                    await bot.answer_callback_query(cq_id, "⏳ Juda tez! Biroz kuting.")
+                elif BOT_WARNED.hit(str(uid)):
+                    await send_safe(bot, uid, "⏳ Juda ko'p xabar yubordingiz. Bir necha soniya kuting.")
+            except Exception:  # noqa: BLE001
+                pass
+            return {"ok": True}
         try:
             update = Update.model_validate(data, context={"bot": bot})
             # To'liq await qilinadi — Vercel javobdan keyin funksiyani muzlatadi
@@ -66,6 +92,11 @@ async def cron_close_expired(authorization: str = Header(default="")) -> dict:
         raise HTTPException(401, "unauthorized")
     finished, resumed = [], []
     async with bot_session() as bot:
+        try:  # avval zaxira (tez), keyin testlarni yopish
+            backup = await send_backup(bot)
+        except Exception as e:  # noqa: BLE001
+            log.exception("backup failed")
+            backup = {"ok": False, "error": str(e)[:200]}
         for t in await repo.list_expired_active(repo.now()):
             if t.get("accept_late"):
                 continue  # kechikkanlar qabul qilinadi — ustoz o'zi yakunlaydi
@@ -74,4 +105,5 @@ async def cron_close_expired(authorization: str = Header(default="")) -> dict:
         for t in await repo.list_partial_broadcasts():
             await run_broadcast(bot, t)
             resumed.append(t["code"])
-    return {"ok": True, "finished": finished, "resumed": resumed}
+    return {"ok": True, "finished": finished, "resumed": resumed,
+            "backup": {k: v for k, v in backup.items() if k != "counts"}}

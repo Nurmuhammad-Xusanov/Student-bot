@@ -508,6 +508,10 @@ TZ_NAME=Asia/Tashkent
 - [ ] Firestore rules: hammasi yopiq (faqat Admin SDK).
 - [ ] JSON import: hajm limiti (≤ 1 MB), savol matni ≤ 4 000 belgi, KaTeX `trust: false` (XSS yo'q), HTML `textContent` orqali chiqariladi.
 - [ ] Bot xabarlarida foydalanuvchi matni `html.escape` qilinadi.
+- [x] Savol matnlari faqat testni yecha oladiganlarga (guruh a'zosi / ochiq test) beriladi.
+- [x] So'rovlar cheklovi: Mini App — 60/daqiqa (og'ir endpointlar 15/daqiqa), bot — 20 update / 30 s (webhook kirishida, Firestore'ga yetmasdan). Xotirada, Vercel instansiyasi ichida.
+- [x] Zaxira nusxa: har kuni cron → barcha kolleksiyalar `backup_*.json.gz` qilib super-admin'ga Telegram orqali; `/backup` — qo'lda; `scripts/restore_backup.py` — tiklash.
+- [x] O'quvchi test yakunlangach (va `reveal_key` ON bo'lsa) «Natijalarim»da o'z javoblari + to'g'ri javoblarni ko'radi (`/api/my/results/{test_id}`).
 
 ---
 

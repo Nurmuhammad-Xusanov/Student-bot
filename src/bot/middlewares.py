@@ -48,3 +48,4 @@ class TeacherFilter(Filter):
 class SuperAdminFilter(Filter):
     async def __call__(self, event: TelegramObject, role: str) -> bool:
         return role == SUPER_ADMIN
+

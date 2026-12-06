@@ -17,6 +17,7 @@ from src.bot.middlewares import SuperAdminFilter
 from src.bot.states import AdminSt
 from src.config import get_settings
 from src.db import repo
+from src.services.backup import send_backup
 from src.services.messaging import send_safe
 from src.services.roles import STUDENT, TEACHER, TEACHER_DURATIONS
 from src.services.texts import fmt_dt
@@ -168,3 +169,11 @@ async def cb_add_ok(cq: CallbackQuery, callback_data: AdminCb, bot: Bot) -> None
     text, kb = await _panel()
     await cq.message.answer(text, reply_markup=kb)
     await cq.answer()
+
+
+@router.message(Command("backup"))
+async def cmd_backup(msg: Message, bot: Bot) -> None:
+    await msg.answer("⏳ Zaxira nusxa tayyorlanmoqda...")
+    res = await send_backup(bot, msg.chat.id)
+    if not res["ok"]:
+        await msg.answer("❌ Zaxira nusxani yuborib bo'lmadi.")

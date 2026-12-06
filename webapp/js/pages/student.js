@@ -35,7 +35,15 @@ async function profile(view, sid) {
 }
 
 async function detail(view, sid, tid) {
-  const d = await api('GET', `/students/${sid}/tests/${tid}`);
+  renderDetail(view, await api('GET', `/students/${sid}/tests/${tid}`));
+}
+
+/** O'quvchining o'zi uchun: yakunlangan test bo'yicha javoblari va to'g'ri javoblar */
+export async function review(view, tid) {
+  renderDetail(view, await api('GET', `/my/results/${tid}`), true);
+}
+
+export function renderDetail(view, d, own = false) {
   const r = d.result;
   const fmt = (q, v) => (v ? (q.type === 'choice' ? v.toUpperCase() : v) : '—');
   view.innerHTML = pageHeader(esc(d.test.title), `#${d.test.code} · ${fmtDate(r.submitted_at)}`) + `
@@ -43,6 +51,8 @@ async function detail(view, sid, tid) {
       <div><div class="text-xs text-muted">Natija</div><div class="text-2xl font-extrabold">${fmtNum(r.score)}/${r.total}</div></div>
       <span class="cell ${pctClass(r.percent)} !px-4 !py-2 text-lg">${fmtNum(r.percent)}%</span>
     </div>
+    ${(() => { const bad = d.questions.filter((q) => !q.ok).length;
+      return `<div class="mb-3 text-sm text-muted">✅ ${d.questions.length - bad} ta to'g'ri · ❌ ${bad} ta xato</div>`; })()}
     <div class="space-y-2" id="qs">${d.questions.map((q) => {
       const correct = q.type === 'choice' ? (q.correct[0] || '') : q.correct.join(' | ');
       return `<div class="card p-3 ${q.ok ? '' : 'border-bad/40'}">
@@ -56,7 +66,7 @@ async function detail(view, sid, tid) {
               return `<div class="opt ${cls} !py-1.5 text-sm"><span class="letter !w-6 !h-6 text-xs">${L}</span><span class="qtext">${esc(t)}</span></div>`;
             }).join('')}</div>` : ''}
             <div class="mt-2 grid grid-cols-2 gap-2 text-sm">
-              <div class="rounded-lg bg-black p-2"><div class="text-xs text-muted">O'quvchi javobi</div><b class="${q.ok ? 'text-ok' : 'text-bad'}">${esc(fmt(q, q.given))}</b></div>
+              <div class="rounded-lg bg-black p-2"><div class="text-xs text-muted">${own ? 'Sizning javobingiz' : "O'quvchi javobi"}</div><b class="${q.ok ? 'text-ok' : 'text-bad'}">${esc(fmt(q, q.given))}</b></div>
               <div class="rounded-lg bg-black p-2"><div class="text-xs text-muted">To'g'ri javob</div><b class="text-ok">${esc(q.type === 'choice' ? correct.toUpperCase() : correct)}</b></div>
             </div>
           </div>
