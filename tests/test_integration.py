@@ -324,3 +324,57 @@ def test_teacher_term(env, api):
     # ID orqali 7 kunlik qo'shish
     feed(env, cb_update(ADMIN, "a:add_ok:88:7"))
     assert asyncio.run(repo.get_user(88))["teacher_until"] is not None
+
+
+def test_security_and_review(env, api):
+    """Guruh testi savollari begonaga ko'rinmaydi; o'quvchi kalitni faqat yakunlangach ko'radi; zaxira; 429."""
+    import gzip
+    from src.core.test_draft import parse_test_json
+    from src.db import repo
+    from src.services.backup import decode, dump
+    from src.services.test_flow import create_test
+    _, _, s = env
+    run = asyncio.run
+    g = run(repo.create_group(ADMIN, "Xavfsizlik"))
+    run(repo.add_member(g["id"], STUDENT, "Ali Valiyev"))
+    draft = parse_test_json({"title": "Yopiq", "questions": [
+        {"type": "choice", "text": "Maxfiy savol $x$", "options": {"A": "1", "B": "2"}, "answer": "B"},
+        {"type": "open", "text": "Ikkinchi", "answer": ["7"]}]})
+    t = run(create_test(draft, owner_id=ADMIN, group_id=g["id"]))
+    t_closed = run(create_test(draft, owner_id=ADMIN, group_id=g["id"], options={"reveal_key": False}))
+
+    out = api("GET", f"/api/tests/by-code/{t['code']}", OUTSIDER).json()
+    assert out["access"]["ok"] is False and out["questions"] == []          # begona — savollarsiz
+    assert "Maxfiy" in api("GET", f"/api/tests/by-code/{t['code']}", STUDENT).text  # a'zo ko'radi
+
+    for tt in (t, t_closed):
+        assert api("POST", f"/api/tests/by-code/{tt['code']}/submit", STUDENT,
+                   json={"answers": {"1": "a", "2": "7"}}).status_code == 200
+    r = api("GET", f"/api/my/results/{t['id']}", STUDENT)
+    assert r.status_code == 403 and "yakunlagandan keyin" in r.json()["detail"]
+    mine = {x["test_id"]: x for x in api("GET", "/api/my/results", STUDENT).json()["results"]}
+    assert mine[t["id"]]["review"] is False
+
+    for tt in (t, t_closed):
+        assert api("POST", f"/api/tests/{tt['id']}/finish", ADMIN).status_code == 200
+    d = api("GET", f"/api/my/results/{t['id']}", STUDENT).json()
+    assert [(q["ok"], q["correct"]) for q in d["questions"]] == [(False, ["b"]), (True, ["7"])]
+    assert d["questions"][0]["options"] == {"A": "1", "B": "2"} and d["questions"][0]["given"] == "a"
+    assert api("GET", f"/api/my/results/{t_closed['id']}", STUDENT).status_code == 403   # kalit yopiq
+    assert api("GET", f"/api/my/results/{t['id']}", OUTSIDER).status_code == 404         # boshqaning natijasi
+    by = api("GET", f"/api/tests/by-code/{t['code']}", STUDENT).json()
+    assert by["review"] is True and by["questions"] == []
+
+    # Zaxira nusxa: hammasi bor va sana/vaqt qaytadan tiklanadi
+    blob, counts = run(dump())
+    data = json.loads(gzip.decompress(blob))
+    assert counts["tests"] >= 2 and t["id"] in data["collections"]["tests"]
+    assert data["subcollections"][f"tests/{t['id']}/private"]["key"]["answers"]["1"] == ["b"]
+    assert decode(data["collections"]["tests"][t["id"]])["created_at"].year >= 2026
+    s.clear()
+    feed(env, msg_update(ADMIN, "/backup"))
+    assert any(c["method"] == "SendDocument" and c["chat_id"] == ADMIN for c in s.calls)
+
+    # So'rovlar cheklovi: bitta foydalanuvchi daqiqada 60 tadan ortiq — 429
+    codes = [api("GET", "/api/me", 4242).status_code for _ in range(62)]
+    assert codes[0] == 403 and codes[-1] == 429

@@ -13,6 +13,7 @@ from src.core.grading import rank
 from src.config import get_settings
 from src.core.test_draft import AI_PROMPT, DraftError, TestDraft, from_manual, parse_test_json
 from src.db import repo
+from src.services import matrix as mx
 from src.services.roles import can_manage
 from src.services.submission_flow import SubmitError, check_access, submit
 from src.services.test_flow import DEFAULT_OPTIONS, create_test, finish_test, run_broadcast
@@ -127,13 +128,40 @@ async def me(actor: Actor = Depends(current_actor)) -> dict:
             "groups": [{"id": g["id"], "name": g["name"]} for g in groups.values() if not g.get("is_archived")]}
 
 
+def review_status(t: dict) -> tuple[bool, str]:
+    """O'quvchi o'z javoblarini to'g'ri javoblar bilan ko'ra oladimi: test yakunlangan va kalit ochiq bo'lsa."""
+    if t["status"] != "finished":
+        return False, "To'g'ri javoblar ustoz testni yakunlagandan keyin ko'rinadi."
+    if not t.get("reveal_key", True):
+        return False, "Ustoz bu test uchun to'g'ri javoblarni yopgan."
+    return True, ""
+
+
 @router.get("/my/results")
 async def my_results(actor: Actor = Depends(current_actor)) -> dict:
     subs = await repo.list_student_submissions(actor.uid, limit=100)
-    return {"results": [{"test_id": s["test_id"], "code": s["test_code"], "title": s["test_title"],
-                         "correct": s["correct"], "total": s["total"], "bonus": s.get("bonus", 0),
-                         "percent": s["percent"], "late": s.get("is_late", False),
-                         "submitted_at": s["submitted_at"]} for s in subs]}
+    tests = await repo.get_tests({s["test_id"] for s in subs})
+    out = []
+    for s in subs:
+        t = tests.get(s["test_id"])
+        can, why = review_status(t) if t else (False, "Test o'chirilgan.")
+        out.append({"test_id": s["test_id"], "code": s["test_code"], "title": s["test_title"],
+                    "correct": s["correct"], "total": s["total"], "bonus": s.get("bonus", 0),
+                    "percent": s["percent"], "late": s.get("is_late", False), "submitted_at": s["submitted_at"],
+                    "status": t["status"] if t else None, "review": can, "review_note": why})
+    return {"results": out}
+
+
+@router.get("/my/results/{tid}")
+async def my_review(tid: str, actor: Actor = Depends(current_actor)) -> dict:
+    """O'quvchining o'z javoblari + to'g'ri javoblar (faqat test yakunlangandan keyin)."""
+    t, sub = await asyncio.gather(repo.get_test(tid), repo.get_submission(repo.submission_id(tid, actor.uid)))
+    if not t or not sub:
+        raise HTTPException(404, "Natija topilmadi.")
+    can, why = review_status(t)
+    if not can:
+        raise HTTPException(403, why)
+    return await mx.detail_payload(t, sub)
 
 
 # ───────────────────────────── o'quvchi: yechish ─────────────────────────────
@@ -143,20 +171,22 @@ async def test_for_solving(code: int, actor: Actor = Depends(current_actor)) -> 
     t = await repo.get_test_by_code(code)
     if not t:
         raise HTTPException(404, f"{code} kodli test topilmadi.")
-    sub, content = await asyncio.gather(
-        repo.get_submission(repo.submission_id(t["id"], actor.uid)),
-        repo.get_content(t["id"], t.get("content_parts", 0)))
+    sub = await repo.get_submission(repo.submission_id(t["id"], actor.uid))
     access = check_access(t, actor.uid, actor.user, actor.role)
+    can_solve = access.ok and not sub
+    # Savol matnlari faqat testni yecha oladiganlarga (guruh testi begonalarga ochilmaydi)
+    content = await repo.get_content(t["id"], t.get("content_parts", 0)) if can_solve else []
+    test_out = {k: v for k, v in _test_out(t).items() if k not in ("stats", "broadcast", "notify")}
     out = {
-        "test": {k: v for k, v in _test_out(t).items() if k not in ("stats", "broadcast", "notify")},
+        "test": test_out,
         "questions": content,  # javobsiz! kalit alohida hujjatda
-        "access": {"ok": access.ok and not sub, "reason": access.reason, "code": access.code,
-                   "late": access.is_late},
+        "access": {"ok": can_solve, "reason": access.reason, "code": access.code, "late": access.is_late},
         "submission": None,
     }
     if sub:
         out["access"].update(ok=False, code="duplicate", reason="Siz bu testni allaqachon yechgansiz.")
         out["submission"] = _own_submission(t, sub)
+        out["review"] = review_status(t)[0]
     return out
 
 

@@ -166,7 +166,13 @@ async def student_test_detail(viewer: int, role: str, student_id: int, test_id: 
         raise Forbidden("Bu test sizga tegishli emas.")
     if not sub:
         raise NotFound("O'quvchi bu testni yechmagan.")
-    key, content = await asyncio.gather(repo.get_key(test_id), repo.get_content(test_id, test.get("content_parts", 0)))
+    return await detail_payload(test, sub)
+
+
+async def detail_payload(test: dict, sub: dict) -> dict:
+    """Bitta natija bo'yicha savolma-savol: o'quvchi javobi, to'g'ri javob, ✅/❌."""
+    key, content = await asyncio.gather(repo.get_key(test["id"]),
+                                        repo.get_content(test["id"], test.get("content_parts", 0)))
     by_num = {q["num"]: q for q in content}
     qt = test["question_types"]
     wrong = set(sub["wrong"])
