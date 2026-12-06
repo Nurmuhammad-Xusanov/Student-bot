@@ -182,3 +182,19 @@ def test_repo_has_no_secrets():
     r = subprocess.run([sys.executable, "scripts/check_secrets.py", "--all"], capture_output=True, text=True,
                        cwd=os.path.join(os.path.dirname(__file__), ".."))
     assert r.returncode == 0, r.stdout
+
+
+def test_redis_env_aliases(monkeypatch):
+    import src.config as cfg
+    for k in ("UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN", "KV_REST_API_URL", "KV_REST_API_TOKEN"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("KV_REST_API_URL", "https://kv.example/"); monkeypatch.setenv("KV_REST_API_TOKEN", "kvtok")
+    cfg.get_settings.cache_clear()
+    try:
+        s = cfg.get_settings()
+        assert (s.redis_url, s.redis_token) == ("https://kv.example", "kvtok")
+        monkeypatch.setenv("UPSTASH_REDIS_REST_URL", "https://up.example"); monkeypatch.setenv("UPSTASH_REDIS_REST_TOKEN", "uptok")
+        cfg.get_settings.cache_clear()
+        assert cfg.get_settings().redis_url == "https://up.example"   # to'g'ridan-to'g'ri nom ustun
+    finally:
+        cfg.get_settings.cache_clear()
