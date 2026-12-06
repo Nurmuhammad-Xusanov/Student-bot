@@ -426,3 +426,39 @@ def test_random_codes_and_recode(env, api):
     assert run(repo.get_test_by_code(old)) is None                              # eski kod endi ishlamaydi
     assert api("GET", f"/api/tests/by-code/{new}", STUDENT).json()["access"]["code"] == "duplicate"
     assert run(repo.get_submission(repo.submission_id(t["id"], STUDENT)))["test_code"] == new
+
+
+def test_role_visibility_in_bot(env, api):
+    """/admin, /gen_teacher, /backup — faqat super-admin. O'quvchi ustoz buyruqlarini ham, ustoz admin buyruqlarini ham ishlata olmaydi."""
+    from src.db import repo
+    _, _, s = env
+    run = asyncio.run
+    run(repo.set_role(TEACHER, "teacher"))   # oddiy ustoz (super-admin emas)
+    admin_cmds = ["/admin", "/gen_teacher", "/backup", "🛡 Admin panel"]
+    teacher_inputs = ["⚡ Test tuzish", "📥 JSON import", "🏫 Guruhlarim", "📋 Testlarim", "📊 Guruh jurnali",
+                      "🔍 O'quvchi qidirish", "Algebra+abcdabcd", '{"title":"x","questions":[{"type":"open","answer":"1"}]}']
+    for who, label in ((STUDENT, "o'quvchi"), (TEACHER, "oddiy ustoz")):
+        for text in admin_cmds + (teacher_inputs if who == STUDENT else []):
+            s.clear()
+            feed(env, msg_update(who, text))
+            assert not any(c["method"] in ("SendDocument",) for c in s.calls), f"{label}: {text} fayl oldi"
+            reply = s.last(who)
+            assert "Admin panel" not in reply and "ustozlik havolasi" not in reply.lower() and "Test yaratildi" not in reply \
+                and "Guruhlarim" not in reply.split("\n")[0], f"{label} '{text}' ga ruxsat berildi: {reply[:60]}"
+            assert "Tushunmadim" in reply, f"{label} '{text}' → {reply[:60]!r}"
+    # Soxta callback tugmalar (eski/qo'lda yuborilgan) ham ishlamaydi
+    for who in (STUDENT, TEACHER):
+        before = run(repo.get_user(OUTSIDER))["role"]
+        feed(env, cb_update(who, f"a:add_ok:{OUTSIDER}:0"))     # ustoz qilib belgilash urinishi
+        feed(env, cb_update(who, f"a:gen:0:0"))
+        assert run(repo.get_user(OUTSIDER))["role"] == before == "student"
+    # O'quvchi ustoz callback'lariga ham ruxsatsiz
+    feed(env, cb_update(STUDENT, "g:new:-:0"))
+    assert not run(repo.list_owner_groups(STUDENT))
+    # Menyu: o'quvchida ustoz tugmalari yo'q
+    s.clear(); feed(env, msg_update(STUDENT, "/start"))
+    kb = [b["text"] for c in s.calls if c.get("reply_markup") and "keyboard" in c["reply_markup"] for row in c["reply_markup"]["keyboard"] for b in row]
+    assert kb and not {"⚡ Test tuzish", "🏫 Guruhlarim", "🛡 Admin panel"} & set(kb), kb
+    # Super-admin esa hammasini ko'radi
+    s.clear(); feed(env, msg_update(ADMIN, "/admin"))
+    assert "Admin panel" in s.last(ADMIN)
