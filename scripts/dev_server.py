@@ -49,4 +49,19 @@ loader.make_bot = lambda: Bot(DEV_TOKEN, session=NullSession())
 
 from src.main import app  # noqa: E402
 
+import json as _json  # noqa: E402
+
+_static_headers = next(h["headers"] for h in _json.load(open(ROOT / "vercel.json"))["headers"]
+                       if h["source"].startswith("/((?!api/)"))
+
+
+@app.middleware("http")
+async def _vercel_headers(request, call_next):
+    resp = await call_next(request)
+    if not request.url.path.startswith("/api/"):
+        for h in _static_headers:
+            resp.headers[h["key"]] = h["value"]
+    return resp
+
+
 app.mount("/webapp", StaticFiles(directory=ROOT / "webapp", html=True), name="webapp")

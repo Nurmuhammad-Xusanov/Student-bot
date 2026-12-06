@@ -3,15 +3,17 @@ from __future__ import annotations
 
 import hmac
 import logging
+import sys
 
 from aiogram.types import BotCommand, MenuButtonWebApp, Update, WebAppInfo
 from fastapi import APIRouter, Header, HTTPException, Request
 
 from src.bot.loader import bot_session, dp
 from src.config import get_settings
-from src.core.ratelimit import RateLimiter
+from src.core.ratelimit import DistributedLimiter
 from src.services.messaging import send_safe
 from src.db import repo
+from src.services.alerts import alert_admin
 from src.services.backup import send_backup
 from src.services.test_flow import finish_test, run_broadcast
 
@@ -19,8 +21,8 @@ log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api")
 
 # Bir foydalanuvchidan 30 soniyada 20 tadan ortiq update — Firestore'ga yetkazmasdan tashlanadi
-BOT_LIMIT = RateLimiter(capacity=20, per_seconds=30)
-BOT_WARNED = RateLimiter(capacity=1, per_seconds=30)
+BOT_LIMIT = DistributedLimiter("bot", capacity=20, per_seconds=30)
+BOT_WARNED = DistributedLimiter("botwarn", capacity=1, per_seconds=30)
 
 
 def _update_user(data: dict) -> tuple[int | None, str | None]:
@@ -48,11 +50,11 @@ async def webhook(request: Request, x_telegram_bot_api_secret_token: str = Heade
     data = await request.json()
     uid, cq_id = _update_user(data)
     async with bot_session() as bot:
-        if uid and not BOT_LIMIT.hit(str(uid)):
+        if uid and not await BOT_LIMIT.hit(str(uid)):
             try:
                 if cq_id:
                     await bot.answer_callback_query(cq_id, "⏳ Juda tez! Biroz kuting.")
-                elif BOT_WARNED.hit(str(uid)):
+                elif await BOT_WARNED.hit(str(uid)):
                     await send_safe(bot, uid, "⏳ Juda ko'p xabar yubordingiz. Bir necha soniya kuting.")
             except Exception:  # noqa: BLE001
                 pass
@@ -63,6 +65,7 @@ async def webhook(request: Request, x_telegram_bot_api_secret_token: str = Heade
             await dp.feed_update(bot, update)
         except Exception:  # noqa: BLE001 — Telegram qayta-qayta yubormasligi uchun har doim 200
             log.exception("update %s failed", data.get("update_id"))
+            await alert_admin(bot, "webhook", sys.exc_info()[1])
     return {"ok": True}
 
 
@@ -96,6 +99,7 @@ async def cron_close_expired(authorization: str = Header(default="")) -> dict:
             backup = await send_backup(bot)
         except Exception as e:  # noqa: BLE001
             log.exception("backup failed")
+            await alert_admin(bot, "kunlik zaxira nusxa", e)
             backup = {"ok": False, "error": str(e)[:200]}
         for t in await repo.list_expired_active(repo.now()):
             if t.get("accept_late"):

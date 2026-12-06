@@ -8,3 +8,5 @@ firebase-debug.log
 firestore-debug.log
 .env*
 .claude/
+video/*.mp4
+video/src/node_modules/
