@@ -49,3 +49,13 @@ cd .. && FIRESTORE_EMULATOR_HOST=127.0.0.1:8085 .venv/bin/uvicorn scripts.dev_se
   (CSP buzilmaganini, har bir `/api` so'rovida imzolangan initData borligini tekshiradi).
 - **Xatolar haqida ogohlantirish:** bot yoki webhook'da kutilmagan xato bo'lsa, super-admin'ga Telegram xabari boradi
   (bir xil xato 5 daqiqada 1 marta).
+
+## Tezlik (cold start / "uxlab qolish")
+
+- **Hudud:** `vercel.json` da `regions: ["fra1"]` — Firestore (eur3) va Telegram serverlariga yaqin.
+- **Keep-warm:** `.github/workflows/keepwarm.yml` har 5 daqiqada `/api/warm` ni chaqiradi (repo o'zgaruvchisi `KEEPWARM_URL`).
+  GitHub 60 kun faolsiz repo'larda jadvalni o'chirib qo'yadi — shunda repo'ga commit qiling yoki Actions tabida qayta yoqing.
+  Qo'shimcha ishonch uchun UptimeRobot / cron-job.org (bepul) bilan ham `https://<domen>/api/warm` ni 5 daqiqada chaqirish mumkin.
+- **Uxlagan funksiya:** Vercel funksiyani to'xtatganda Firestore bilan ochiq gRPC ulanishi o'lik bo'lib qoladi. `src/db/client.py`:
+  keepalive javob kutish 2 s (standart 20 s) va 120 s jim turgandan keyin klient yangidan yaratiladi.
+- `firebase-admin` olib tashlandi (paket 211 MB → 79 MB), `openpyxl` faqat Excel eksportda yuklanadi.
