@@ -55,6 +55,23 @@ class RateLimiter:
                 del self._buckets[k]
 
 
+# INCR + (birinchi marta) EXPIRE — bitta Lua buyrug'i: Upstash bepul rejasida 1 buyruq hisoblanadi (oldin 2 ta edi)
+_INCR_LUA = "local c=redis.call('INCR',KEYS[1]) if c==1 then redis.call('EXPIRE',KEYS[1],ARGV[1]) end return c"
+
+
+_fallback_logged = 0.0
+
+
+def _log_fallback(exc: Exception) -> None:
+    """Redis ishlamayotgani haqida daqiqasiga 1 marta log (bilmasdan lokal cheklovda qolib ketmaslik uchun)."""
+    global _fallback_logged
+    import logging
+    if time.monotonic() - _fallback_logged > 60:
+        _fallback_logged = time.monotonic()
+        logging.getLogger(__name__).warning("Redis cheklovchi ishlamadi, lokal cheklovga qaytildi: %s: %s",
+                                            type(exc).__name__, str(exc)[:160])
+
+
 class DistributedLimiter:
     """Upstash Redis (REST) asosidagi taqsimlangan cheklovchi: barcha Vercel instansiyalari uchun yagona hisob.
 
@@ -88,9 +105,10 @@ class DistributedLimiter:
         rkey = f"rl:{self.name}:{key}:{window}"
         try:
             res = await asyncio.to_thread(self._call, s.redis_url, s.redis_token,
-                                          [["INCR", rkey], ["EXPIRE", rkey, self.per_seconds * 2]])
+                                          [["EVAL", _INCR_LUA, 1, rkey, self.per_seconds * 2]])
             return int(res[0]["result"]) <= self.capacity
-        except Exception:  # noqa: BLE001 — Redis ishlamasa: lokal cheklov (fail-open emas, lokal)
+        except Exception as e:  # noqa: BLE001 — Redis ishlamasa: lokal cheklov (fail-open emas, lokal)
+            _log_fallback(e)
             return self.local.hit(key)
 
     def retry_after(self, key: str) -> int:

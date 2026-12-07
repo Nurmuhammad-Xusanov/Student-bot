@@ -114,8 +114,9 @@ def test_distributed_limiter_shared_counter_and_fallback(monkeypatch):
     store: dict[str, int] = {}
 
     def transport(url, token, cmds):
-        k = cmds[0][1]; store[k] = store.get(k, 0) + 1
-        return [{"result": store[k]}, {"result": 1}]
+        assert len(cmds) == 1 and cmds[0][0] == "EVAL"          # so'rov boshiga FAQAT 1 ta Redis buyrug'i
+        k = cmds[0][3]; store[k] = store.get(k, 0) + 1
+        return [{"result": store[k]}]
 
     # Ikki "instansiya" bitta hisobni ulashadi
     a = DistributedLimiter("t", 3, 60, transport=transport); b = DistributedLimiter("t", 3, 60, transport=transport)
