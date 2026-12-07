@@ -13,7 +13,7 @@ GENERAL = DistributedLimiter("general", capacity=60, per_seconds=60)
 HEAVY = DistributedLimiter("heavy", capacity=15, per_seconds=60)
 UNAUTH = DistributedLimiter("unauth", capacity=20, per_seconds=60)
 
-SKIP = ("/api/webhook", "/api/cron/", "/api/health", "/api/set-webhook")
+SKIP = ("/api/webhook", "/api/cron/", "/api/health", "/api/set-webhook", "/api/warm")  # /warm Firestore'ga o'zi 60 s da 1 marta tegadi
 HEAVY_PARTS = ("/students/", "/matrix", "/export", "/results", "/import", "/finish", "/broadcast", "/by-code/")
 
 
