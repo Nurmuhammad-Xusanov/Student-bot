@@ -1,21 +1,35 @@
-import { api, empty, esc, fmtDate, fmtNum, pageHeader, pctClass } from '../core.js';
+import { api, esc, fmtDate, fmtNum, pageHeader } from '../core.js';
+import { badge, emptyState, icon, pctTone } from '../ui.js';
+
+/** Foiz katakchasi (yumshoq rangli kvadrat). */
+export const pctBox = (p, size = 54) => {
+  const t = pctTone(p);
+  return `<div class="mono grid shrink-0 place-items-center rounded-2xl font-extrabold ${t === 'muted' ? 'bg-fg/5 text-muted' : `bg-${t}/10 text-${t}`}" style="width:${size}px;height:${size}px;font-size:${size > 50 ? 15 : 13}px">${fmtNum(p)}%</div>`;
+};
 
 export default async function results(view) {
   const { results: list } = await api('GET', '/my/results');
-  view.innerHTML = pageHeader('📈 Natijalarim', `${list.length} ta test`) + (list.length
-    ? `<div class="space-y-2">${list.map((r) => `
-        <${r.review ? `button data-go="review/${r.test_id}"` : 'div'} class="card w-full p-4 text-left">
-          <div class="flex items-center gap-3">
-            <div class="min-w-0 flex-1">
-              <div class="font-semibold truncate">${esc(r.title)}</div>
-              <div class="text-xs text-muted">#${r.code} · ${fmtDate(r.submitted_at)}${r.late ? ' · ⏰ kechikkan' : ''}</div>
-            </div>
-            <div class="cell ${pctClass(r.percent)} !px-3">
-              <div>${fmtNum(r.correct + (r.bonus || 0))}/${r.total}</div><div class="text-xs">${fmtNum(r.percent)}%</div>
-            </div>
-          </div>
-          <div class="mt-2 text-xs ${r.review ? 'text-accent font-semibold' : 'text-muted'}">${r.review
-            ? "🔍 To'g'ri javoblar va xatolarimni ko'rish →" : `🔒 ${esc(r.review_note)}`}</div>
-        </${r.review ? 'button' : 'div'}>`).join('')}</div>`
-    : empty('📭', 'Hali birorta test yechmagansiz.<br><button class="btn btn-primary mt-4" data-go="solve">📝 Test yechish</button>'));
+  const count = list.length ? `${list.length} ta test` : '';
+  if (!list.length) {
+    view.innerHTML = pageHeader('Natijalarim') + emptyState({
+      art: 'results', title: 'Hali natija yo\'q', text: 'Birinchi testingizni yeching — natijalaringiz shu yerda to\'planadi.',
+      cta: `<button class="btn btn-primary" data-go="solve">${icon('key-round', 18)} Test yechish</button>`,
+    });
+    return;
+  }
+  view.innerHTML = pageHeader('Natijalarim', count) + `<div class="space-y-2.5">${list.map((r) => `
+    <${r.review ? `button data-go="review/${r.test_id}"` : 'div'} class="card flex w-full items-center gap-3.5 p-3.5 text-left">
+      ${pctBox(r.percent)}
+      <div class="min-w-0 flex-1">
+        <div class="truncate text-[15px] font-bold">${esc(r.title)}</div>
+        <div class="mt-0.5 text-xs text-muted"><span class="mono">#${r.code}</span> · ${fmtDate(r.submitted_at)}</div>
+        <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
+          <span class="mono text-xs font-bold">${fmtNum(r.correct + (r.bonus || 0))}/${r.total}</span>
+          ${r.status === 'finished' ? badge('Yakunlangan', 'muted') : badge('Davom etmoqda', 'accent')}
+          ${r.late ? badge('Kechikkan', 'warn', 'alarm-clock') : ''}
+          ${r.review ? badge('Tahlil', 'ok', 'list-checks') : `<span class="inline-flex items-center gap-1 text-[11px] text-muted">${icon('lock', 12)} yakunlanguncha yopiq</span>`}
+        </div>
+      </div>
+      ${r.review ? `<span class="text-muted">${icon('chevron-right', 18)}</span>` : ''}
+    </${r.review ? 'button' : 'div'}>`).join('')}</div>`;
 }

@@ -1,32 +1,35 @@
 // Test yaratishdagi umumiy sozlamalar bloki (guruh, tugash vaqti, toggle'lar) — create va import uchun.
 import { $, $$, esc, localToIso } from './core.js';
+import { icon, iconBox } from './ui.js';
 
+// [sarlavha, izoh, ikonka, ton]
 export const OPTION_LABELS = {
-  show_mistakes: ["🔠 Xatolarni ko'rsatish", "O'quvchi yuborgach qaysi savollarda xato qilganini ko'radi"],
-  reveal_key: ["🔑 To'g'ri javoblar berilishi", "Test yakunlanganda o'quvchilarga to'liq kalit yuboriladi"],
-  notify: ['🔔 Bildirishnomalar', 'Har bir o\'quvchi yechganda sizga xabar keladi'],
-  accept_late: ['⏰ Kechikkanlarni qabul qilish', "Muddat o'tgach ham «kechikkan» belgisi bilan qabul qilinadi"],
+  show_mistakes: ["Xatolarni ko'rsatish", "O'quvchi yuborgach qaysi savollarda xato qilganini ko'radi", 'eye', 'violet'],
+  reveal_key: ["To'g'ri javoblar berilishi", "Test yakunlanganda o'quvchilarga to'liq kalit yuboriladi", 'key-round', 'amber'],
+  notify: ['Bildirishnomalar', "Har bir o'quvchi yechganda sizga xabar keladi", 'bell', 'blue'],
+  accept_late: ['Kechikkanlarni qabul qilish', "Muddat o'tgach ham «kechikkan» belgisi bilan qabul qilinadi", 'alarm-clock', 'rose'],
 };
 
 export function defaultSettings() {
   return { group_id: '', deadline: '', options: { show_mistakes: true, reveal_key: true, notify: true, accept_late: false } };
 }
 
-export const switchRow = (key, on, [title, sub]) => `
-  <button type="button" class="flex w-full items-center gap-3 py-3 text-left border-b border-line last:border-0" data-toggle="${key}">
-    <span class="flex-1"><span class="block text-sm font-semibold">${title}</span><span class="block text-xs text-muted">${sub}</span></span>
+export const switchRow = (key, on, [title, sub, ic, tone]) => `
+  <button type="button" class="flex w-full items-center gap-3 py-3 text-left" data-toggle="${key}">
+    ${iconBox(ic, tone, 18, '!w-10 !h-10 !rounded-xl')}
+    <span class="min-w-0 flex-1"><span class="block text-sm font-bold">${title}</span><span class="block text-xs leading-snug text-muted">${sub}</span></span>
     <span class="switch ${on ? 'on' : ''}"></span></button>`;
 
 export function settingsHtml(groups, st) {
-  return `<div class="card p-4 space-y-4">
+  return `<div class="card space-y-4 p-4">
     <div><label class="label">Kimlar uchun</label>
       <select class="input" id="f-group">
-        <option value="">🌐 Ochiq test (kodni bilgan har kim)</option>
-        ${groups.map((g) => `<option value="${g.id}" ${st.group_id === g.id ? 'selected' : ''}>🏫 ${esc(g.name)} — uyga vazifa</option>`).join('')}
+        <option value="">Ochiq test — kodni bilgan har kim</option>
+        ${groups.map((g) => `<option value="${g.id}" ${st.group_id === g.id ? 'selected' : ''}>${esc(g.name)} — uyga vazifa</option>`).join('')}
       </select></div>
-    <div><label class="label">🕒 Tugash vaqti (ixtiyoriy)</label>
+    <div><label class="label">Tugash vaqti (ixtiyoriy)</label>
       <input class="input" type="datetime-local" id="f-deadline" value="${st.deadline || ''}"></div>
-    <div>${Object.entries(OPTION_LABELS).map(([k, l]) => switchRow(k, st.options[k], l)).join('')}</div>
+    <div class="divide-y divide-line border-t border-line">${Object.entries(OPTION_LABELS).map(([k, l]) => switchRow(k, st.options[k], l)).join('')}</div>
   </div>`;
 }
 

@@ -11,3 +11,6 @@ firestore-debug.log
 video/*.mp4
 video/src/node_modules/
 backups/
+design/screens/
+design/*.zip
+design/00_umumiy_korinish.png

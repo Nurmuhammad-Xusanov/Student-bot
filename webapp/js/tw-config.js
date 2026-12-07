@@ -1,8 +1,19 @@
-// Tailwind Play CDN sozlamasi (inline skript o'rniga — CSP uchun)
+// Tailwind Play CDN sozlamasi (inline skript o'rniga — CSP uchun). Ranglar CSS o'zgaruvchilardan (css/app.css) — yorug'/qorong'i mavzu.
+const v = (name) => `rgb(var(--${name}) / <alpha-value>)`;
 tailwind.config = {
-      theme: { extend: {
-        colors: { card: '#121212', card2: '#1a1a1a', line: '#262626', muted: '#8a8a8a',
-                  accent: 'var(--accent)', ok: '#22c55e', bad: '#ef4444', warn: '#f59e0b' },
-        fontFamily: { sans: ['-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'] },
-      } },
-    };
+  darkMode: ['selector', '[data-theme="dark"]'],
+  theme: {
+    extend: {
+      colors: {
+        bg: v('bg'), card: v('card'), card2: v('card2'), fg: v('fg'), muted: v('muted'),
+        accent: v('accent'), onaccent: v('onaccent'), ok: v('ok'), bad: v('bad'), warn: v('warn'),
+        line: 'var(--line)',
+      },
+      fontFamily: {
+        sans: ['"Plus Jakarta Sans"', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'Roboto', 'sans-serif'],
+        mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
+      },
+      borderRadius: { '4xl': '28px' },
+    },
+  },
+};

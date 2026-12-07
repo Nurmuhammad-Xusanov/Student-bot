@@ -26,15 +26,11 @@ async def show_test_intro(msg: Message, code: int, uid: int, user: dict, role: s
         await msg.answer(f"⛔️ {access.reason}")
         return
     qt = test["question_types"]
-    lines = [
-        f"📝 <b>{esc(test['title'])}</b>",
-        f"🔢 Kod: <code>{test['code']}</code>",
-        f"❓ Savollar soni: {len(qt)}",
-    ]
+    info = [f"🔢 Kod: <code>{test['code']}</code>", f"❓ {len(qt)} savol"]
     if test.get("deadline"):
-        lines.append(f"🕒 Tugash vaqti: {fmt_dt(test['deadline'])}" + (" (kechikkan)" if access.is_late else ""))
-    lines.append("")
-    lines.append("⚠️ Har bir testga faqat <b>1 marta</b> javob berish mumkin.")
+        info.append(f"🕒 Muddat: {fmt_dt(test['deadline'])}" + (" (kechikkan)" if access.is_late else ""))
+    lines = [f"📝 <b>{esc(test['title'])}</b>", f"<blockquote>{chr(10).join(info)}</blockquote>",
+             "⚠️ Har bir testga faqat <b>1 marta</b> javob berish mumkin."]
     if "o" not in qt and not test.get("has_text"):
-        lines.append(f"\n✍️ Matn bilan ham yuborish mumkin: <code>{code}*abcd...</code>")
+        lines.append(f"\n✍️ Matn bilan ham: <code>{code}*abcd...</code>")
     await msg.answer("\n".join(lines), reply_markup=webapp_kb("📱 Testni yechish", f"solve/{code}"))

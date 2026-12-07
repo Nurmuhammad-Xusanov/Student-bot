@@ -41,7 +41,7 @@ async function session(name, init, routes, extra = async () => {}) {
     katex: document.querySelectorAll('.katex').length,
     tg: typeof window.Telegram,
   }));
-  st.bg === 'rgb(0, 0, 0)' ? ok('Tailwind/CSS qo\'llandi (fon qora)') : fail(`${name}: fon rangi ${st.bg}`);
+  ['rgb(9, 9, 11)', 'rgb(245, 246, 248)'].includes(st.bg) ? ok(`Tailwind/CSS qo'llandi (mavzu foni ${st.bg})`) : fail(`${name}: kutilmagan fon rangi ${st.bg}`);
   st.tg === 'object' ? ok('telegram-web-app.js yuklandi') : fail(`${name}: Telegram SDK yuklanmadi`);
   await ctx.close();
   return st;

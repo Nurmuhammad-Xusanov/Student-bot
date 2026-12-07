@@ -59,3 +59,13 @@ cd .. && FIRESTORE_EMULATOR_HOST=127.0.0.1:8085 .venv/bin/uvicorn scripts.dev_se
 - **Uxlagan funksiya:** Vercel funksiyani to'xtatganda Firestore bilan ochiq gRPC ulanishi o'lik bo'lib qoladi. `src/db/client.py`:
   keepalive javob kutish 2 s (standart 20 s) va 120 s jim turgandan keyin klient yangidan yaratiladi.
 - `firebase-admin` olib tashlandi (paket 211 MB → 79 MB), `openpyxl` faqat Excel eksportda yuklanadi.
+
+## Mini App dizayni
+
+- **Mavzu:** yorug' va qorong'i, `css/app.css` dagi CSS o'zgaruvchilar (`--bg`, `--card`, `--accent` ...). `js/theme-boot.js` Telegram
+  `colorScheme` / `themeParams` ga moslashadi (Telegram tashqarisida — brauzer mavzusiga).
+- **Shriftlar** loyihaning o'zida (`webapp/fonts/`): Plus Jakarta Sans (asosiy) va JetBrains Mono (kod, ball, taymer) — SIL OFL.
+- **Ikonkalar:** Lucide (ISC), `js/icons.js` da inline SVG. Yangi ikonka kerak bo'lsa: `scripts/build_icons.mjs` dagi ro'yxatga qo'shib
+  (`npm i lucide-static@0.469.0` qilingan papkada) `node scripts/build_icons.mjs <loyiha>` ni ishga tushiring.
+- **UI komponentlar:** `js/ui.js` (skeleton, halqa, konfetti, avatar, bo'sh holat illyustratsiyalari, taymer), `js/otp.js` (6 xonali kod kiritish).
+- Teginish maydonlari ≥ 46 px; `prefers-reduced-motion` hurmat qilinadi.
