@@ -102,7 +102,7 @@ export function errorBox(e, retry = true) {
   const offline = e?.status === 0;
   return `<div class="card px-6 py-9 text-center page-in">
     <span class="ico mx-auto mb-4 bg-rose-500/10 text-rose-500" style="width:60px;height:60px;border-radius:20px">${icon(offline ? 'wifi-off' : 'triangle-alert', 28)}</span>
-    <div class="text-lg font-extrabold tracking-tight">${offline ? "Internet yo'q" : 'Xatolik yuz berdi'}</div>
+    <div class="text-lg font-bold tracking-tight">${offline ? "Internet yo'q" : 'Xatolik yuz berdi'}</div>
     <div class="mx-auto mt-1.5 max-w-xs text-sm leading-relaxed text-muted">${esc(e?.message || 'Birozdan keyin qayta urinib ko\'ring.')}</div>
     ${retry ? `<button class="btn btn-ghost mt-5" data-action="reload">${icon('refresh-cw', 18)} Qayta urinish</button>` : ''}
   </div>`;
@@ -266,7 +266,7 @@ export function pageHeader(title, subtitle = '', right = '') {
   const backBtn = !inTelegram && stack.length > 1
     ? `<button class="ibtn" data-action="back" aria-label="Orqaga">${icon('arrow-left', 20)}</button>` : '';
   return `<header class="mb-5 flex items-center gap-3">${backBtn}
-    <div class="min-w-0 flex-1"><h1 class="truncate text-[22px] font-extrabold leading-tight tracking-tight">${title}</h1>
+    <div class="min-w-0 flex-1"><h1 class="truncate text-[22px] font-bold leading-tight tracking-tight">${title}</h1>
     ${subtitle ? `<div class="mt-0.5 truncate text-sm text-muted">${subtitle}</div>` : ''}</div>${right}</header>`;
 }
 

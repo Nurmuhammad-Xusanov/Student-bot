@@ -31,9 +31,9 @@ export default async function panel(view, tid) {
         ${t.deadline ? badge(fmtDate(t.deadline), 'warn', 'clock') : ''}
       </div>
       <div class="flex items-end justify-between gap-3">
-        <div><div class="text-[11px] font-bold uppercase tracking-wider text-muted">Test kodi</div>
+        <div><div class="text-[11px] font-semibold uppercase tracking-wider text-muted">Test kodi</div>
           <div class="code-block mt-1.5">${groupCode(t.code)}</div></div>
-        <div class="text-right text-xs text-muted"><div class="mono text-base font-extrabold text-fg">${t.question_count}</div>savol</div>
+        <div class="text-right text-xs text-muted"><div class="mono text-base font-bold text-fg">${t.question_count}</div>savol</div>
       </div>
       <div class="mt-4 grid grid-cols-3 gap-2">
         <button class="btn btn-ghost btn-sm" data-copy="${t.code}">${icon('copy', 16)}<span>Kod</span></button>
@@ -41,9 +41,9 @@ export default async function panel(view, tid) {
         <button class="btn btn-primary btn-sm" data-a="share">${icon('send', 16)}<span>Ulashish</span></button>
       </div>
       <div class="mt-4 grid grid-cols-3 gap-2 border-t border-line pt-4 text-center">
-        <div><div class="mono text-xl font-extrabold">${data.ranking.length}</div><div class="mt-1 text-[11px] font-semibold text-muted">yechgan</div></div>
-        <div><div class="mono text-xl font-extrabold ${t.stats.avg === null ? 'text-muted' : `text-${tv(t.stats.avg)}`}">${t.stats.avg === null ? '—' : fmtNum(t.stats.avg) + '%'}</div><div class="mt-1 text-[11px] font-semibold text-muted">o'rtacha</div></div>
-        <div><div class="mono text-xl font-extrabold ${data.not_solved.length ? 'text-bad' : 'text-muted'}">${t.group_name ? data.not_solved.length : '—'}</div><div class="mt-1 text-[11px] font-semibold text-muted">yechmagan</div></div>
+        <div><div class="mono text-xl font-bold">${data.ranking.length}</div><div class="mt-1 text-[11px] font-medium text-muted">yechgan</div></div>
+        <div><div class="mono text-xl font-bold ${t.stats.avg === null ? 'text-muted' : `text-${tv(t.stats.avg)}`}">${t.stats.avg === null ? '—' : fmtNum(t.stats.avg) + '%'}</div><div class="mt-1 text-[11px] font-medium text-muted">o'rtacha</div></div>
+        <div><div class="mono text-xl font-bold ${data.not_solved.length ? 'text-bad' : 'text-muted'}">${t.group_name ? data.not_solved.length : '—'}</div><div class="mt-1 text-[11px] font-medium text-muted">yechmagan</div></div>
       </div>
     </div>`;
 
@@ -55,7 +55,7 @@ export default async function panel(view, tid) {
         <button class="flex w-full items-center gap-3 p-3.5 text-left" data-a="toggle" data-sid="${r.sid}">
           ${medal(r.place)}
           <span class="min-w-0 flex-1">
-            <span class="flex items-center justify-between gap-2"><span class="truncate text-[15px] font-bold">${esc(r.name)}</span><span class="mono text-sm font-extrabold text-${tone}">${fmtNum(r.percent)}%</span></span>
+            <span class="flex items-center justify-between gap-2"><span class="truncate text-[15px] font-semibold">${esc(r.name)}</span><span class="mono text-sm font-bold text-${tone}">${fmtNum(r.percent)}%</span></span>
             <span class="bar mt-1.5 block"><i style="width:${r.percent}%;background:rgb(var(--${tone}))"></i></span>
             <span class="mono mt-1 block text-[11px] text-muted">${fmtNum(r.correct + (r.bonus || 0))}/${r.total} · ${fmtDate(r.submitted_at)}${r.late ? ' · kechikkan' : ''}${r.bonus ? ` · ${r.bonus > 0 ? '+' : ''}${fmtNum(r.bonus)} bonus` : ''}</span>
           </span>
@@ -75,7 +75,7 @@ export default async function panel(view, tid) {
   };
 
   const notSolved = () => (data.not_solved.length ? `<div class="card mt-3 border-bad/30 p-4">
-      <div class="mb-2.5 flex items-center gap-2 text-sm font-extrabold text-bad">${icon('circle-x', 18)} Bajarilmagan (${data.not_solved.length})</div>
+      <div class="mb-2.5 flex items-center gap-2 text-sm font-bold text-bad">${icon('circle-x', 18)} Bajarilmagan (${data.not_solved.length})</div>
       <div class="flex flex-wrap gap-1.5">${data.not_solved.map((n) => `<span class="badge b-bad !text-xs">${esc(n)}</span>`).join('')}</div></div>` : '');
 
   const mistTab = () => {
@@ -84,30 +84,30 @@ export default async function panel(view, tid) {
     const hard = stats.filter((s) => s.wrong > 0).slice(0, 3);
     const pc = (s) => (s.total ? Math.round((s.wrong / s.total) * 100) : 0);
     return `${hard.length ? `<div class="card mb-3 border-warn/40 bg-warn/[.06] p-4">
-        <div class="mb-3 flex items-center gap-2 text-[15px] font-extrabold text-warn">${icon('triangle-alert', 18)} Eng qiyin ${hard.length} ta savol</div>
+        <div class="mb-3 flex items-center gap-2 text-[15px] font-bold text-warn">${icon('triangle-alert', 18)} Eng qiyin ${hard.length} ta savol</div>
         <div class="space-y-3">${hard.map((s, i) => `<div class="flex items-center gap-3">
-          <span class="mono grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-warn/15 text-sm font-extrabold text-warn">${s.num}</span>
-          <div class="min-w-0 flex-1"><div class="flex items-baseline justify-between gap-2"><span class="truncate text-sm font-bold">${snippet(s.num) ? esc(snippet(s.num)) : `${s.num}-savol`}</span>
-            <span class="mono shrink-0 text-sm font-extrabold text-bad">${pc(s)}%</span></div>
+          <span class="mono grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-warn/15 text-sm font-bold text-warn">${s.num}</span>
+          <div class="min-w-0 flex-1"><div class="flex items-baseline justify-between gap-2"><span class="truncate text-sm font-semibold">${snippet(s.num) ? esc(snippet(s.num)) : `${s.num}-savol`}</span>
+            <span class="mono shrink-0 text-sm font-bold text-bad">${pc(s)}%</span></div>
             <div class="bar mt-1.5"><i style="width:${pc(s)}%;background:rgb(var(--bad))"></i></div>
             <div class="mono mt-1 text-[11px] text-muted">${s.wrong}/${s.total} ta o'quvchi xato qilgan</div></div></div>`).join('')}</div></div>`
-      : `<div class="card mb-3 flex items-center gap-3 p-4 text-sm font-bold text-ok">${icon('trophy', 20)} Barcha savollar to'g'ri yechilgan!</div>`}
-      <div class="card mb-3 p-4"><div class="mb-3 flex items-center gap-2 text-[15px] font-extrabold">${icon('chart-column', 18)} Savollar bo'yicha xatolar</div>
+      : `<div class="card mb-3 flex items-center gap-3 p-4 text-sm font-semibold text-ok">${icon('trophy', 20)} Barcha savollar to'g'ri yechilgan!</div>`}
+      <div class="card mb-3 p-4"><div class="mb-3 flex items-center gap-2 text-[15px] font-bold">${icon('chart-column', 18)} Savollar bo'yicha xatolar</div>
       <div class="space-y-2.5">${stats.map((s) => `<div class="flex items-center gap-3 text-sm">
-        <span class="mono w-8 shrink-0 text-xs font-bold text-muted">${s.num}</span>
+        <span class="mono w-8 shrink-0 text-xs font-semibold text-muted">${s.num}</span>
         <div class="bar flex-1"><i style="width:${pc(s)}%;background:rgb(var(--${pc(s) >= 60 ? 'bad' : pc(s) >= 30 ? 'warn' : 'ok'}))"></i></div>
         <span class="mono w-[4.6rem] shrink-0 text-right text-[11px] text-muted">${s.wrong}/${s.total} · ${pc(s)}%</span></div>`).join('')}</div></div>
-      <div class="card p-4"><div class="mb-2 flex items-center gap-2 text-[15px] font-extrabold">${icon('users-round', 18)} O'quvchilar xatolari</div>
+      <div class="card p-4"><div class="mb-2 flex items-center gap-2 text-[15px] font-bold">${icon('users-round', 18)} O'quvchilar xatolari</div>
       <div>${[...data.ranking].sort((a, b) => a.name.localeCompare(b.name)).map((r) => `
         <button class="flex w-full items-start gap-3 border-t border-line py-2.5 text-left first:border-0" data-go="student/${r.student_id}/${t.id}">
-          <span class="min-w-0 flex-1"><span class="block text-sm font-bold">${esc(r.name)}</span>
+          <span class="min-w-0 flex-1"><span class="block text-sm font-semibold">${esc(r.name)}</span>
             <span class="mono block text-xs ${r.wrong.length ? 'text-bad' : 'text-ok'}">${r.wrong.length ? r.wrong.join(', ') : "xatosiz"}</span></span>
           <span class="mt-1 text-muted">${icon('chevron-right', 16)}</span></button>`).join('')}</div></div>`;
   };
 
   const keyTab = () => (t.has_text
     ? `<div class="space-y-2.5">${Array.from({ length: t.question_count }, (_, i) => i + 1).map((n) => `<div class="card p-3.5 text-sm">
-        <div class="flex gap-2"><span class="mono font-extrabold text-muted">${n}.</span><span class="qtext min-w-0 flex-1">${esc(byNum[n]?.text || '')}</span></div>
+        <div class="flex gap-2"><span class="mono font-bold text-muted">${n}.</span><span class="qtext min-w-0 flex-1">${esc(byNum[n]?.text || '')}</span></div>
         <div class="mt-2 flex flex-wrap items-center gap-1.5">${badge(`${icon('check', 12)} ${esc(keyStr(n))}`, 'ok')}${byNum[n]?.options?.[keyStr(n)] ? `<span class="qtext text-muted">${esc(byNum[n].options[keyStr(n)])}</span>` : ''}</div></div>`).join('')}</div>`
     : `<div class="card grid grid-cols-2 gap-x-7 px-4 py-2 sm:grid-cols-3">${Array.from({ length: t.question_count }, (_, i) => i + 1).map((n) =>
         `<div class="flex items-center justify-between border-b border-line py-2 text-sm"><span class="mono text-xs text-muted">${n}</span><b class="mono">${esc(keyStr(n))}</b></div>`).join('')}</div>`);
@@ -120,7 +120,7 @@ export default async function panel(view, tid) {
       <div><label class="label">Tugash vaqti</label>
         <div class="flex gap-2"><input class="input" type="datetime-local" id="s-deadline" value="${isoToLocal(t.deadline)}">
         <button class="ibtn" data-a="deadline" aria-label="Saqlash">${icon('save', 20)}</button></div>
-        ${t.deadline ? `<button class="mt-2.5 flex items-center gap-1.5 text-sm font-semibold text-bad" data-a="clear-deadline">${icon('x', 14)} Muddatni olib tashlash</button>` : ''}</div>
+        ${t.deadline ? `<button class="mt-2.5 flex items-center gap-1.5 text-sm font-medium text-bad" data-a="clear-deadline">${icon('x', 14)} Muddatni olib tashlash</button>` : ''}</div>
     </div>
     <div class="card divide-y divide-line px-4">${Object.entries(OPTION_LABELS).map(([k, l]) => switchRow(k, t[k], l)).join('')}</div>`;
 
