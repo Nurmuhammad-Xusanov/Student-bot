@@ -4,9 +4,6 @@ from __future__ import annotations
 import csv
 import io
 
-from openpyxl import Workbook
-from openpyxl.styles import Alignment, Font, PatternFill
-from openpyxl.utils import get_column_letter
 
 
 def _rows(matrix: dict) -> tuple[list[str], list[list]]:
@@ -39,6 +36,9 @@ def to_csv(matrix: dict) -> bytes:
 
 
 def to_xlsx(matrix: dict) -> bytes:
+    from openpyxl import Workbook  # lazy: faqat Excel eksportda kerak (sovuq ishga tushish tezroq bo'lsin)
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.utils import get_column_letter
     header, rows = _rows(matrix)
     wb = Workbook()
     ws = wb.active

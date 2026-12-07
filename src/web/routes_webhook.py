@@ -43,6 +43,23 @@ async def health() -> dict:
     return {"ok": True}
 
 
+_warm_at = 0.0
+
+
+@router.get("/warm")
+async def warm() -> dict:
+    """Funksiyani "uxlatmaslik" uchun (tashqi pinger chaqiradi): Firestore ulanishi va tokenini oldindan tayyorlaydi.
+    Ochiq, lekin arzon: Firestore'ga bir nusxada daqiqasiga 1 martadan ko'p tegmaydi (suiiste'mol qilib bo'lmasin)."""
+    global _warm_at
+    import time
+    now = time.monotonic()
+    touched = now - _warm_at > 60
+    if touched:
+        _warm_at = now
+        await repo.get_user(0)
+    return {"ok": True, "db": touched}
+
+
 @router.post("/webhook")
 async def webhook(request: Request, x_telegram_bot_api_secret_token: str = Header(default="")) -> dict:
     if not _eq(x_telegram_bot_api_secret_token, get_settings().webhook_secret):
