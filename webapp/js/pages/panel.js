@@ -1,12 +1,13 @@
-// Test boshqaruv paneli: natijalar, xatolar, kalit, tugash vaqti, ball qo'shish, sozlamalar, yakunlash.
+// Test boshqaruv paneli: kod bloki, reyting (medal + progress), xatolar tahlili (eng qiyin 3 savol), kalit, sozlamalar, yakunlash.
 import {
-  $, $$, api, confirmDialog, copyText, esc, fmtDate, fmtNum, getMe, haptic, isoToLocal, localToIso, pageHeader,
-  pctClass, renderMath, shareLink, toast,
+  $, api, confirmDialog, esc, fmtDate, fmtNum, getMe, haptic, isoToLocal, localToIso, pageHeader, renderMath, shareLink, toast,
 } from '../core.js';
 import { OPTION_LABELS, switchRow } from '../forms.js';
+import { animateRings, badge, icon, iconBox, medal, pctTone } from '../ui.js';
 
-const TABS = [['rank', '✅ Nechta topgani'], ['mist', '✅ Qaysi xatolari'], ['key', "❌ To'g'ri javoblar"], ['set', '⚙️ Sozlamalar']];
-const MEDAL = { 1: '🥇', 2: '🥈', 3: '🥉' };
+const TABS = [['rank', 'Reyting', 'trophy'], ['mist', 'Xatolar', 'target'], ['key', 'Kalit', 'key-round'], ['set', 'Sozlamalar', 'settings']];
+const groupCode = (c) => String(c).replace(/^(\d{3})(\d{3})$/, '$1 $2');
+const tv = (p) => (pctTone(p) === 'muted' ? 'muted' : pctTone(p));
 
 export default async function panel(view, tid) {
   const [data, me] = await Promise.all([api('GET', `/tests/${tid}/results`), getMe()]);
@@ -20,106 +21,124 @@ export default async function panel(view, tid) {
     return qt[n - 1] === 'c' ? (v[0] || '').toUpperCase() : v.join(' | ');
   };
   const given = (n, a) => (a ? (qt[n - 1] === 'c' ? a.toUpperCase() : a) : '—');
+  const snippet = (n) => { const x = (byNum[n]?.text || '').replace(/\$/g, '').replace(/\s+/g, ' ').trim(); return x.length > 70 ? x.slice(0, 70) + '…' : x; };
 
   const header = () => `
-    <div class="card p-4 mb-4">
-      <div class="flex items-start justify-between gap-3">
-        <div class="min-w-0">
-          <div class="text-xs text-muted">${t.status === 'active' ? '🟢 Faol' : '🔴 Yakunlangan'} · ${t.group_name ? `🏫 ${esc(t.group_name)}` : '🌐 Ochiq test'}</div>
-          <div class="mt-1 text-sm">❓ ${t.question_count} ta savol · 🕒 ${t.deadline ? fmtDate(t.deadline) : 'muddat yo\'q'}</div>
-        </div>
-        <div class="text-right"><div class="text-xs text-muted">Kod</div><div class="text-2xl font-extrabold text-accent">${t.code}</div></div>
+    <div class="card mb-3 p-4">
+      <div class="mb-3.5 flex flex-wrap items-center gap-1.5">
+        ${t.status === 'active' ? badge('Faol', 'ok', 'circle-check') : badge('Yakunlangan', 'muted', 'lock')}
+        ${t.group_name ? badge(esc(t.group_name), 'accent', 'school') : badge('Ochiq test', 'b-line'.slice(2), 'library')}
+        ${t.deadline ? badge(fmtDate(t.deadline), 'warn', 'clock') : ''}
       </div>
-      <div class="mt-3 grid grid-cols-3 gap-2 text-center">
-        <div class="rounded-xl bg-black p-2"><div class="text-lg font-bold">${data.ranking.length}</div><div class="text-xs text-muted">yechgan</div></div>
-        <div class="rounded-xl bg-black p-2"><div class="text-lg font-bold">${t.stats.avg === null ? '—' : fmtNum(t.stats.avg) + '%'}</div><div class="text-xs text-muted">o'rtacha</div></div>
-        <div class="rounded-xl bg-black p-2"><div class="text-lg font-bold ${data.not_solved.length ? 'text-bad' : ''}">${t.group_name ? data.not_solved.length : '—'}</div><div class="text-xs text-muted">yechmagan</div></div>
+      <div class="flex items-end justify-between gap-3">
+        <div><div class="text-[11px] font-bold uppercase tracking-wider text-muted">Test kodi</div>
+          <div class="code-block mt-1.5">${groupCode(t.code)}</div></div>
+        <div class="text-right text-xs text-muted"><div class="mono text-base font-extrabold text-fg">${t.question_count}</div>savol</div>
       </div>
-      <div class="mt-3 grid grid-cols-2 gap-2">
-        <button class="btn btn-ghost !py-2 text-sm" data-a="copy">📋 Havola</button>
-        <button class="btn btn-ghost !py-2 text-sm" data-a="share">📤 Ulashish</button>
+      <div class="mt-4 grid grid-cols-3 gap-2">
+        <button class="btn btn-ghost btn-sm" data-copy="${t.code}">${icon('copy', 16)}<span>Kod</span></button>
+        <button class="btn btn-ghost btn-sm" data-copy="${esc(link)}">${icon('link', 16)}<span>Havola</span></button>
+        <button class="btn btn-primary btn-sm" data-a="share">${icon('send', 16)}<span>Ulashish</span></button>
+      </div>
+      <div class="mt-4 grid grid-cols-3 gap-2 border-t border-line pt-4 text-center">
+        <div><div class="mono text-xl font-extrabold">${data.ranking.length}</div><div class="mt-1 text-[11px] font-semibold text-muted">yechgan</div></div>
+        <div><div class="mono text-xl font-extrabold ${t.stats.avg === null ? 'text-muted' : `text-${tv(t.stats.avg)}`}">${t.stats.avg === null ? '—' : fmtNum(t.stats.avg) + '%'}</div><div class="mt-1 text-[11px] font-semibold text-muted">o'rtacha</div></div>
+        <div><div class="mono text-xl font-extrabold ${data.not_solved.length ? 'text-bad' : 'text-muted'}">${t.group_name ? data.not_solved.length : '—'}</div><div class="mt-1 text-[11px] font-semibold text-muted">yechmagan</div></div>
       </div>
     </div>`;
 
   const rankTab = () => {
-    if (!data.ranking.length) return `<div class="card p-6 text-center text-muted">Hali hech kim yechmagan.</div>${notSolved()}`;
-    return `<div class="space-y-2">${data.ranking.map((r) => {
-      const open = st.open === r.sid;
-      return `<div class="card">
-        <button class="flex w-full items-center gap-3 p-3 text-left" data-a="toggle" data-sid="${r.sid}">
-          <span class="w-8 text-center text-lg">${MEDAL[r.place] || `<span class="text-sm text-muted">${r.place}</span>`}</span>
-          <span class="min-w-0 flex-1"><span class="block truncate font-semibold">${esc(r.name)}</span>
-            <span class="block text-xs text-muted">${fmtDate(r.submitted_at)}${r.late ? ' · ⏰ kechikkan' : ''}${r.bonus ? ` · ${r.bonus > 0 ? '+' : ''}${fmtNum(r.bonus)} bonus` : ''}</span></span>
-          <span class="cell ${pctClass(r.percent)}">${fmtNum(r.correct + (r.bonus || 0))}/${r.total} · ${fmtNum(r.percent)}%</span>
+    if (!data.ranking.length) return `<div class="card p-8 text-center text-sm text-muted">${icon('hourglass', 26)}<div class="mt-2">Hali hech kim yechmagan.</div></div>${notSolved()}`;
+    return `<div class="space-y-2.5">${data.ranking.map((r) => {
+      const open = st.open === r.sid, tone = tv(r.percent);
+      return `<div class="card overflow-hidden">
+        <button class="flex w-full items-center gap-3 p-3.5 text-left" data-a="toggle" data-sid="${r.sid}">
+          ${medal(r.place)}
+          <span class="min-w-0 flex-1">
+            <span class="flex items-center justify-between gap-2"><span class="truncate text-[15px] font-bold">${esc(r.name)}</span><span class="mono text-sm font-extrabold text-${tone}">${fmtNum(r.percent)}%</span></span>
+            <span class="bar mt-1.5 block"><i style="width:${r.percent}%;background:rgb(var(--${tone}))"></i></span>
+            <span class="mono mt-1 block text-[11px] text-muted">${fmtNum(r.correct + (r.bonus || 0))}/${r.total} · ${fmtDate(r.submitted_at)}${r.late ? ' · kechikkan' : ''}${r.bonus ? ` · ${r.bonus > 0 ? '+' : ''}${fmtNum(r.bonus)} bonus` : ''}</span>
+          </span>
+          <span class="text-muted ${open ? 'rotate-180' : ''}">${icon('chevron-down', 18)}</span>
         </button>
-        ${open ? `<div class="border-t border-line p-3 text-sm space-y-3">
-          <div><span class="text-muted">Xatolar:</span> ${r.wrong.length ? r.wrong.map((n) =>
-            `<span class="inline-block rounded bg-bad/15 px-1.5 py-0.5 text-xs text-red-300 mr-1 mb-1">${n}: ${esc(given(n, r.answers[n]))}</span>`).join('') : '<span class="text-ok">yo\'q 🏆</span>'}</div>
+        ${open ? `<div class="space-y-3 border-t border-line p-3.5">
+          <div class="text-sm"><span class="text-muted">Xatolar:</span> ${r.wrong.length ? r.wrong.map((n) =>
+            `<span class="badge b-bad mono mb-1 mr-1 !text-[11px]">${n}: ${esc(given(n, r.answers[n]))}</span>`).join('') : `<span class="badge b-ok">${icon('trophy', 12)} yo'q</span>`}</div>
           <div class="flex gap-2">
-            <input class="input !py-2" type="number" step="0.5" inputmode="decimal" placeholder="+2 yoki -1" id="bonus-${r.sid}">
-            <button class="btn btn-ghost !py-2 shrink-0" data-a="bonus" data-sid="${r.sid}">📊 Ball qo'shish</button>
+            <input class="input" type="number" step="0.5" inputmode="decimal" placeholder="+2 yoki -1" id="bonus-${r.sid}">
+            <button class="btn btn-ghost shrink-0" data-a="bonus" data-sid="${r.sid}">${icon('plus', 16)} Ball</button>
           </div>
-          <button class="btn btn-ghost w-full !py-2" data-go="student/${r.student_id}/${t.id}">🔍 Batafsil javoblari</button>
+          <button class="btn btn-ghost w-full" data-go="student/${r.student_id}/${t.id}">${icon('list-checks', 18)} Batafsil javoblari</button>
         </div>` : ''}
       </div>`;
     }).join('')}</div>${notSolved()}`;
   };
 
-  const notSolved = () => (data.not_solved.length ? `<div class="card mt-4 p-4">
-      <div class="mb-2 text-sm font-semibold text-bad">❌ Bajarilmagan (${data.not_solved.length})</div>
-      <div class="flex flex-wrap gap-1.5">${data.not_solved.map((n) => `<span class="rounded-full bg-bad/10 px-2.5 py-1 text-xs text-red-300">${esc(n)}</span>`).join('')}</div>
-    </div>` : '');
+  const notSolved = () => (data.not_solved.length ? `<div class="card mt-3 border-bad/30 p-4">
+      <div class="mb-2.5 flex items-center gap-2 text-sm font-extrabold text-bad">${icon('circle-x', 18)} Bajarilmagan (${data.not_solved.length})</div>
+      <div class="flex flex-wrap gap-1.5">${data.not_solved.map((n) => `<span class="badge b-bad !text-xs">${esc(n)}</span>`).join('')}</div></div>` : '');
 
   const mistTab = () => {
-    if (!data.ranking.length) return '<div class="card p-6 text-center text-muted">Hali hech kim yechmagan.</div>';
+    if (!data.ranking.length) return `<div class="card p-8 text-center text-sm text-muted">${icon('hourglass', 26)}<div class="mt-2">Hali hech kim yechmagan.</div></div>`;
     const stats = [...data.question_stats].sort((a, b) => b.wrong - a.wrong);
-    return `<div class="card p-4 mb-4"><div class="mb-3 font-semibold">📉 Savollar bo'yicha xatolar</div>
-      <div class="space-y-2">${stats.map((s) => {
-        const p = s.total ? Math.round((s.wrong / s.total) * 100) : 0;
-        return `<div class="flex items-center gap-3 text-sm">
-          <span class="w-10 shrink-0 font-semibold">${s.num}.</span>
-          <div class="bar flex-1"><i style="width:${p}%;background:${p >= 60 ? '#ef4444' : p >= 30 ? '#f59e0b' : '#22c55e'}"></i></div>
-          <span class="w-20 shrink-0 text-right text-xs text-muted">${s.wrong}/${s.total} (${p}%)</span></div>`;
-      }).join('')}</div></div>
-      <div class="card p-4"><div class="mb-3 font-semibold">👤 O'quvchilar xatolari</div>
-      <div class="space-y-2 text-sm">${[...data.ranking].sort((a, b) => a.name.localeCompare(b.name)).map((r) => `
-        <button class="block w-full border-b border-line pb-2 text-left last:border-0" data-go="student/${r.student_id}/${t.id}">
-          <span class="font-semibold">${esc(r.name)}</span>
-          <span class="block text-xs ${r.wrong.length ? 'text-red-300' : 'text-ok'}">${r.wrong.length ? r.wrong.join(', ') : 'xatosiz 🏆'}</span></button>`).join('')}</div></div>`;
+    const hard = stats.filter((s) => s.wrong > 0).slice(0, 3);
+    const pc = (s) => (s.total ? Math.round((s.wrong / s.total) * 100) : 0);
+    return `${hard.length ? `<div class="card mb-3 border-warn/40 bg-warn/[.06] p-4">
+        <div class="mb-3 flex items-center gap-2 text-[15px] font-extrabold text-warn">${icon('triangle-alert', 18)} Eng qiyin ${hard.length} ta savol</div>
+        <div class="space-y-3">${hard.map((s, i) => `<div class="flex items-center gap-3">
+          <span class="mono grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-warn/15 text-sm font-extrabold text-warn">${s.num}</span>
+          <div class="min-w-0 flex-1"><div class="flex items-baseline justify-between gap-2"><span class="truncate text-sm font-bold">${snippet(s.num) ? esc(snippet(s.num)) : `${s.num}-savol`}</span>
+            <span class="mono shrink-0 text-sm font-extrabold text-bad">${pc(s)}%</span></div>
+            <div class="bar mt-1.5"><i style="width:${pc(s)}%;background:rgb(var(--bad))"></i></div>
+            <div class="mono mt-1 text-[11px] text-muted">${s.wrong}/${s.total} ta o'quvchi xato qilgan</div></div></div>`).join('')}</div></div>`
+      : `<div class="card mb-3 flex items-center gap-3 p-4 text-sm font-bold text-ok">${icon('trophy', 20)} Barcha savollar to'g'ri yechilgan!</div>`}
+      <div class="card mb-3 p-4"><div class="mb-3 flex items-center gap-2 text-[15px] font-extrabold">${icon('chart-column', 18)} Savollar bo'yicha xatolar</div>
+      <div class="space-y-2.5">${stats.map((s) => `<div class="flex items-center gap-3 text-sm">
+        <span class="mono w-8 shrink-0 text-xs font-bold text-muted">${s.num}</span>
+        <div class="bar flex-1"><i style="width:${pc(s)}%;background:rgb(var(--${pc(s) >= 60 ? 'bad' : pc(s) >= 30 ? 'warn' : 'ok'}))"></i></div>
+        <span class="mono w-[4.6rem] shrink-0 text-right text-[11px] text-muted">${s.wrong}/${s.total} · ${pc(s)}%</span></div>`).join('')}</div></div>
+      <div class="card p-4"><div class="mb-2 flex items-center gap-2 text-[15px] font-extrabold">${icon('users-round', 18)} O'quvchilar xatolari</div>
+      <div>${[...data.ranking].sort((a, b) => a.name.localeCompare(b.name)).map((r) => `
+        <button class="flex w-full items-start gap-3 border-t border-line py-2.5 text-left first:border-0" data-go="student/${r.student_id}/${t.id}">
+          <span class="min-w-0 flex-1"><span class="block text-sm font-bold">${esc(r.name)}</span>
+            <span class="mono block text-xs ${r.wrong.length ? 'text-bad' : 'text-ok'}">${r.wrong.length ? r.wrong.join(', ') : "xatosiz"}</span></span>
+          <span class="mt-1 text-muted">${icon('chevron-right', 16)}</span></button>`).join('')}</div></div>`;
   };
 
-  const keyTab = () => `<div class="${t.has_text ? 'space-y-2' : 'card px-4 py-2 grid grid-cols-2 sm:grid-cols-3 gap-x-6'}" id="keylist">${
-    Array.from({ length: t.question_count }, (_, i) => i + 1).map((n) => (t.has_text
-      ? `<div class="card p-3 text-sm"><div><b>${n}.</b> <span class="qtext">${esc(byNum[n]?.text || '')}</span></div>
-          <div class="mt-1.5 text-ok font-semibold">✓ ${esc(keyStr(n))}${byNum[n]?.options?.[keyStr(n)] ? ` — <span class="qtext font-normal">${esc(byNum[n].options[keyStr(n)])}</span>` : ''}</div></div>`
-      : `<div class="flex justify-between border-b border-line py-1.5 text-sm"><span class="text-muted">${n}.</span><b>${esc(keyStr(n))}</b></div>`)).join('')}</div>`;
+  const keyTab = () => (t.has_text
+    ? `<div class="space-y-2.5">${Array.from({ length: t.question_count }, (_, i) => i + 1).map((n) => `<div class="card p-3.5 text-sm">
+        <div class="flex gap-2"><span class="mono font-extrabold text-muted">${n}.</span><span class="qtext min-w-0 flex-1">${esc(byNum[n]?.text || '')}</span></div>
+        <div class="mt-2 flex flex-wrap items-center gap-1.5">${badge(`${icon('check', 12)} ${esc(keyStr(n))}`, 'ok')}${byNum[n]?.options?.[keyStr(n)] ? `<span class="qtext text-muted">${esc(byNum[n].options[keyStr(n)])}</span>` : ''}</div></div>`).join('')}</div>`
+    : `<div class="card grid grid-cols-2 gap-x-7 px-4 py-2 sm:grid-cols-3">${Array.from({ length: t.question_count }, (_, i) => i + 1).map((n) =>
+        `<div class="flex items-center justify-between border-b border-line py-2 text-sm"><span class="mono text-xs text-muted">${n}</span><b class="mono">${esc(keyStr(n))}</b></div>`).join('')}</div>`);
 
   const setTab = () => `
-    <div class="card p-4 mb-4 space-y-3">
+    <div class="card mb-3 space-y-4 p-4">
       <div><label class="label">Test nomi</label>
         <div class="flex gap-2"><input class="input" id="s-title" maxlength="100" value="${esc(t.title)}">
-        <button class="btn btn-ghost shrink-0" data-a="title">💾</button></div></div>
-      <div><label class="label">🕒 Tugash vaqti</label>
+        <button class="ibtn" data-a="title" aria-label="Saqlash">${icon('save', 20)}</button></div></div>
+      <div><label class="label">Tugash vaqti</label>
         <div class="flex gap-2"><input class="input" type="datetime-local" id="s-deadline" value="${isoToLocal(t.deadline)}">
-        <button class="btn btn-ghost shrink-0" data-a="deadline">💾</button></div>
-        ${t.deadline ? '<button class="mt-2 text-sm text-bad" data-a="clear-deadline">✕ Muddatni olib tashlash</button>' : ''}</div>
+        <button class="ibtn" data-a="deadline" aria-label="Saqlash">${icon('save', 20)}</button></div>
+        ${t.deadline ? `<button class="mt-2.5 flex items-center gap-1.5 text-sm font-semibold text-bad" data-a="clear-deadline">${icon('x', 14)} Muddatni olib tashlash</button>` : ''}</div>
     </div>
-    <div class="card px-4 py-1">${Object.entries(OPTION_LABELS).map(([k, l]) => switchRow(k, t[k], l)).join('')}</div>`;
+    <div class="card divide-y divide-line px-4">${Object.entries(OPTION_LABELS).map(([k, l]) => switchRow(k, t[k], l)).join('')}</div>`;
 
   const footer = () => {
     const bc = t.broadcast;
-    if (t.status === 'active') return '<button class="btn btn-danger mt-6 w-full" data-a="finish">♻️ Testni yakunlash</button>';
-    if (bc?.status === 'partial') return `<button class="btn btn-primary mt-6 w-full" data-a="resume">📨 Qolganlarga yuborish (${bc.cursor}/${bc.total})</button>`;
-    return '<div class="mt-6 text-center text-sm text-muted">🔴 Test yakunlangan, natijalar o\'quvchilarga yuborilgan.</div>';
+    if (t.status === 'active') return `<button class="btn btn-danger mt-6 w-full" data-a="finish">${icon('flag', 18)} Testni yakunlash</button>`;
+    if (bc?.status === 'partial') return `<button class="btn btn-primary mt-6 w-full" data-a="resume">${icon('send', 18)} Qolganlarga yuborish (${bc.cursor}/${bc.total})</button>`;
+    return `<div class="mt-6 flex items-center justify-center gap-2 text-center text-sm text-muted">${icon('lock', 16)} Test yakunlangan, natijalar o'quvchilarga yuborilgan.</div>`;
   };
 
   const render = () => {
     const y = window.scrollY;
-    view.innerHTML = pageHeader(esc(t.title), `Test boshqaruv paneli`) + header() + `
-      <div class="tabs mb-4">${TABS.map(([k, l]) => `<button class="tab ${st.tab === k ? 'on' : ''}" data-tab="${k}">${l}</button>`).join('')}</div>
-      <div id="tab">${{ rank: rankTab, mist: mistTab, key: keyTab, set: setTab }[st.tab]()}</div>
+    view.innerHTML = pageHeader(esc(t.title), 'Test boshqaruv paneli') + header() + `
+      <div class="tabs mb-4">${TABS.map(([k, l, ic]) => `<button class="tab ${st.tab === k ? 'on' : ''}" data-tab="${k}">${icon(ic, 16)}${l}</button>`).join('')}</div>
+      <div id="tab" class="page-in">${{ rank: rankTab, mist: mistTab, key: keyTab, set: setTab }[st.tab]()}</div>
       ${footer()}`;
     if (st.tab === 'key') renderMath($('#tab', view));
+    animateRings(view);
     window.scrollTo(0, y);
   };
 
@@ -135,12 +154,11 @@ export default async function panel(view, tid) {
     const tab = e.target.closest('[data-tab]');
     if (tab) { st.tab = tab.dataset.tab; haptic(); render(); return; }
     const tg = e.target.closest('[data-toggle]');
-    if (tg) { const k = tg.dataset.toggle; await patch({ [k]: !t[k] }, t[k] ? "❌ O'chirildi" : '✅ Yoqildi'); return; }
+    if (tg) { const k = tg.dataset.toggle; await patch({ [k]: !t[k] }, t[k] ? "O'chirildi" : 'Yoqildi'); return; }
     const a = e.target.closest('[data-a]');
     if (!a) return;
     switch (a.dataset.a) {
-      case 'copy': copyText(link); break;
-      case 'share': shareLink(link, `📝 ${t.title} — test kodi: ${t.code}`); break;
+      case 'share': shareLink(link, `${t.title} — test kodi: ${t.code}`); break;
       case 'toggle': st.open = st.open === a.dataset.sid ? null : a.dataset.sid; render(); break;
       case 'bonus': {
         const delta = Number($(`#bonus-${CSS.escape(a.dataset.sid)}`, view).value);
@@ -149,21 +167,21 @@ export default async function panel(view, tid) {
           const { submission } = await api('POST', `/submissions/${a.dataset.sid}/bonus`, { delta });
           const r = data.ranking.find((x) => x.sid === a.dataset.sid);
           Object.assign(r, { bonus: submission.bonus, percent: submission.percent });
-          haptic('success'); toast(`✅ ${r.name}: ${fmtNum(submission.percent)}%`, 'ok'); render();
+          haptic('success'); toast(`${r.name}: ${fmtNum(submission.percent)}%`, 'ok'); render();
         } catch (err) { toast(err.message, 'bad'); }
         break;
       }
-      case 'title': await patch({ title: $('#s-title', view).value }, '✅ Nom saqlandi'); break;
+      case 'title': await patch({ title: $('#s-title', view).value }, 'Nom saqlandi'); break;
       case 'deadline': {
         const v = $('#s-deadline', view).value;
         if (!v) { toast('Vaqtni tanlang', 'bad'); return; }
-        await patch({ deadline: localToIso(v) }, '✅ Tugash vaqti saqlandi');
+        await patch({ deadline: localToIso(v) }, 'Tugash vaqti saqlandi');
         break;
       }
-      case 'clear-deadline': await patch({ clear_deadline: true }, '✅ Muddat olib tashlandi'); break;
+      case 'clear-deadline': await patch({ clear_deadline: true }, 'Muddat olib tashlandi'); break;
       case 'finish': {
         const ok = await confirmDialog(`Testni yakunlaysizmi? Boshqa javob qabul qilinmaydi. ${data.ranking.length} ta o'quvchiga `
-          + (t.reveal_key ? 'ball, o\'rni va to\'liq kalit' : 'ball va o\'rni (kalitsiz)') + ' yuboriladi.');
+          + (t.reveal_key ? "ball, o'rni va to'liq kalit" : "ball va o'rni (kalitsiz)") + ' yuboriladi.');
         if (!ok) return;
         await runBroadcast('finish');
         break;
@@ -174,13 +192,13 @@ export default async function panel(view, tid) {
   };
 
   async function runBroadcast(kind) {
-    toast('⏳ Yuborilmoqda...');
+    toast('Yuborilmoqda...');
     try {
       const { broadcast: bc } = await api('POST', `/tests/${t.id}/${kind}`);
       t.status = 'finished';
       t.broadcast = { status: bc.status, cursor: bc.sent, total: bc.total };
       haptic('success');
-      toast(bc.status === 'done' ? `✅ ${bc.total} ta o'quvchiga yuborildi` : `⏳ ${bc.sent}/${bc.total} yuborildi — davom ettiring`, 'ok');
+      toast(bc.status === 'done' ? `${bc.total} ta o'quvchiga yuborildi` : `${bc.sent}/${bc.total} yuborildi — davom ettiring`, 'ok');
       render();
     } catch (e) { haptic('error'); toast(e.message, 'bad'); }
   }

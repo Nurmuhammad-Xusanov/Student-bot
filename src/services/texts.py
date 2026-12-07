@@ -32,6 +32,13 @@ def chunk(lines: list[str], limit: int = TG_LIMIT) -> list[str]:
     return out or [""]
 
 
+def qblock(lines: list[str], per: int = 15, expandable: bool = False) -> list[str]:
+    """Ro'yxatni <blockquote> bloklariga o'raydi. HAR BIR blok bitta bo'linmas "qator" — chunk() uni o'rtasidan
+    kesmaydi, shuning uchun ochilgan teg har doim yopiladi (aks holda Telegram xabarni rad etadi)."""
+    tag = "<blockquote expandable>" if expandable else "<blockquote>"
+    return [f"{tag}{chr(10).join(lines[k:k + per])}</blockquote>" for k in range(0, len(lines), per)]
+
+
 def score_str(sub: dict) -> str:
     bonus = sub.get("bonus") or 0
     extra = f" (+{fmt_num(bonus)} bonus)" if bonus > 0 else f" ({fmt_num(bonus)} ball)" if bonus < 0 else ""
@@ -50,16 +57,19 @@ def test_card(test: dict, group: dict | None) -> str:
     n = st.get("submissions", 0)
     avg = f" · o'rtacha {st.get('sum_percent', 0) / n:.1f}%" if n else ""
     qt = test["question_types"]
+    where = f"👥 {esc(group['name'])}" if group else "🌐 Ochiq test — kodni bilgan har kim yechadi"
+    dl = f"🕒 Muddat: {fmt_dt(test['deadline'])}" if test.get("deadline") else "🕒 Muddat: belgilanmagan"
     lines = [
         f"📝 <b>{esc(test['title'])}</b>",
-        f"🔢 Kod: <code>{test['code']}</code>",
-        f"❓ Savollar: {len(qt)} (variantli: {qt.count('c')}, ochiq: {qt.count('o')})",
-        f"👥 Guruh: {esc(group['name'])}" if group else "🌐 Ochiq test (kodni bilgan har kim yechadi)",
-        f"🕒 Tugash vaqti: {fmt_dt(test.get('deadline')) if test.get('deadline') else 'belgilanmagan'}",
-        f"📊 Yechganlar: {n}{avg}",
-        "Holat: " + ("🟢 Faol" if test["status"] == "active" else "🔴 Yakunlangan"),
+        "<blockquote>"
+        f"🔢 Kod: <code>{test['code']}</code>\n"
+        f"❓ {len(qt)} savol (variantli {qt.count('c')}, ochiq {qt.count('o')})\n"
+        f"{where}\n{dl}\n"
+        f"📊 Yechganlar: {n}{avg}"
+        "</blockquote>",
+        ("🟢 <b>Faol</b>" if test["status"] == "active" else "🔴 <b>Yakunlangan</b>"),
         "",
-        f"🔗 Havola: {s.bot_link(f't_{test['code']}')}",
+        f"🔗 {s.bot_link('t_' + str(test['code']))}",
     ]
     if "o" not in qt:
         lines.append(f"✍️ Matn bilan javob: <code>{test['code']}*abcd...</code>")
@@ -68,36 +78,37 @@ def test_card(test: dict, group: dict | None) -> str:
 
 def student_result(test: dict, sub: dict) -> str:
     lines = [
-        "✅ <b>Javobingiz qabul qilindi!</b>",
+        "✅ <b>Javobingiz qabul qilindi</b>",
         "",
-        f"📝 Test: <b>{esc(test['title'])}</b>",
-        f"🔢 Kod: <code>{test['code']}</code>",
+        f"📝 <b>{esc(test['title'])}</b> · <code>#{test['code']}</code>",
         f"🎯 Natija: <b>{score_str(sub)}</b>",
     ]
     if sub.get("is_late"):
         lines.append("⏰ Kechikib topshirildi")
     if test.get("show_mistakes") and sub["wrong"]:
-        lines += ["", "🔠 <b>Kalitlardagi xatoliklarim</b> 🔠"]
         qt = test["question_types"]
-        for n in sub["wrong"][:150]:
+        items = []
+        for n in sub["wrong"][:60]:
             given = sub["answers"].get(str(n))
-            lines.append(f"{n}. " + (f"siz: {esc(answer_label(qt[n - 1], given))} ❌" if given else "javob berilmagan ⚪️"))
-        if len(sub["wrong"]) > 150:
-            lines.append(f"... va yana {len(sub['wrong']) - 150} ta")
+            items.append(f"{n}. " + (f"siz: {esc(answer_label(qt[n - 1], given))} ❌" if given else "javob berilmagan ⚪️"))
+        if len(sub["wrong"]) > 60:
+            items.append(f"… va yana {len(sub['wrong']) - 60} ta (to'liq ro'yxat Mini App'da)")
+        lines += ["", "🔠 <b>Kalitlardagi xatoliklarim</b> 🔠", *qblock(items, per=60, expandable=True)]
         if test.get("reveal_key"):
-            lines += ["", "🔑 To'g'ri javoblar test yakunlanganda yuboriladi."]
+            lines += ["", "<i>🔑 To'g'ri javoblar test yakunlanganda yuboriladi.</i>"]
     elif test.get("show_mistakes"):
-        lines += ["", "🏆 Barcha javoblar to'g'ri!"]
+        lines += ["", "🏆 <b>Barcha javoblar to'g'ri!</b>"]
     return "\n".join(lines)
 
 
 def teacher_notify(test: dict, sub: dict, group: dict | None) -> str:
     n = (test.get("stats") or {}).get("submissions", 0) + 1
     of = f"/{group.get('member_count', 0)}" if group else ""
+    where = f" · {esc(group['name'])}" if group else ""
     lines = [
         f"🔔 <b>{esc(sub['student_name'])}</b> testni yechdi",
-        f"📝 {esc(test['title'])} (#{test['code']})" + (f" · {esc(group['name'])}" if group else ""),
-        f"🎯 {score_str(sub)}   ·   Yechganlar: {n}{of}",
+        f"<blockquote>📝 {esc(test['title'])} · <code>#{test['code']}</code>{where}\n"
+        f"🎯 <b>{score_str(sub)}</b>\nYechganlar: {n}{of}</blockquote>",
     ]
     if sub.get("is_late"):
         lines.append("⏰ Kechikib topshirildi")
@@ -105,46 +116,43 @@ def teacher_notify(test: dict, sub: dict, group: dict | None) -> str:
 
 
 def ranking_lines(test: dict, ranked: list[tuple[int, dict]], title: str = "📊 Natijalar") -> list[str]:
-    lines = [f"{title}: <b>{esc(test['title'])}</b> (#{test['code']})", f"Yechganlar: {len(ranked)}", ""]
-    medals = {1: "🥇", 2: "🥈", 3: "🥉"}
-    for place, s in ranked:
-        late = " ⏰" if s.get("is_late") else ""
-        lines.append(f"{medals.get(place, f'{place}.')} {esc(s['student_name'])} — {score_str(s)}{late}")
+    head = [f"{title}: <b>{esc(test['title'])}</b> · <code>#{test['code']}</code>", f"Yechganlar: <b>{len(ranked)}</b>", ""]
     if not ranked:
-        lines.append("Hali hech kim yechmagan.")
-    return lines
+        return head + ["Hali hech kim yechmagan."]
+    medals = {1: "🥇", 2: "🥈", 3: "🥉"}
+    rows = [f"{medals.get(place, f'{place}.')} {esc(s['student_name'])} — {score_str(s)}{' ⏰' if s.get('is_late') else ''}"
+            for place, s in ranked]
+    return head + qblock(rows, per=15)
 
 
 def mistakes_lines(test: dict, subs: list[dict]) -> list[str]:
     total = len(test["question_types"])
     n = len(subs)
-    lines = [f"✅ <b>Xatolar tahlili</b>: {esc(test['title'])} (#{test['code']})", ""]
+    head = [f"✅ <b>Xatolar tahlili</b>: {esc(test['title'])} · <code>#{test['code']}</code>", ""]
     if not n:
-        return lines + ["Hali hech kim yechmagan."]
+        return head + ["Hali hech kim yechmagan."]
     miss = [0] * (total + 1)
     for s in subs:
         for q in s["wrong"]:
             miss[q] += 1
-    hardest = sorted(range(1, total + 1), key=lambda q: -miss[q])[:15]
-    lines.append("📉 <b>Eng ko'p xato qilingan savollar:</b>")
-    for q in hardest:
-        if miss[q]:
-            lines.append(f"{q}-savol — {miss[q]}/{n} ({miss[q] * 100 // n}%)")
-    lines += ["", "👤 <b>O'quvchilar xatolari:</b>"]
+    hardest = [q for q in sorted(range(1, total + 1), key=lambda q: -miss[q])[:15] if miss[q]]
+    out = head + ["📉 <b>Eng ko'p xato qilingan savollar</b>"]
+    out += qblock([f"{q}-savol — {miss[q]}/{n} ({miss[q] * 100 // n}%)" for q in hardest] or ["Hamma savol to'g'ri yechilgan 🏆"], per=15)
+    rows = []
     for s in sorted(subs, key=lambda x: x["student_name"]):
         w = s["wrong"]
-        shown = ", ".join(map(str, w[:40])) + (" ..." if len(w) > 40 else "")
-        lines.append(f"• {esc(s['student_name'])}: {shown or 'xatosiz 🏆'}")
-    return lines
+        shown = ", ".join(map(str, w[:40])) + (" …" if len(w) > 40 else "")
+        rows.append(f"{esc(s['student_name'])}: {shown or 'xatosiz 🏆'}")
+    return out + ["", "👤 <b>O'quvchilar xatolari</b>", *qblock(rows, per=12, expandable=True)]
 
 
 def key_lines(test: dict, key: dict[str, list[str]]) -> list[str]:
     qt = test["question_types"]
-    lines = [f"🔑 <b>To'g'ri javoblar</b>: {esc(test['title'])} (#{test['code']})", ""]
+    rows = []
     for n in range(1, len(qt) + 1):
         vals = key.get(str(n), [])
-        lines.append(f"{n}. " + (vals[0].upper() if qt[n - 1] == "c" and vals else esc(" | ".join(vals))))
-    return lines
+        rows.append(f"{n}. " + (vals[0].upper() if qt[n - 1] == "c" and vals else esc(" | ".join(vals))))
+    return [f"🔑 <b>To'g'ri javoblar</b>: {esc(test['title'])} · <code>#{test['code']}</code>", "", *qblock(rows, per=25, expandable=True)]
 
 
 def final_student_lines(test: dict, sub: dict, place: int, n: int, key: dict | None) -> list[str]:
@@ -157,14 +165,15 @@ def final_student_lines(test: dict, sub: dict, place: int, n: int, key: dict | N
     ]
     if key is not None:
         qt = test["question_types"]
-        lines += ["", "🔑 <b>To'g'ri javoblar va xatolaringiz:</b>"]
         wrong = set(sub["wrong"])
+        rows = []
         for q in range(1, len(qt) + 1):
             vals = key.get(str(q), [])
             right = vals[0].upper() if qt[q - 1] == "c" and vals else " | ".join(vals)
             if q in wrong:
                 given = answer_label(qt[q - 1], sub["answers"].get(str(q)))
-                lines.append(f"{q}. ❌ siz: {esc(given)} → to'g'ri: <b>{esc(right)}</b>")
+                rows.append(f"{q}. ❌ siz: {esc(given)} → to'g'ri: <b>{esc(right)}</b>")
             else:
-                lines.append(f"{q}. ✅ {esc(right)}")
+                rows.append(f"{q}. ✅ {esc(right)}")
+        lines += ["", "🔑 <b>To'g'ri javoblar va xatolaringiz</b>", *qblock(rows, per=25, expandable=True)]
     return lines

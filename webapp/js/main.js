@@ -16,17 +16,18 @@ const teacherOnly = (page) => async (view, ...args) => {
   return me.is_teacher ? page(view, ...args) : home(view);
 };
 
-route('', home);
-route('solve', solve);
-route('results', results);
-route('review', review);
-route('create', teacherOnly(create));
-route('import', teacherOnly(importPage));
-route('tests', teacherOnly(tests));
-route('test', teacherOnly(panel));
-route('dashboard', teacherOnly(dashboard));
-route('search', teacherOnly(search));
-route('student', teacherOnly(student));
+// route(nom, sahifa, skeleton turi) — yuklanayotganda shimmer skeleton shu turda ko'rinadi
+route('', home, 'home');
+route('solve', solve, 'detail');
+route('results', results, 'list');
+route('review', review, 'detail');
+route('create', teacherOnly(create), 'form');
+route('import', teacherOnly(importPage), 'form');
+route('tests', teacherOnly(tests), 'list');
+route('test', teacherOnly(panel), 'detail');
+route('dashboard', teacherOnly(dashboard), 'table');
+route('search', teacherOnly(search), 'list');
+route('student', teacherOnly(student), 'detail');
 
 boot(() => {
   // Bot tugmalari ?r=solve/13 ko'rinishida ochadi

@@ -37,10 +37,9 @@ async def _list_view(uid: int) -> tuple[str, InlineKeyboardMarkup]:
 
 def _card(g: dict) -> tuple[str, InlineKeyboardMarkup]:
     link = get_settings().bot_link(f"grp_{g['invite_code']}")
-    text = (f"🏫 <b>{esc(g['name'])}</b>\n\n"
-            f"👥 A'zolar: {g.get('member_count', 0)}\n"
-            f"📝 Uyga vazifalar: {len(g.get('test_ids') or [])}\n\n"
-            f"🔗 Taklif havolasi (o'quvchilarga yuboring):\n<code>{link}</code>")
+    text = (f"🏫 <b>{esc(g['name'])}</b>\n"
+            f"<blockquote>👥 A'zolar: {g.get('member_count', 0)}\n📝 Uyga vazifalar: {len(g.get('test_ids') or [])}</blockquote>\n"
+            f"🔗 <b>Taklif havolasi</b> — o'quvchilarga yuboring:\n<code>{link}</code>")
     b = InlineKeyboardBuilder()
     b.button(text="👥 A'zolar", callback_data=GroupCb(action="mem", gid=g["id"]))
     b.button(text="🔄 Havolani yangilash", callback_data=GroupCb(action="relink", gid=g["id"]))

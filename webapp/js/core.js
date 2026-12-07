@@ -1,4 +1,7 @@
-// Yadro: Telegram WebApp, API, router, UI yordamchilari.
+// Yadro: Telegram WebApp, API, router, umumiy yordamchilar.
+import { icon } from './icons.js';
+import { skeleton } from './ui.js';
+
 export const tg = window.Telegram?.WebApp;
 const inTelegram = Boolean(tg && tg.initData);
 const DEV = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -96,28 +99,30 @@ export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 export const spinner = () => '<div class="flex justify-center py-16"><div class="spinner"></div></div>';
 
 export function errorBox(e, retry = true) {
-  return `<div class="card p-6 text-center">
-    <div class="text-4xl">⚠️</div>
-    <div class="mt-2 font-semibold">${esc(e?.message || 'Xatolik yuz berdi')}</div>
-    ${retry ? '<button class="btn btn-ghost mt-4" data-action="reload">🔄 Qayta urinish</button>' : ''}
+  const offline = e?.status === 0;
+  return `<div class="card px-6 py-9 text-center page-in">
+    <span class="ico mx-auto mb-4 bg-rose-500/10 text-rose-500" style="width:60px;height:60px;border-radius:20px">${icon(offline ? 'wifi-off' : 'triangle-alert', 28)}</span>
+    <div class="text-lg font-extrabold tracking-tight">${offline ? "Internet yo'q" : 'Xatolik yuz berdi'}</div>
+    <div class="mx-auto mt-1.5 max-w-xs text-sm leading-relaxed text-muted">${esc(e?.message || 'Birozdan keyin qayta urinib ko\'ring.')}</div>
+    ${retry ? `<button class="btn btn-ghost mt-5" data-action="reload">${icon('refresh-cw', 18)} Qayta urinish</button>` : ''}
   </div>`;
 }
-
-export const empty = (icon, text) =>
-  `<div class="card p-8 text-center text-muted"><div class="text-4xl mb-2">${icon}</div>${text}</div>`;
 
 let toastTimer;
 export function toast(msg, type = '') {
   const el = $('#toast');
-  el.textContent = msg;
+  const ic = type === 'bad' ? 'circle-alert' : type === 'ok' ? 'circle-check' : 'info';
+  el.innerHTML = `${icon(ic, 18)}<span>${esc(msg).replace(/\n/g, '<br>')}</span>`;
   el.className = `toast ${type}`;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.add('hidden'), 2600);
 }
 
+let lastHaptic = 0;
 export function haptic(kind = 'select') {
   const h = tg?.HapticFeedback;
   if (!h) return;
+  lastHaptic = Date.now();
   try {
     if (kind === 'select') h.selectionChanged();
     else if (['success', 'error', 'warning'].includes(kind)) h.notificationOccurred(kind);
@@ -140,7 +145,17 @@ export async function copyText(text) {
     ta.value = text; document.body.appendChild(ta); ta.select();
     try { document.execCommand('copy'); } finally { ta.remove(); }
   }
-  toast('📋 Nusxalandi', 'ok');
+  haptic('success');
+}
+
+/** [data-copy] tugmasi: nusxalaydi va "Nusxalandi ✓" ko'rinishiga o'tadi. */
+function flipCopied(btn) {
+  if (btn._orig === undefined) btn._orig = btn.innerHTML;
+  clearTimeout(btn._t);
+  const compact = btn.classList.contains('ibtn');
+  btn.innerHTML = compact ? icon('check', 20) : `${icon('check', 18)}<span>Nusxalandi</span>`;
+  btn.classList.add('done');
+  btn._t = setTimeout(() => { btn.innerHTML = btn._orig; btn.classList.remove('done'); }, 1700);
 }
 
 export function openLink(url) {
@@ -196,10 +211,12 @@ export function hideMainButton() {
 // Sahifa ichidagi navigatsiya xotirada (stack); Telegram BackButton bilan bog'langan.
 
 const routes = {};
+const skeletons = {};
 const stack = [];
 let cleanups = [];
 
-export const route = (name, fn) => { routes[name] = fn; };
+/** route(nom, sahifa, skeletonTuri) — skeletonTuri: 'home' | 'list' | 'detail' | 'table' | 'form' */
+export const route = (name, fn, skeletonKind = 'list') => { routes[name] = fn; skeletons[name] = skeletonKind; };
 export const onLeave = (fn) => cleanups.push(fn);
 export const current = () => stack[stack.length - 1] || '';
 
@@ -215,17 +232,25 @@ export function back() {
 
 export function reload() { render(); }
 
+/** Sahifa kontenti tayyor bo'lgach silliq paydo bo'lish animatsiyasi. */
+export function fadeIn(el) {
+  el.classList.remove('page-in');
+  void el.offsetWidth;
+  el.classList.add('page-in');
+}
+
 async function render() {
   cleanups.forEach((f) => { try { f(); } catch { /* */ } });
   cleanups = [];
   hideMainButton();
   const path = current();
   const [name, ...args] = path.split('/');
-  const page = routes[name] || routes[''];
+  const known = name in routes;
+  const page = routes[known ? name : ''];
   const app = $('#app');
   const view = document.createElement('div');
   app.replaceChildren(view);
-  view.innerHTML = spinner();
+  view.innerHTML = skeleton(skeletons[known ? name : ''] || 'list');
   window.scrollTo(0, 0);
   if (inTelegram) stack.length > 1 ? tg.BackButton.show() : tg.BackButton.hide();
   try {
@@ -234,31 +259,38 @@ async function render() {
     console.error(e);
     if (view.isConnected) view.innerHTML = errorBox(e);
   }
+  if (view.isConnected) fadeIn(view);
 }
 
-export function pageHeader(title, subtitle = '') {
+export function pageHeader(title, subtitle = '', right = '') {
   const backBtn = !inTelegram && stack.length > 1
-    ? '<button class="btn btn-ghost !px-3 !py-2" data-action="back">←</button>' : '';
-  return `<header class="mb-4 flex items-center gap-3">${backBtn}
-    <div class="min-w-0"><h1 class="text-xl font-bold truncate">${title}</h1>
-    ${subtitle ? `<div class="text-sm text-muted truncate">${subtitle}</div>` : ''}</div></header>`;
+    ? `<button class="ibtn" data-action="back" aria-label="Orqaga">${icon('arrow-left', 20)}</button>` : '';
+  return `<header class="mb-5 flex items-center gap-3">${backBtn}
+    <div class="min-w-0 flex-1"><h1 class="truncate text-[22px] font-extrabold leading-tight tracking-tight">${title}</h1>
+    ${subtitle ? `<div class="mt-0.5 truncate text-sm text-muted">${subtitle}</div>` : ''}</div>${right}</header>`;
 }
 
 export function boot(onReady) {
   if (tg) {
     tg.ready();
     tg.expand();
-    try { tg.setHeaderColor('#000000'); tg.setBackgroundColor('#000000'); } catch { /* */ }
-    if (tg.themeParams?.button_color) document.documentElement.style.setProperty('--accent', tg.themeParams.button_color);
     tg.BackButton.onClick(back);
     try { tg.disableVerticalSwipes?.(); } catch { /* */ }
+    try { tg.onEvent('themeChanged', () => window.__applyTheme?.()); } catch { /* */ }
   }
   document.addEventListener('click', (e) => {
     const goEl = e.target.closest('[data-go]');
-    if (goEl) { e.preventDefault(); haptic(); go(goEl.dataset.go); return; }
+    if (goEl) { e.preventDefault(); go(goEl.dataset.go); return; }
+    const cp = e.target.closest('[data-copy]');
+    if (cp) { copyText(cp.dataset.copy); flipCopied(cp); return; }
     const act = e.target.closest('[data-action]');
     if (act?.dataset.action === 'back') back();
     if (act?.dataset.action === 'reload') reload();
+  });
+  // Har bir bosishda yengil tebranish (agar boshqa haptic allaqachon ishlamagan bo'lsa)
+  document.addEventListener('click', (e) => {
+    if (Date.now() - lastHaptic < 150) return;
+    if (e.target.closest('button, [data-go], a, .tile, .opt, .chip, .tab, .qn, .qcell, label')) haptic('light');
   });
   onReady();
 }

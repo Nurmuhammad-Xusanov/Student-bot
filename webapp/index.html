@@ -1,10 +1,15 @@
 <!doctype html>
-<html lang="uz">
+<html lang="uz" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark light">
   <title>Test Nazorati</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="js/theme-boot.js"></script>
+  <link rel="preload" href="fonts/plus-jakarta-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/jetbrains-mono-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/fonts.css">
   <script src="https://cdn.tailwindcss.com/3.4.16"></script>
   <script src="js/tw-config.js"></script>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
@@ -12,8 +17,8 @@
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
   <link rel="stylesheet" href="css/app.css">
 </head>
-<body class="bg-black text-neutral-100 antialiased">
-  <main id="app" class="mx-auto max-w-2xl px-4 pt-4 pb-28"></main>
+<body class="bg-bg text-fg antialiased font-sans">
+  <main id="app" class="mx-auto max-w-2xl px-4 pt-4 pb-32"></main>
   <div id="toast" class="toast hidden"></div>
   <button id="dev-main" class="dev-main hidden"></button>
   <script type="module" src="js/main.js"></script>

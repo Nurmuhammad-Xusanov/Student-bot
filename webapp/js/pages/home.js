@@ -1,35 +1,90 @@
-import { esc, getMe } from '../core.js';
+import { api, esc, getMe, go, fmtNum } from '../core.js';
+import { avatar, badge, icon, iconBox, pctTone } from '../ui.js';
+import { bindOtp, otpHtml } from '../otp.js';
 
-const ROLE = { student: "👨‍🎓 O'quvchi", teacher: '👨‍🏫 Ustoz', super_admin: '🛡 Super-admin' };
+const ROLE = { student: ["O'quvchi", 'graduation-cap'], teacher: ['Ustoz', 'school'], super_admin: ['Super-admin', 'shield-check'] };
 
-const tile = (go, icon, title, sub) => `<button class="tile" data-go="${go}">
-  <span class="text-2xl">${icon}</span><span class="font-semibold">${title}</span>
-  <span class="text-xs text-muted">${sub}</span></button>`;
+function header(me) {
+  const [label, ic] = ROLE[me.role] || ROLE.student;
+  return `<div class="mb-5 flex items-center gap-3.5">
+    ${avatar(me.name, 52)}
+    <div class="min-w-0 flex-1"><div class="text-sm text-muted">Assalomu alaykum,</div>
+      <h1 class="truncate text-[22px] font-extrabold leading-tight tracking-tight">${esc(me.name)}</h1></div>
+    ${badge(label, me.role === 'student' ? 'accent' : 'ok', ic)}
+  </div>`;
+}
+
+const row = (to, tone, ic, title, sub) => `<button class="flex w-full items-center gap-3.5 p-3.5 text-left" data-go="${to}">
+  ${iconBox(ic, tone, 20)}<span class="min-w-0 flex-1"><span class="block text-[15px] font-bold">${title}</span><span class="block text-xs text-muted">${sub}</span></span>
+  <span class="text-muted">${icon('chevron-right', 18)}</span></button>`;
+
+const actionCard = (to, tone, ic, title, sub) => `<button class="tile" data-go="${to}">
+  ${iconBox(ic, tone, 22)}<span><span class="block text-[15px] font-extrabold leading-tight">${title}</span><span class="mt-0.5 block text-xs leading-snug text-muted">${sub}</span></span></button>`;
+
+const groupsChips = (me) => (me.groups.length ? `<div class="mt-6"><div class="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-muted">${icon('users-round', 14)} Guruhlarim</div>
+  <div class="flex flex-wrap gap-2">${me.groups.map((g) => `<span class="badge b-muted !px-3 !py-1.5 !text-[13px]">${icon('school', 14)}${esc(g.name)}</span>`).join('')}</div></div>` : '');
 
 export default async function home(view) {
   const me = await getMe();
-  const teacher = me.is_teacher;
-  view.innerHTML = `
-    <div class="mb-5">
-      <div class="text-sm text-muted">Assalomu alaykum,</div>
-      <h1 class="text-2xl font-bold">${esc(me.name)}</h1>
-      <span class="mt-2 inline-block rounded-full bg-card px-3 py-1 text-xs text-muted border border-line">${ROLE[me.role]}</span>
+  return me.is_teacher ? teacherHome(view, me) : studentHome(view, me);
+}
+
+// ───────────── O'QUVCHI ─────────────
+async function studentHome(view, me) {
+  const { results } = await api('GET', '/my/results').catch(() => ({ results: [] }));
+  const n = results.length;
+  const avg = n ? results.reduce((s, r) => s + r.percent, 0) / n : null;
+  const tone = pctTone(avg);
+  view.innerHTML = `${header(me)}
+    <div class="card mb-3 p-4">
+      <div class="flex items-end justify-between">
+        <div><div class="text-xs font-semibold text-muted">O'rtacha natija</div>
+          <div class="mono mt-1 text-[34px] font-extrabold leading-none ${avg === null ? 'text-muted' : `text-${tone}`}">${avg === null ? '—' : `${fmtNum(avg)}<span class="text-xl">%</span>`}</div></div>
+        <div class="text-right"><div class="mono text-[26px] font-extrabold leading-none">${n}</div><div class="mt-1 text-xs font-semibold text-muted">bajarilgan test</div></div>
+      </div>
+      <div class="bar mt-4"><i style="width:0%;background:rgb(var(--${avg === null ? 'muted' : tone}))" data-w="${avg ?? 0}"></i></div>
+      ${n ? '' : '<div class="mt-3 text-xs text-muted">Hali test yechilmagan — birinchi testingizni boshlang.</div>'}
     </div>
-    ${teacher ? `<div class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Ustoz</div>
-    <div class="grid grid-cols-2 gap-3 mb-6">
-      ${tile('create', '⚡', 'Test tuzish', "Kalitni qo'lda kiritish")}
-      ${tile('import', '📥', 'JSON import', 'AI tuzgan testni yuklash')}
-      ${tile('tests', '📋', 'Testlarim', 'Natijalar va boshqaruv')}
-      ${tile('dashboard', '📊', 'Guruh jurnali', 'Uyga vazifalar jadvali')}
-      ${tile('search', '🔍', "O'quvchi qidirish", 'Profil va natijalar')}
-      ${tile('solve', '📝', 'Test yechish', 'Kod orqali')}
-    </div>` : `
-    <div class="grid grid-cols-2 gap-3 mb-6">
-      ${tile('solve', '📝', 'Test yechish', 'Test kodi orqali')}
-      ${tile('results', '📈', 'Natijalarim', 'Barcha yechgan testlarim')}
-    </div>`}
-    ${me.groups.length ? `<div class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Guruhlarim</div>
-      <div class="flex flex-wrap gap-2">${me.groups.map((g) =>
-        `<span class="rounded-full bg-card border border-line px-3 py-1 text-sm">🏫 ${esc(g.name)}</span>`).join('')}</div>` : ''}
-  `;
+
+    <div class="card mb-3 p-4">
+      <div class="mb-3 flex items-center gap-3">${iconBox('key-round', 'blue', 20)}
+        <div><div class="text-[15px] font-extrabold">Testga kirish</div><div class="text-xs text-muted">Ustozingiz bergan 6 xonali kodni kiriting</div></div></div>
+      ${otpHtml('home-otp')}
+    </div>
+
+    <div class="card overflow-hidden"><button class="flex w-full items-center gap-3.5 p-3.5 text-left" data-go="results">
+      ${iconBox('chart-column', 'emerald', 20)}<span class="min-w-0 flex-1"><span class="block text-[15px] font-bold">Natijalarim</span><span class="block text-xs text-muted">Barcha yechgan testlar va tahlil</span></span>
+      <span class="text-muted">${icon('chevron-right', 18)}</span></button></div>
+    ${groupsChips(me)}`;
+  requestAnimationFrame(() => view.querySelectorAll('.bar > i[data-w]').forEach((el) => { el.style.width = `${el.dataset.w}%`; }));
+  bindOtp(view, (code) => go(`solve/${code}`));
+}
+
+// ───────────── USTOZ ─────────────
+async function teacherHome(view, me) {
+  const [tests, groups] = await Promise.all([
+    api('GET', '/tests/mine').catch(() => ({ tests: [] })),
+    api('GET', '/groups').catch(() => ({ groups: [] })),
+  ]);
+  const active = tests.tests.filter((t) => t.status === 'active').length;
+  const students = groups.groups.reduce((s, g) => s + (g.member_count || 0), 0);
+  const kpi = (v, label, tone, ic) => `<div class="kpi"><span class="ico mx-auto mb-2 ${tone}" style="width:36px;height:36px;border-radius:12px">${icon(ic, 18)}</span>
+    <div class="mono text-[22px] font-extrabold leading-none">${v}</div><div class="mt-1.5 text-[11px] font-semibold leading-tight text-muted">${label}</div></div>`;
+  view.innerHTML = `${header(me)}
+    <div class="mb-3 grid grid-cols-3 gap-2.5">
+      ${kpi(active, 'Faol testlar', 'bg-blue-500/10 text-blue-500', 'clipboard-list')}
+      ${kpi(students, "Jami o'quvchilar", 'bg-emerald-500/10 text-emerald-500', 'users-round')}
+      ${kpi(groups.groups.length, 'Guruhlar', 'bg-violet-500/10 text-violet-500', 'school')}
+    </div>
+    <div class="mb-3 grid grid-cols-2 gap-3">
+      ${actionCard('create', 'blue', 'zap', 'Yangi test', "Javoblarni qo'lda belgilash")}
+      ${actionCard('import', 'violet', 'sparkles', 'AI / JSON import', 'Tayyor testni yuklash')}
+      ${actionCard('dashboard', 'emerald', 'chart-column', 'Guruh jurnali', 'Uyga vazifalar jadvali')}
+      ${actionCard('search', 'amber', 'search', "O'quvchi qidirish", 'Profil va natijalar')}
+    </div>
+    <div class="card divide-y divide-line overflow-hidden">
+      ${row('tests', 'sky', 'clipboard-list', 'Testlarim', `${tests.tests.length} ta test · natijalar va boshqaruv`)}
+      ${row('solve', 'slate', 'key-round', 'Test yechish', 'Kod orqali o\'zingiz sinab ko\'rish')}
+    </div>
+    ${groupsChips(me)}`;
 }

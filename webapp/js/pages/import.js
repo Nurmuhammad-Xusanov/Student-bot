@@ -1,6 +1,7 @@
-// 📥 JSON import: joylash/fayl → tekshirish (dry_run, oldindan ko'rish) → sozlamalar → saqlash.
+// JSON import: joylash/fayl → tekshirish (dry_run, oldindan ko'rish) → sozlamalar → saqlash.
 import { $, ApiError, api, copyText, esc, getMe, haptic, hideMainButton, mainButton, pageHeader, renderMath, toast } from '../core.js';
 import { bindSettings, defaultSettings, settingsHtml, settingsPayload } from '../forms.js';
+import { badge, icon, iconBox } from '../ui.js';
 import { createdScreen } from './created.js';
 
 const PREVIEW_MAX = 30;
@@ -9,15 +10,15 @@ export default async function importPage(view) {
   const [{ groups }, me] = await Promise.all([api('GET', '/groups'), getMe()]);
   const st = { raw: '', preview: null, ...defaultSettings() };
 
-  view.innerHTML = pageHeader('📥 JSON import', 'AI tuzgan testni yuklash') + `
-    <div class="card p-4 space-y-3">
-      <textarea class="input font-mono text-xs" id="raw" rows="9" spellcheck="false"
+  view.innerHTML = pageHeader('AI / JSON import', 'ChatGPT, Gemini yoki Claude tuzgan testni yuklash') + `
+    <div class="card space-y-3 p-4">
+      <textarea class="input mono !text-xs leading-relaxed" id="raw" rows="9" spellcheck="false"
         placeholder='{"title": "...", "keyboard_type": "math", "questions": [...]}'></textarea>
-      <div class="grid grid-cols-2 gap-2">
-        <label class="btn btn-ghost text-sm cursor-pointer">📄 .json fayl<input type="file" accept=".json,application/json" id="file" class="hidden"></label>
-        <button class="btn btn-ghost text-sm" id="prompt">🤖 AI uchun prompt</button>
+      <div class="grid grid-cols-2 gap-2.5">
+        <label class="btn btn-ghost cursor-pointer text-sm">${icon('file-json', 18)} .json fayl<input type="file" accept=".json,application/json" id="file" class="hidden"></label>
+        <button class="btn btn-ghost text-sm" id="prompt" data-copy-ai>${icon('wand-sparkles', 18)}<span>AI uchun prompt</span></button>
       </div>
-      <button class="btn btn-primary w-full" id="check">🔍 Tekshirish</button>
+      <button class="btn btn-primary w-full" id="check">${icon('search', 18)} Tekshirish</button>
     </div>
     <div id="result" class="mt-4"></div>`;
 
@@ -27,7 +28,12 @@ export default async function importPage(view) {
     st.raw = raw.value;
     if (st.preview) { st.preview = null; result.innerHTML = ''; hideMainButton(); }
   });
-  $('#prompt', view).onclick = () => copyText(me.ai_prompt || '');
+  $('#prompt', view).onclick = async () => {
+    await copyText(me.ai_prompt || '');
+    const b = $('#prompt', view);
+    b.innerHTML = `${icon('check', 18)}<span>Nusxalandi</span>`; b.classList.add('btn-ok');
+    setTimeout(() => { b.innerHTML = `${icon('wand-sparkles', 18)}<span>AI uchun prompt</span>`; b.classList.remove('btn-ok'); }, 1700);
+  };
   $('#file', view).addEventListener('change', async (e) => {
     const f = e.target.files[0];
     if (!f) return;
@@ -49,40 +55,38 @@ export default async function importPage(view) {
       haptic('error');
       hideMainButton();
       const errs = e instanceof ApiError && e.errors ? e.errors : [e.message];
-      result.innerHTML = `<div class="card p-4 border-bad/40">
-        <div class="mb-2 font-semibold text-bad">❌ JSON'da xatolar bor</div>
-        <ul class="space-y-1 text-sm">${errs.map((x) => `<li>• ${esc(x)}</li>`).join('')}</ul>
+      result.innerHTML = `<div class="card page-in border-bad/30 p-4">
+        <div class="mb-2.5 flex items-center gap-2 font-extrabold text-bad">${icon('circle-alert', 20)} JSON'da xatolar bor</div>
+        <ul class="space-y-1.5 text-sm">${errs.map((x) => `<li class="flex gap-2"><span class="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-bad"></span><span>${esc(x)}</span></li>`).join('')}</ul>
         <div class="mt-3 text-xs text-muted">Tuzatib, qayta «Tekshirish» ni bosing.</div></div>`;
     }
   }
 
   function renderPreview({ preview: p, questions }) {
     const shown = questions.slice(0, PREVIEW_MAX);
-    result.innerHTML = `
-      <div class="card p-4 mb-4">
-        <div class="text-ok font-semibold">✅ JSON to'g'ri</div>
-        <div class="mt-1 text-lg font-bold">${esc(p.title)}</div>
-        <div class="mt-2 flex flex-wrap gap-2 text-xs">
-          <span class="rounded-full bg-card2 px-3 py-1">❓ ${p.total} ta savol</span>
-          <span class="rounded-full bg-card2 px-3 py-1">🔘 variantli: ${p.choice}</span>
-          <span class="rounded-full bg-card2 px-3 py-1">✏️ ochiq: ${p.open}</span>
-          <span class="rounded-full bg-card2 px-3 py-1">${p.keyboard_type === 'math' ? '∑ matematik' : '⌨️ oddiy'} klaviatura</span>
-        </div>
+    result.innerHTML = `<div class="page-in">
+      <div class="card mb-4 p-4">
+        <div class="mb-1 flex items-center gap-2 font-extrabold text-ok">${icon('circle-check', 20)} JSON to'g'ri</div>
+        <div class="text-lg font-extrabold tracking-tight">${esc(p.title)}</div>
+        <div class="mt-3 flex flex-wrap gap-1.5">
+          ${badge(`${p.total} ta savol`, 'accent', 'hash')}${badge(`variantli: ${p.choice}`, 'muted', 'list-checks')}${badge(`ochiq: ${p.open}`, 'muted', 'square-pen')}
+          ${badge(p.keyboard_type === 'math' ? 'matematik klaviatura' : 'oddiy klaviatura', 'muted', p.keyboard_type === 'math' ? 'sigma' : 'pencil')}</div>
       </div>
-      ${shown.length ? `<div class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Oldindan ko'rish</div>
-      <div class="space-y-2 mb-4" id="qs">${shown.map((q) => `<div class="card p-3">
-        <div class="text-sm"><b>${q.num}.</b> <span class="qtext">${esc(q.text)}</span></div>
-        ${q.options ? `<div class="mt-2 grid gap-1 text-sm text-muted">${Object.entries(q.options).map(([L, t]) =>
-          `<div><b class="text-neutral-300">${L})</b> <span class="qtext">${esc(t)}</span></div>`).join('')}</div>` : '<div class="mt-1 text-xs text-muted">✏️ ochiq javob</div>'}
+      ${shown.length ? `<div class="mb-2.5 text-xs font-bold uppercase tracking-wider text-muted">Oldindan ko'rish</div>
+      <div class="mb-4 space-y-2.5" id="qs">${shown.map((q) => `<div class="card p-3.5">
+        <div class="flex gap-2 text-sm"><b class="mono text-muted">${q.num}.</b><span class="qtext math min-w-0 flex-1">${esc(q.text)}</span></div>
+        ${q.options ? `<div class="mt-2.5 grid gap-1 text-sm">${Object.entries(q.options).map(([L, t]) =>
+          `<div class="flex gap-2"><b class="mono w-5 text-muted">${L}</b><span class="qtext math min-w-0 flex-1">${esc(t)}</span></div>`).join('')}</div>`
+          : `<div class="mt-2 flex items-center gap-1.5 text-xs text-muted">${icon('square-pen', 13)} ochiq javob</div>`}
       </div>`).join('')}
       ${questions.length > PREVIEW_MAX ? `<div class="text-center text-sm text-muted">... va yana ${questions.length - PREVIEW_MAX} ta savol</div>` : ''}
-      </div>` : '<div class="card p-3 mb-4 text-sm text-muted">Savol matnlari yo\'q — o\'quvchilarga faqat javob varaqasi ko\'rinadi.</div>'}
-      <div class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Sozlamalar</div>
-      ${settingsHtml(groups, st)}`;
+      </div>` : `<div class="card mb-4 flex items-start gap-3 p-3.5 text-sm text-muted">${icon('info', 18)}<span>Savol matnlari yo'q — o'quvchilarga faqat javob varaqasi ko'rinadi.</span></div>`}
+      <div class="mb-2.5 text-xs font-bold uppercase tracking-wider text-muted">Sozlamalar</div>
+      ${settingsHtml(groups, st)}</div>`;
     renderMath(result);
     bindSettings(result, st);
 
-    mainButton(view, '💾 Testni saqlash', async () => {
+    mainButton(view, 'Testni saqlash', async () => {
       const s = settingsPayload(st);
       if (s.error) { toast(s.error, 'bad'); return; }
       try {
