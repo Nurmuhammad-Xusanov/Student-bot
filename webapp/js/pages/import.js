@@ -56,7 +56,7 @@ export default async function importPage(view) {
       hideMainButton();
       const errs = e instanceof ApiError && e.errors ? e.errors : [e.message];
       result.innerHTML = `<div class="card page-in border-bad/30 p-4">
-        <div class="mb-2.5 flex items-center gap-2 font-extrabold text-bad">${icon('circle-alert', 20)} JSON'da xatolar bor</div>
+        <div class="mb-2.5 flex items-center gap-2 font-bold text-bad">${icon('circle-alert', 20)} JSON'da xatolar bor</div>
         <ul class="space-y-1.5 text-sm">${errs.map((x) => `<li class="flex gap-2"><span class="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-bad"></span><span>${esc(x)}</span></li>`).join('')}</ul>
         <div class="mt-3 text-xs text-muted">Tuzatib, qayta «Tekshirish» ni bosing.</div></div>`;
     }
@@ -66,13 +66,13 @@ export default async function importPage(view) {
     const shown = questions.slice(0, PREVIEW_MAX);
     result.innerHTML = `<div class="page-in">
       <div class="card mb-4 p-4">
-        <div class="mb-1 flex items-center gap-2 font-extrabold text-ok">${icon('circle-check', 20)} JSON to'g'ri</div>
-        <div class="text-lg font-extrabold tracking-tight">${esc(p.title)}</div>
+        <div class="mb-1 flex items-center gap-2 font-bold text-ok">${icon('circle-check', 20)} JSON to'g'ri</div>
+        <div class="text-lg font-bold tracking-tight">${esc(p.title)}</div>
         <div class="mt-3 flex flex-wrap gap-1.5">
           ${badge(`${p.total} ta savol`, 'accent', 'hash')}${badge(`variantli: ${p.choice}`, 'muted', 'list-checks')}${badge(`ochiq: ${p.open}`, 'muted', 'square-pen')}
           ${badge(p.keyboard_type === 'math' ? 'matematik klaviatura' : 'oddiy klaviatura', 'muted', p.keyboard_type === 'math' ? 'sigma' : 'pencil')}</div>
       </div>
-      ${shown.length ? `<div class="mb-2.5 text-xs font-bold uppercase tracking-wider text-muted">Oldindan ko'rish</div>
+      ${shown.length ? `<div class="mb-2.5 text-xs font-semibold uppercase tracking-wider text-muted">Oldindan ko'rish</div>
       <div class="mb-4 space-y-2.5" id="qs">${shown.map((q) => `<div class="card p-3.5">
         <div class="flex gap-2 text-sm"><b class="mono text-muted">${q.num}.</b><span class="qtext math min-w-0 flex-1">${esc(q.text)}</span></div>
         ${q.options ? `<div class="mt-2.5 grid gap-1 text-sm">${Object.entries(q.options).map(([L, t]) =>
@@ -81,7 +81,7 @@ export default async function importPage(view) {
       </div>`).join('')}
       ${questions.length > PREVIEW_MAX ? `<div class="text-center text-sm text-muted">... va yana ${questions.length - PREVIEW_MAX} ta savol</div>` : ''}
       </div>` : `<div class="card mb-4 flex items-start gap-3 p-3.5 text-sm text-muted">${icon('info', 18)}<span>Savol matnlari yo'q — o'quvchilarga faqat javob varaqasi ko'rinadi.</span></div>`}
-      <div class="mb-2.5 text-xs font-bold uppercase tracking-wider text-muted">Sozlamalar</div>
+      <div class="mb-2.5 text-xs font-semibold uppercase tracking-wider text-muted">Sozlamalar</div>
       ${settingsHtml(groups, st)}</div>`;
     renderMath(result);
     bindSettings(result, st);

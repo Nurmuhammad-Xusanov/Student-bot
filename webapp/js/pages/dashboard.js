@@ -49,7 +49,7 @@ export default async function dashboard(view, gid) {
     const tone = pctTone(s.avg);
     return `<button class="card flex w-full flex-col gap-3 p-3.5 text-left" data-go="student/${s.id}">
       <div class="flex items-center gap-3">${avatar(s.name, 44)}
-        <div class="min-w-0 flex-1"><div class="truncate text-[15px] font-bold">${esc(s.name)}</div>
+        <div class="min-w-0 flex-1"><div class="truncate text-[15px] font-semibold">${esc(s.name)}</div>
           <div class="text-xs text-muted">${s.assigned ? `Uyga vazifa: <b class="mono ${s.missing ? 'text-bad' : 'text-ok'}">${s.done}/${s.assigned}</b>` : "Uyga vazifa yo'q"}</div></div>
         <span class="badge ${s.avg === null ? 'b-muted' : `b-${tone}`} mono !px-3 !py-1.5 !text-[13px]">${s.avg === null ? '—' : fmtNum(s.avg) + '%'}</span>
       </div>
@@ -57,22 +57,22 @@ export default async function dashboard(view, gid) {
     </button>`;
   };
 
-  const legend = () => (m.tests.length ? `<details class="card mb-3 px-4 py-3"><summary class="flex cursor-pointer list-none items-center justify-between text-sm font-bold">
+  const legend = () => (m.tests.length ? `<details class="card mb-3 px-4 py-3"><summary class="flex cursor-pointer list-none items-center justify-between text-sm font-semibold">
       <span class="flex items-center gap-2">${icon('list', 16)} Testlar ro'yxati (${m.tests.length})</span><span class="text-muted">${icon('chevron-down', 16)}</span></summary>
     <div class="mt-3 space-y-2 border-t border-line pt-3">${m.tests.map((t) => `<button class="flex min-h-[46px] w-full items-center gap-2.5 text-left text-sm" data-go="test/${t.id}">
-      <span class="mono w-7 shrink-0 text-xs font-extrabold text-accent">#${idx[t.id]}</span><span class="min-w-0 flex-1 truncate">${t.homework ? '' : icon('library', 12) + ' '}${esc(t.title)}</span>
+      <span class="mono w-7 shrink-0 text-xs font-bold text-accent">#${idx[t.id]}</span><span class="min-w-0 flex-1 truncate">${t.homework ? '' : icon('library', 12) + ' '}${esc(t.title)}</span>
       <span class="mono shrink-0 text-xs text-muted">${t.code}</span><span class="shrink-0 text-xs text-muted">${t.done}/${m.students.length}</span></button>`).join('')}
       ${m.tests.some((t) => !t.homework) ? `<div class="flex items-center gap-1.5 pt-1 text-xs text-muted">${icon('library', 12)} — uyga vazifa emas (qo'shimcha test), «bajarilmagan» hisoblanmaydi.</div>` : ''}</div></details>` : '');
 
   const table = () => `<div class="matrix-wrap"><table class="matrix"><thead><tr>
       <th class="sticky-col">O'quvchi</th><th>Uyga vazifa</th><th>O'rtacha</th>
       ${m.tests.map((t) => `<th><button class="text-left" data-go="test/${t.id}">
-        <div class="max-w-[9rem] truncate font-bold"><span class="mono text-accent">#${idx[t.id]}</span> ${t.homework ? '' : '🌐 '}${esc(t.title)}</div>
+        <div class="max-w-[9rem] truncate font-semibold"><span class="mono text-accent">#${idx[t.id]}</span> ${t.homework ? '' : '🌐 '}${esc(t.title)}</div>
         <div class="text-[11px] font-normal text-muted">${t.deadline ? fmtDate(t.deadline) : fmtDate(t.created_at).split(' ')[0]}</div>
         <div class="mono text-[11px] font-normal text-muted">${t.done}/${m.students.length} · ${t.avg === null ? '—' : fmtNum(t.avg) + '%'}</div></button></th>`).join('')}
     </tr></thead><tbody>${sorted().map((s) => `<tr>
-      <td class="sticky-col"><button class="flex max-w-[9.5rem] items-center gap-2 text-left font-bold" data-go="student/${s.id}">${avatar(s.name, 26)}<span class="truncate">${esc(s.name)}</span></button></td>
-      <td class="mono text-center font-bold ${s.missing ? 'text-bad' : s.assigned ? 'text-ok' : 'text-muted'}">${s.assigned ? `${s.done}/${s.assigned}` : '—'}</td>
+      <td class="sticky-col"><button class="flex max-w-[9.5rem] items-center gap-2 text-left font-semibold" data-go="student/${s.id}">${avatar(s.name, 26)}<span class="truncate">${esc(s.name)}</span></button></td>
+      <td class="mono text-center font-semibold ${s.missing ? 'text-bad' : s.assigned ? 'text-ok' : 'text-muted'}">${s.assigned ? `${s.done}/${s.assigned}` : '—'}</td>
       <td><span class="cell ${pctClass(s.avg)} mono">${s.avg === null ? '—' : fmtNum(s.avg) + '%'}</span></td>
       ${m.tests.map((t) => `<td>${cell(s, t)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 
@@ -81,7 +81,7 @@ export default async function dashboard(view, gid) {
     const doneAll = m.students.reduce((s, x) => s + x.done, 0);
     const avgs = m.students.map((s) => s.avg).filter((x) => x !== null);
     const avg = avgs.length ? avgs.reduce((a, b) => a + b, 0) / avgs.length : null;
-    const stat = (v, l, cls = '') => `<div class="text-center"><div class="mono text-[22px] font-extrabold leading-none ${cls}">${v}</div><div class="mt-1.5 text-[11px] font-semibold text-muted">${l}</div></div>`;
+    const stat = (v, l, cls = '') => `<div class="text-center"><div class="mono text-[22px] font-bold leading-none ${cls}">${v}</div><div class="mt-1.5 text-[11px] font-medium text-muted">${l}</div></div>`;
     view.innerHTML = pageHeader('Guruh jurnali', 'Natijalar va uyga vazifalar') + `
       <div class="tabs mb-3">${groups.map((g) => `<button class="tab ${g.id === group.id ? 'on' : ''}" data-g="${g.id}">${icon('school', 16)}${esc(g.name)}</button>`).join('')}
         <button class="tab" data-a="new">${icon('plus', 16)} Guruh</button></div>
@@ -90,7 +90,7 @@ export default async function dashboard(view, gid) {
       <div class="card mb-3 p-4">
         <div class="grid grid-cols-3 gap-2">${stat(m.students.length, "o'quvchi")}${stat(totalHw, 'uyga vazifa')}${stat(avg === null ? '—' : fmtNum(avg) + '%', "o'rtacha", avg === null ? '' : `text-${pctTone(avg)}`)}</div>
         ${totalHw ? `<div class="mt-3 flex items-center gap-2.5"><div class="bar flex-1"><i style="width:${(doneAll / (totalHw * Math.max(1, m.students.length))) * 100}%;background:rgb(var(--ok))"></i></div>
-          <span class="mono text-xs font-bold text-muted">${doneAll}/${totalHw * m.students.length} bajarilgan</span></div>` : ''}
+          <span class="mono text-xs font-semibold text-muted">${doneAll}/${totalHw * m.students.length} bajarilgan</span></div>` : ''}
         <div class="mt-3.5 grid grid-cols-3 gap-2">
           <button class="btn btn-ghost btn-sm" data-copy="${esc(group.invite_link)}">${icon('link', 16)}<span>Havola</span></button>
           <button class="btn btn-ghost btn-sm" data-a="xlsx">${icon('file-spreadsheet', 16)}<span>Excel</span></button>

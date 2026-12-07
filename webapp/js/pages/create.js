@@ -12,7 +12,7 @@ function loadDraft() {
   try { return JSON.parse(localStorage.getItem(DRAFT_KEY)); } catch { return null; }
 }
 
-const steps = (n) => `<div class="mb-4 flex items-center gap-2"><span class="text-xs font-bold text-muted">${n}-bosqich / 2</span>
+const steps = (n) => `<div class="mb-4 flex items-center gap-2"><span class="text-xs font-semibold text-muted">${n}-bosqich / 2</span>
   <div class="flex flex-1 gap-1.5"><i class="h-1.5 flex-1 rounded-full bg-accent"></i><i class="h-1.5 flex-1 rounded-full ${n === 2 ? 'bg-accent' : 'bg-fg/10'}"></i></div></div>`;
 
 export default async function create(view) {
@@ -34,8 +34,8 @@ function step1(ctx) {
         <div class="mt-2.5 flex flex-wrap gap-2">${CHIPS.map((c) => `<button class="chip mono ${st.count === c ? 'on' : ''}" data-count="${c}">${c}</button>`).join('')}</div></div>
       <div><label class="label">Klaviatura turi</label>
         <div class="grid grid-cols-2 gap-2.5">
-          <button class="opt flex-col !items-start !gap-1.5 ${st.kb === 'normal' ? 'on' : ''}" data-kb="normal"><span class="text-accent">${icon('pencil', 20)}</span><span class="text-sm font-bold">Oddiy</span><span class="text-[11px] leading-snug text-muted">Matn va raqamlar</span></button>
-          <button class="opt flex-col !items-start !gap-1.5 ${st.kb === 'math' ? 'on' : ''}" data-kb="math"><span class="text-accent">${icon('sigma', 20)}</span><span class="text-sm font-bold">Matematik</span><span class="text-[11px] leading-snug text-muted">√ x² a/b π ≤ ≥</span></button>
+          <button class="opt flex-col !items-start !gap-1.5 ${st.kb === 'normal' ? 'on' : ''}" data-kb="normal"><span class="text-accent">${icon('pencil', 20)}</span><span class="text-sm font-semibold">Oddiy</span><span class="text-[11px] leading-snug text-muted">Matn va raqamlar</span></button>
+          <button class="opt flex-col !items-start !gap-1.5 ${st.kb === 'math' ? 'on' : ''}" data-kb="math"><span class="text-accent">${icon('sigma', 20)}</span><span class="text-sm font-semibold">Matematik</span><span class="text-[11px] leading-snug text-muted">√ x² a/b π ≤ ≥</span></button>
         </div></div>
     </div>
     ${settingsHtml(groups, st)}`;
@@ -81,18 +81,18 @@ function step2(ctx) {
     const n = i + 1;
     if (q.type === 'open') {
       return `<div class="border-b border-line py-3 last:border-0" data-row="${i}">
-        <div class="mb-2.5 flex items-center gap-2"><span class="mono w-7 text-right text-sm font-extrabold text-muted">${n}</span>
-          <span class="flex flex-1 items-center gap-1.5 text-sm font-bold text-accent">${icon('square-pen', 16)} Ochiq javob</span>
+        <div class="mb-2.5 flex items-center gap-2"><span class="mono w-7 text-right text-sm font-bold text-muted">${n}</span>
+          <span class="flex flex-1 items-center gap-1.5 text-sm font-semibold text-accent">${icon('square-pen', 16)} Ochiq javob</span>
           <button class="chip !min-w-[52px] text-xs" data-act="to-choice" data-i="${i}">A–E</button></div>
         <div class="space-y-2 pl-9">${q.answers.map((a, j) => `<div class="flex gap-2">
           <input class="input mono" data-ans="${i}" data-j="${j}" value="${esc(a)}" maxlength="100"
                  placeholder="${j ? 'Ekvivalent javob (masalan 0.5)' : "To'g'ri javob (masalan 1/2)"}">
           ${j ? `<button class="ibtn" data-act="rm" data-i="${i}" data-j="${j}" aria-label="O'chirish">${icon('x', 18)}</button>` : ''}</div>`).join('')}
-          ${q.answers.length < 10 ? `<button class="flex items-center gap-1.5 py-1 text-sm font-semibold text-accent" data-act="add" data-i="${i}">${icon('plus', 16)} Ekvivalent javob qo'shish</button>` : ''}
+          ${q.answers.length < 10 ? `<button class="flex items-center gap-1.5 py-1 text-sm font-medium text-accent" data-act="add" data-i="${i}">${icon('plus', 16)} Ekvivalent javob qo'shish</button>` : ''}
         </div></div>`;
     }
     return `<div class="flex items-center gap-2 border-b border-line py-2.5 last:border-0" data-row="${i}">
-      <span class="mono w-7 shrink-0 text-right text-sm font-extrabold text-muted">${n}</span>
+      <span class="mono w-7 shrink-0 text-right text-sm font-bold text-muted">${n}</span>
       <div class="flex flex-1 gap-1.5">${LETTERS.split('').map((L) =>
         `<button class="chip ${q.answer === L ? 'on' : ''}" data-act="pick" data-i="${i}" data-v="${L}">${L}</button>`).join('')}</div>
       <button class="ibtn !h-[46px] !w-[46px]" data-act="to-open" data-i="${i}" title="Ochiq javob" aria-label="Ochiq javob">${icon('square-pen', 18)}</button></div>`;
@@ -106,7 +106,7 @@ function step2(ctx) {
       <div class="mb-3 flex items-center gap-3">
         <button class="btn btn-ghost btn-sm" data-act="step1">${icon('arrow-left', 16)} Sozlamalar</button>
         <div class="flex min-w-0 flex-1 items-center gap-2.5"><div class="bar flex-1"><i id="pbar" style="width:${pct}%;background:rgb(var(--accent))"></i></div>
-          <span class="mono shrink-0 text-xs font-bold text-muted" id="progress">${done()}/${total}</span></div>
+          <span class="mono shrink-0 text-xs font-semibold text-muted" id="progress">${done()}/${total}</span></div>
       </div>
       <div class="card px-3.5 py-1">${slice.map((q, k) => row(q, from + k)).join('')}</div>
       ${pages > 1 ? `<div class="mt-4 flex flex-wrap justify-center gap-2">${Array.from({ length: pages }, (_, p) =>

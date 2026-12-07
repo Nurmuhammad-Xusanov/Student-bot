@@ -32,7 +32,7 @@ export function avatar(name, size = 42) {
 // ───────────── medal (1–3 o'rin) ─────────────
 export const medal = (place) => (place <= 3
   ? `<span class="medal m${place}">${icon(place === 1 ? 'crown' : 'medal', 17)}</span>`
-  : `<span class="medal bg-fg/5 text-muted mono text-sm font-bold">${place}</span>`);
+  : `<span class="medal bg-fg/5 text-muted mono text-sm font-semibold">${place}</span>`);
 
 // ───────────── skeleton (shimmer) ─────────────
 const sk = (cls = '', style = '') => `<div class="skel ${cls}" style="${style}"></div>`;
@@ -65,8 +65,8 @@ export function ring(percent, { size = 196, stroke = 14, sub = '' } = {}) {
         stroke="${pctVar(p)}" stroke-dasharray="${c}" stroke-dashoffset="${c}" data-off="${c * (1 - p / 100)}"/>
     </svg>
     <div class="absolute inset-0 flex flex-col items-center justify-center">
-      <div class="mono text-[44px] font-extrabold leading-none" style="color:${pctVar(p)}"><span data-countup="${p}">0</span><span class="text-2xl">%</span></div>
-      ${sub ? `<div class="mt-1.5 text-xs font-semibold text-muted">${sub}</div>` : ''}
+      <div class="mono text-[44px] font-bold leading-none" style="color:${pctVar(p)}"><span data-countup="${p}">0</span><span class="text-2xl">%</span></div>
+      ${sub ? `<div class="mt-1.5 text-xs font-medium text-muted">${sub}</div>` : ''}
     </div></div>`;
 }
 
@@ -148,7 +148,7 @@ const ART = {
 export function emptyState({ art = 'tests', title, text = '', cta = '' }) {
   return `<div class="card px-6 py-9 text-center">
     <div class="mx-auto mb-4 w-44">${ART[art] || ART.tests}</div>
-    <div class="text-lg font-extrabold tracking-tight">${title}</div>
+    <div class="text-lg font-bold tracking-tight">${title}</div>
     ${text ? `<div class="mx-auto mt-1.5 max-w-xs text-sm leading-relaxed text-muted">${text}</div>` : ''}
     ${cta ? `<div class="mt-5 flex flex-wrap justify-center gap-2">${cta}</div>` : ''}
   </div>`;

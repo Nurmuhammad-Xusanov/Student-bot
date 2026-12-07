@@ -9,19 +9,19 @@ function header(me) {
   return `<div class="mb-5 flex items-center gap-3.5">
     ${avatar(me.name, 52)}
     <div class="min-w-0 flex-1"><div class="text-sm text-muted">Assalomu alaykum,</div>
-      <h1 class="truncate text-[22px] font-extrabold leading-tight tracking-tight">${esc(me.name)}</h1></div>
+      <h1 class="truncate text-[22px] font-bold leading-tight tracking-tight">${esc(me.name)}</h1></div>
     ${badge(label, me.role === 'student' ? 'accent' : 'ok', ic)}
   </div>`;
 }
 
 const row = (to, tone, ic, title, sub) => `<button class="flex w-full items-center gap-3.5 p-3.5 text-left" data-go="${to}">
-  ${iconBox(ic, tone, 20)}<span class="min-w-0 flex-1"><span class="block text-[15px] font-bold">${title}</span><span class="block text-xs text-muted">${sub}</span></span>
+  ${iconBox(ic, tone, 20)}<span class="min-w-0 flex-1"><span class="block text-[15px] font-semibold">${title}</span><span class="block text-xs text-muted">${sub}</span></span>
   <span class="text-muted">${icon('chevron-right', 18)}</span></button>`;
 
 const actionCard = (to, tone, ic, title, sub) => `<button class="tile" data-go="${to}">
-  ${iconBox(ic, tone, 22)}<span><span class="block text-[15px] font-extrabold leading-tight">${title}</span><span class="mt-0.5 block text-xs leading-snug text-muted">${sub}</span></span></button>`;
+  ${iconBox(ic, tone, 22)}<span><span class="block text-[15px] font-bold leading-tight">${title}</span><span class="mt-0.5 block text-xs leading-snug text-muted">${sub}</span></span></button>`;
 
-const groupsChips = (me) => (me.groups.length ? `<div class="mt-6"><div class="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-muted">${icon('users-round', 14)} Guruhlarim</div>
+const groupsChips = (me) => (me.groups.length ? `<div class="mt-6"><div class="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted">${icon('users-round', 14)} Guruhlarim</div>
   <div class="flex flex-wrap gap-2">${me.groups.map((g) => `<span class="badge b-muted !px-3 !py-1.5 !text-[13px]">${icon('school', 14)}${esc(g.name)}</span>`).join('')}</div></div>` : '');
 
 export default async function home(view) {
@@ -38,9 +38,9 @@ async function studentHome(view, me) {
   view.innerHTML = `${header(me)}
     <div class="card mb-3 p-4">
       <div class="flex items-end justify-between">
-        <div><div class="text-xs font-semibold text-muted">O'rtacha natija</div>
-          <div class="mono mt-1 text-[34px] font-extrabold leading-none ${avg === null ? 'text-muted' : `text-${tone}`}">${avg === null ? '—' : `${fmtNum(avg)}<span class="text-xl">%</span>`}</div></div>
-        <div class="text-right"><div class="mono text-[26px] font-extrabold leading-none">${n}</div><div class="mt-1 text-xs font-semibold text-muted">bajarilgan test</div></div>
+        <div><div class="text-xs font-medium text-muted">O'rtacha natija</div>
+          <div class="mono mt-1 text-[34px] font-bold leading-none ${avg === null ? 'text-muted' : `text-${tone}`}">${avg === null ? '—' : `${fmtNum(avg)}<span class="text-xl">%</span>`}</div></div>
+        <div class="text-right"><div class="mono text-[26px] font-bold leading-none">${n}</div><div class="mt-1 text-xs font-medium text-muted">bajarilgan test</div></div>
       </div>
       <div class="bar mt-4"><i style="width:0%;background:rgb(var(--${avg === null ? 'muted' : tone}))" data-w="${avg ?? 0}"></i></div>
       ${n ? '' : '<div class="mt-3 text-xs text-muted">Hali test yechilmagan — birinchi testingizni boshlang.</div>'}
@@ -48,12 +48,12 @@ async function studentHome(view, me) {
 
     <div class="card mb-3 p-4">
       <div class="mb-3 flex items-center gap-3">${iconBox('key-round', 'blue', 20)}
-        <div><div class="text-[15px] font-extrabold">Testga kirish</div><div class="text-xs text-muted">Ustozingiz bergan 6 xonali kodni kiriting</div></div></div>
+        <div><div class="text-[15px] font-bold">Testga kirish</div><div class="text-xs text-muted">Ustozingiz bergan 6 xonali kodni kiriting</div></div></div>
       ${otpHtml('home-otp')}
     </div>
 
     <div class="card overflow-hidden"><button class="flex w-full items-center gap-3.5 p-3.5 text-left" data-go="results">
-      ${iconBox('chart-column', 'emerald', 20)}<span class="min-w-0 flex-1"><span class="block text-[15px] font-bold">Natijalarim</span><span class="block text-xs text-muted">Barcha yechgan testlar va tahlil</span></span>
+      ${iconBox('chart-column', 'emerald', 20)}<span class="min-w-0 flex-1"><span class="block text-[15px] font-semibold">Natijalarim</span><span class="block text-xs text-muted">Barcha yechgan testlar va tahlil</span></span>
       <span class="text-muted">${icon('chevron-right', 18)}</span></button></div>
     ${groupsChips(me)}`;
   requestAnimationFrame(() => view.querySelectorAll('.bar > i[data-w]').forEach((el) => { el.style.width = `${el.dataset.w}%`; }));
@@ -69,7 +69,7 @@ async function teacherHome(view, me) {
   const active = tests.tests.filter((t) => t.status === 'active').length;
   const students = groups.groups.reduce((s, g) => s + (g.member_count || 0), 0);
   const kpi = (v, label, tone, ic) => `<div class="kpi"><span class="ico mx-auto mb-2 ${tone}" style="width:36px;height:36px;border-radius:12px">${icon(ic, 18)}</span>
-    <div class="mono text-[22px] font-extrabold leading-none">${v}</div><div class="mt-1.5 text-[11px] font-semibold leading-tight text-muted">${label}</div></div>`;
+    <div class="mono text-[22px] font-bold leading-none">${v}</div><div class="mt-1.5 text-[11px] font-medium leading-tight text-muted">${label}</div></div>`;
   view.innerHTML = `${header(me)}
     <div class="mb-3 grid grid-cols-3 gap-2.5">
       ${kpi(active, 'Faol testlar', 'bg-blue-500/10 text-blue-500', 'clipboard-list')}

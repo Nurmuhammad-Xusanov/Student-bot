@@ -26,7 +26,7 @@ export default async function search(view) {
       res.innerHTML = students.length ? `<div class="space-y-2.5">${students.map((s) => `
         <button class="card flex w-full items-center gap-3.5 p-3.5 text-left" data-go="student/${s.id}">
           ${avatar(s.name, 46)}
-          <span class="min-w-0 flex-1"><span class="block truncate text-[15px] font-bold">${esc(s.name)}</span>
+          <span class="min-w-0 flex-1"><span class="block truncate text-[15px] font-semibold">${esc(s.name)}</span>
             <span class="mt-1 flex flex-wrap gap-1.5">${s.groups?.length ? s.groups.map((g) => badge(esc(g), 'muted', 'school')).join('') : `<span class="text-xs text-muted">${s.username ? '@' + esc(s.username) : 'guruhsiz'}</span>`}</span></span>
           <span class="text-muted">${icon('chevron-right', 18)}</span></button>`).join('')}</div>`
         : emptyState({ art: 'search', title: 'Hech kim topilmadi', text: "Ismni boshqacha yozib ko'ring (faqat o'z guruhlaringiz va testlaringizni yechganlar qidiriladi)." });

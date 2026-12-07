@@ -17,7 +17,7 @@ export function defaultSettings() {
 export const switchRow = (key, on, [title, sub, ic, tone]) => `
   <button type="button" class="flex w-full items-center gap-3 py-3 text-left" data-toggle="${key}">
     ${iconBox(ic, tone, 18, '!w-10 !h-10 !rounded-xl')}
-    <span class="min-w-0 flex-1"><span class="block text-sm font-bold">${title}</span><span class="block text-xs leading-snug text-muted">${sub}</span></span>
+    <span class="min-w-0 flex-1"><span class="block text-sm font-semibold">${title}</span><span class="block text-xs leading-snug text-muted">${sub}</span></span>
     <span class="switch ${on ? 'on' : ''}"></span></button>`;
 
 export function settingsHtml(groups, st) {

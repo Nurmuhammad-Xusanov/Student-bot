@@ -32,7 +32,7 @@ export default async function solve(view, code) {
 function codeForm(view) {
   view.innerHTML = pageHeader('Test yechish', 'Ustozingiz bergan kodni kiriting') + `
     <div class="card p-5">
-      <div class="mb-4 flex items-center gap-3">${iconBox('key-round', 'blue', 22)}<div><div class="text-[15px] font-extrabold">Test kodi</div><div class="text-xs text-muted">6 xonali raqam</div></div></div>
+      <div class="mb-4 flex items-center gap-3">${iconBox('key-round', 'blue', 22)}<div><div class="text-[15px] font-bold">Test kodi</div><div class="text-xs text-muted">6 xonali raqam</div></div></div>
       ${otpHtml('code-otp')}
       <button class="btn btn-primary mt-5 w-full" id="open" disabled>Testni ochish ${icon('arrow-right', 18)}</button>
     </div>
@@ -46,7 +46,7 @@ function codeForm(view) {
 
 function notFound(view, code) {
   view.innerHTML = pageHeader('Test topilmadi') + emptyState({
-    art: 'notfound', title: 'Bunday test yo\'q', text: `<span class="mono font-bold text-fg">${esc(code)}</span> kodli test topilmadi. Kodni tekshirib, qayta kiriting.`,
+    art: 'notfound', title: 'Bunday test yo\'q', text: `<span class="mono font-semibold text-fg">${esc(code)}</span> kodli test topilmadi. Kodni tekshirib, qayta kiriting.`,
     cta: `<button class="btn btn-primary" data-go="solve">${icon('refresh-cw', 18)} Qayta kiritish</button>`,
   });
 }
@@ -80,7 +80,7 @@ function renderSheet(view, test, questions, access) {
     const isChoice = qt[n - 1] === 'c';
     const opts = q.options || {};
     return `<div class="card qcard scroll-mt-36 p-4" id="q-${n}">
-      <div class="mb-3 flex items-center gap-2"><span class="mono grid h-8 min-w-8 place-items-center rounded-xl bg-fg/5 px-2 text-sm font-extrabold">${n}</span>
+      <div class="mb-3 flex items-center gap-2"><span class="mono grid h-8 min-w-8 place-items-center rounded-xl bg-fg/5 px-2 text-sm font-bold">${n}</span>
         ${isChoice ? '' : badge('Ochiq savol', 'accent', 'square-pen')}</div>
       ${q.text ? `<div class="qtext mb-4 text-[15px] math">${esc(q.text)}</div>` : ''}
       ${isChoice
@@ -94,7 +94,7 @@ function renderSheet(view, test, questions, access) {
   };
 
   const sheetRow = (n) => `<div class="qrow scroll-mt-36 py-3" id="q-${n}">
-      <div class="flex items-center gap-3"><span class="mono w-7 shrink-0 text-right text-sm font-extrabold text-muted">${n}</span>
+      <div class="flex items-center gap-3"><span class="mono w-7 shrink-0 text-right text-sm font-bold text-muted">${n}</span>
       ${qt[n - 1] === 'c' ? `<div class="flex flex-1 flex-wrap gap-1.5">${choiceRow(n)}</div>` : `<div class="flex-1">${openInput(n)}</div>`}</div></div>`;
 
   const nums = Array.from({ length: total }, (_, i) => i + 1);
@@ -102,7 +102,7 @@ function renderSheet(view, test, questions, access) {
   view.innerHTML = pageHeader(esc(test.title), `Kod: <span class="mono">${test.code}</span> · ${total} ta savol`) + `
     <div class="qnav">
       <div class="mb-2 flex items-center justify-between gap-3">
-        <div class="flex min-w-0 flex-1 items-center gap-2.5"><span class="mono text-[15px] font-extrabold" id="prog">0/${total}</span>
+        <div class="flex min-w-0 flex-1 items-center gap-2.5"><span class="mono text-[15px] font-bold" id="prog">0/${total}</span>
           <div class="bar max-w-[120px] flex-1"><i id="progbar" style="width:0%;background:rgb(var(--accent))"></i></div></div>
         ${hasDeadline ? `<span class="badge b-muted mono !text-[13px]" id="timer">${icon('timer', 14)}<span data-t>--:--:--</span></span>` : ''}
       </div>
@@ -218,9 +218,9 @@ function showResult(view, test, sub, already, review, questions) {
   view.innerHTML = pageHeader(esc(test.title), `Kod: <span class="mono">${test.code}</span>`) + `
     <div class="card px-5 pb-6 pt-7 text-center">
       <div class="${already ? '' : 'pop'} mx-auto mb-3 grid h-11 w-11 place-items-center rounded-full ${already ? 'bg-fg/5 text-muted' : 'bg-emerald-500/15 text-emerald-500'}">${icon(already ? 'clipboard-check' : 'check', 24)}</div>
-      <div class="text-[17px] font-extrabold tracking-tight">${already ? 'Siz bu testni yechgansiz' : 'Javobingiz qabul qilindi!'}</div>
+      <div class="text-[17px] font-bold tracking-tight">${already ? 'Siz bu testni yechgansiz' : 'Javobingiz qabul qilindi!'}</div>
       <div class="mb-5 mt-0.5 text-xs text-muted">${fmtDate(sub.submitted_at)}</div>
-      ${ring(sub.percent, { sub: `<span class="mono text-base font-extrabold text-fg">${score}</span><span class="mono"> / ${total}</span>` })}
+      ${ring(sub.percent, { sub: `<span class="mono text-base font-bold text-fg">${score}</span><span class="mono"> / ${total}</span>` })}
       <div class="mt-5 flex flex-wrap items-center justify-center gap-2">
         ${wrong ? `${badge(`${total - wrong.length} to'g'ri`, 'ok', 'check')}${badge(`${wrong.length - unanswered} xato`, 'bad', 'x')}${unanswered ? badge(`${unanswered} javobsiz`, 'muted', 'circle-help') : ''}` : ''}
         ${sub.bonus ? badge(`${sub.bonus > 0 ? '+' : ''}${fmtNum(sub.bonus)} bonus`, 'accent', 'sparkles') : ''}
@@ -229,7 +229,7 @@ function showResult(view, test, sub, already, review, questions) {
     </div>
 
     ${wrong ? `<div class="card mt-3 p-4">
-      <div class="mb-3 flex items-center justify-between"><div class="flex items-center gap-2 text-[15px] font-extrabold">${icon('layout-grid', 18)} Savollar xaritasi</div>
+      <div class="mb-3 flex items-center justify-between"><div class="flex items-center gap-2 text-[15px] font-bold">${icon('layout-grid', 18)} Savollar xaritasi</div>
         <span class="text-xs text-muted">bosing — tahlil</span></div>
       <div class="qmap" id="qmap">${Array.from({ length: total }, (_, i) => i + 1).map((n) =>
         `<button class="qcell ${wrongSet.has(n) ? (sub.answers[n] ? 'bad' : 'na') : 'ok'}" data-n="${n}">${n}</button>`).join('')}</div>
@@ -256,7 +256,7 @@ function showResult(view, test, sub, already, review, questions) {
       const n = Number(c.dataset.n), q = byNum[n], given = sub.answers[n], isWrong = wrongSet.has(n), isChoice = qt[n - 1] === 'c';
       const shown = given ? (isChoice ? given.toUpperCase() : given) : null;
       detail.innerHTML = `<div class="page-in rounded-2xl border ${isWrong ? 'border-bad/30 bg-bad/5' : 'border-ok/30 bg-ok/5'} p-3.5">
-        <div class="mb-2 flex items-center gap-2"><span class="mono text-sm font-extrabold">${n}-savol</span>
+        <div class="mb-2 flex items-center gap-2"><span class="mono text-sm font-bold">${n}-savol</span>
           ${isWrong ? badge(given ? 'Xato' : 'Javobsiz', given ? 'bad' : 'muted', given ? 'x' : 'circle-help') : badge("To'g'ri", 'ok', 'check')}</div>
         ${q?.text ? `<div class="qtext math mb-2.5 text-sm">${esc(q.text)}</div>` : ''}
         ${q?.options && isChoice ? `<div class="mb-2.5 space-y-1.5">${Object.entries(q.options).map(([L, t]) => {
