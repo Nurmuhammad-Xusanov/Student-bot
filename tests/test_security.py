@@ -24,7 +24,7 @@ def _deps(dep, acc=None):
 
 
 SELF_AUTH = {"/api/webhook": 403, "/api/set-webhook": 403, "/api/cron/close-expired": 401}  # o'z maxfiy kaliti bor
-PUBLIC = {"/api/health"}
+PUBLIC = {"/api/health", "/api/warm"}  # ochiq: javobda hech qanday ma'lumot yo'q; /warm Firestore'ga 60 s da 1 marta tegadi
 
 
 def _routes():

@@ -12,9 +12,9 @@ import json
 import os
 from typing import Any, Callable, TypeVar
 
-import firebase_admin
-from firebase_admin import credentials, firestore
+from google.cloud import firestore
 from google.cloud.firestore import Client
+from google.oauth2 import service_account
 
 from src.config import get_settings
 
@@ -33,11 +33,10 @@ def db() -> Client:
         if not raw:
             raise RuntimeError("FIREBASE_SERVICE_ACCOUNT_B64 o'rnatilmagan")
         info = json.loads(base64.b64decode(raw))
-        try:
-            app = firebase_admin.get_app()
-        except ValueError:
-            app = firebase_admin.initialize_app(credentials.Certificate(info))
-        _db = firestore.client(app)
+        # firebase-admin kerak emas (og'ir paket, sovuq ishga tushishni sekinlashtiradi) — to'g'ridan-to'g'ri Firestore klienti
+        creds = service_account.Credentials.from_service_account_info(
+            info, scopes=["https://www.googleapis.com/auth/datastore"])
+        _db = Client(project=info["project_id"], credentials=creds)
     return _db
 
 
