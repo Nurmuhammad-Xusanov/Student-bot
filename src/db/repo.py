@@ -506,3 +506,10 @@ def fsm_get(key: str) -> dict:
 def fsm_set(key: str, fields: dict) -> None:
     # merge=[maydonlar] — ko'rsatilgan maydonlar BUTUNLAY almashtiriladi (data ichidan o'chirilgan kalitlar qolib ketmaydi)
     db().collection(FSM).document(key).set({**fields, "updated_at": now()}, merge=[*fields, "updated_at"])
+
+
+@aio
+def list_all_users(limit: int = 5000) -> list[dict]:
+    """Super-admin: barcha foydalanuvchilar (faqat ro'yxat uchun kerakli maydonlar)."""
+    fields = ["full_name", "name_lc", "tg_username", "role", "teacher_until", "created_at", "last_seen_at", "group_ids"]
+    return [_d(s) for s in db().collection(USERS).select(fields).limit(limit).stream()]

@@ -9,6 +9,7 @@ import search from './pages/search.js';
 import solve from './pages/solve.js';
 import student, { review } from './pages/student.js';
 import tests from './pages/tests.js';
+import users, { userDetail } from './pages/users.js';
 
 // Ustoz sahifalari: o'quvchi ochsa — bosh sahifa (backend baribir 403 qaytaradi)
 const teacherOnly = (page) => async (view, ...args) => {
@@ -28,6 +29,13 @@ route('test', teacherOnly(panel), 'detail');
 route('dashboard', teacherOnly(dashboard), 'table');
 route('search', teacherOnly(search), 'list');
 route('student', teacherOnly(student), 'detail');
+
+const adminOnly = (page) => async (view, ...args) => {
+  const me = await getMe();
+  return me.role === 'super_admin' ? page(view, ...args) : home(view);
+};
+route('users', adminOnly(users), 'list');
+route('user', adminOnly(userDetail), 'detail');
 
 boot(() => {
   // Bot tugmalari ?r=solve/13 ko'rinishida ochadi

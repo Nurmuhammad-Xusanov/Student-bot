@@ -6,7 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from src.config import enforce_production_secrets
-from src.web import routes_groups, routes_tests, routes_webhook
+from src.web import routes_admin, routes_groups, routes_tests, routes_webhook
 from src.web.limits import RateLimitMiddleware
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
@@ -20,6 +20,7 @@ def create_app() -> FastAPI:
     app.include_router(routes_webhook.router)
     app.include_router(routes_tests.router)
     app.include_router(routes_groups.router)
+    app.include_router(routes_admin.router)
 
     @app.exception_handler(Exception)
     async def unhandled(request: Request, exc: Exception) -> JSONResponse:
