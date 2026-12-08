@@ -523,3 +523,25 @@ def test_bot_profile_fits_telegram_limits():
     from src.services import bot_profile
     assert bot_profile.problems() == []
     assert {c.command for c in bot_profile.COMMANDS} == {"start", "help", "settings"}
+
+
+def test_super_admin_users_section(env, api):
+    """Super-admin barcha foydalanuvchilarni to'liq ma'lumot bilan ko'radi; boshqalar — 403."""
+    for uid in (TEACHER, STUDENT, OUTSIDER):
+        assert api("GET", "/api/admin/users", uid).status_code == 403
+        assert api("GET", f"/api/admin/users/{STUDENT}", uid).status_code == 403
+    d = api("GET", "/api/admin/users", ADMIN).json()
+    ids = {u["id"] for u in d["users"]}
+    assert {ADMIN, TEACHER, STUDENT} <= ids
+    assert d["counts"]["all"] >= 3 and d["counts"]["teacher"] >= 1
+    by_id = {u["id"]: u for u in d["users"]}
+    assert by_id[ADMIN]["role"] == "super_admin" and by_id[TEACHER]["role"] == "teacher"
+    teachers = api("GET", "/api/admin/users?role=teacher", ADMIN).json()["users"]
+    assert teachers and all(u["role"] == "teacher" for u in teachers)
+    found = api("GET", f"/api/admin/users?q={STUDENT}", ADMIN).json()["users"]
+    assert [u["id"] for u in found] == [STUDENT]
+    det = api("GET", f"/api/admin/users/{TEACHER}", ADMIN).json()
+    assert det["user"]["role"] == "teacher" and det["owned_groups"] and det["owned_tests"]
+    sd = api("GET", f"/api/admin/users/{STUDENT}", ADMIN).json()
+    assert sd["joined_groups"] and sd["solved"]["count"] >= 1 and sd["can_profile"]
+    assert api("GET", "/api/admin/users/999999", ADMIN).status_code == 404

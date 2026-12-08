@@ -34,14 +34,14 @@ def _routes():
 
 
 def test_every_route_declares_auth():
-    from src.web.auth import current_actor, teacher_actor
+    from src.web.auth import current_actor, super_actor, teacher_actor
     _, routes = _routes()
     assert len(routes) >= 20
     for r in routes:
         if r.path in PUBLIC or r.path in SELF_AUTH:
             continue
         calls = _deps(r.dependant)
-        assert current_actor in calls or teacher_actor in calls, f"{r.path} — autentifikatsiyasiz marshrut!"
+        assert current_actor in calls or teacher_actor in calls or super_actor in calls, f"{r.path} — autentifikatsiyasiz marshrut!"
 
 
 def test_all_routes_reject_unauthenticated():

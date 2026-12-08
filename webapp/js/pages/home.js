@@ -83,6 +83,7 @@ async function teacherHome(view, me) {
       ${actionCard('search', 'amber', 'search', "O'quvchi qidirish", 'Profil va natijalar')}
     </div>
     <div class="card divide-y divide-line overflow-hidden">
+      ${me.role === 'super_admin' ? row('users', 'rose', 'shield-check', 'Foydalanuvchilar', "Barcha o'quvchi va ustozlar · to'liq ma'lumot") : ''}
       ${row('tests', 'sky', 'clipboard-list', 'Testlarim', `${tests.tests.length} ta test · natijalar va boshqaruv`)}
       ${row('solve', 'slate', 'key-round', 'Test yechish', 'Kod orqali o\'zingiz sinab ko\'rish')}
     </div>

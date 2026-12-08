@@ -13,7 +13,7 @@ from fastapi import Header, HTTPException
 
 from src.config import get_settings
 from src.db import repo
-from src.services.roles import effective_role, is_teacher
+from src.services.roles import SUPER_ADMIN, effective_role, is_teacher
 
 MAX_AGE_S = 24 * 3600
 
@@ -71,4 +71,11 @@ async def teacher_actor(x_telegram_init_data: str = Header(default="")) -> Actor
     actor = await current_actor(x_telegram_init_data)
     if not actor.is_teacher:
         raise HTTPException(403, "Bu bo'lim faqat ustozlar uchun.")
+    return actor
+
+
+async def super_actor(x_telegram_init_data: str = Header(default="")) -> Actor:
+    actor = await current_actor(x_telegram_init_data)
+    if actor.role != SUPER_ADMIN:
+        raise HTTPException(403, "Bu bo'lim faqat super-admin uchun.")
     return actor
