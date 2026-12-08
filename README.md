@@ -1,5 +1,21 @@
 # Test va Uyga Vazifa Nazorati — Telegram Bot + Mini App
 
+🇺🇿 **O'zbekcha** · [🇬🇧 English](README.en.md)
+
+Ustozlar guruhlarga testlar va uyga vazifalar beradi, o'quvchilar ularni Telegram ichida yechadi, natijalar esa darhol ustozga boradi.
+Bot (aiogram 3) va Mini App (vanilla JS) **Vercel**'da, ma'lumotlar **Firebase Firestore**'da ishlaydi — hammasi bepul tarifga mos.
+
+## Imkoniyatlar
+
+- **Rollar:** super-admin (`SUPER_ADMIN_ID`), ustoz (bir martalik havola yoki ID bilan; 7 kunlik yoki umrbod), o'quvchi.
+- **Guruhlar** va taklif havolalari; **testlar** 3 usulda yaratiladi: Mini App'da qo'lda, JSON/AI import, `Nom+abcd` matni.
+- **Yechish:** Mini App, test kodi (6 xonali) yoki `kod*abcd` ko'rinishidagi javoblar.
+- **Natijalar:** o'quvchiga darhol, ustozga real vaqtda; reyting, xatolar tahlili, kalit, muddat, bonus ball.
+- **Test yakuni:** natijalar va kalitlar guruhga avtomatik yuboriladi.
+- **Guruh jurnali** (matritsa) + CSV/Excel eksport; **o'quvchi profili** (ustoz faqat o'z guruhi va testlarini ko'radi).
+- **Super-admin:** barcha foydalanuvchilarni to'liq ma'lumot bilan ko'rish bo'limi (Mini App → Foydalanuvchilar).
+- Faqat o'zbek tili (lotin).
+
 To'liq reja va arxitektura: [PLAN.md](PLAN.md).
 
 ## Lokal sinov
