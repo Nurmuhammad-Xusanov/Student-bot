@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><defs>
+  <radialGradient id="glow" cx=".5" cy=".46" r=".62"><stop offset="0" stop-color="#3B82F6" stop-opacity=".34"/><stop offset="1" stop-color="#3B82F6" stop-opacity="0"/></radialGradient>
+  <linearGradient id="hl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".07"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></linearGradient>
+  <filter id="sh" x="-25%" y="-25%" width="150%" height="160%"><feDropShadow dx="0" dy="26" stdDeviation="34" flood-color="#000" flood-opacity=".7"/></filter>
+  <filter id="gl" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="34"/></filter></defs>
+  <rect width="1024" height="1024" fill="#09090B"/><rect width="1024" height="1024" fill="url(#glow)"/>
+  <circle cx="512" cy="512" r="496" fill="none" stroke="#3B82F6" stroke-opacity=".55" stroke-width="16"/>
+  <g filter="url(#sh)"><rect x="172" y="170" width="680" height="680" rx="188" fill="#131316" stroke="rgba(255,255,255,.10)" stroke-width="5"/><rect x="172" y="170" width="680" height="680" rx="188" fill="url(#hl)"/></g>
+  <rect x="272" y="270" width="480" height="480" rx="132" fill="rgba(59,130,246,.16)"/>
+  <g transform="translate(347 335) scale(13.75)" fill="none" stroke="#3B82F6" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z" />
+  <path d="M22 10v6" />
+  <path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5" /></g>
+  <g filter="url(#sh)"><circle cx="738" cy="738" r="124" fill="#22C55E" stroke="#131316" stroke-width="20"/></g><g transform="translate(672 672) scale(5.5)" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5" /></g>
+</svg>
