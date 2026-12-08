@@ -19,6 +19,7 @@ BTN_TESTS = "📋 Testlarim"
 BTN_JOURNAL = "📊 Guruh jurnali"
 BTN_SEARCH = "🔍 O'quvchi qidirish"
 BTN_ADMIN = "🛡 Admin panel"
+BTN_HELP = "ℹ️ Yordam"
 
 
 class GroupCb(CallbackData, prefix="g"):
@@ -48,15 +49,17 @@ class SetCb(CallbackData, prefix="s"):
 
 
 def main_menu(role: str) -> ReplyKeyboardMarkup:
+    from src.bot.copy import PLACEHOLDER_STUDENT, PLACEHOLDER_TEACHER
     rows: list[list[str]]
     if is_teacher(role):
         rows = [[BTN_CREATE, BTN_IMPORT], [BTN_GROUPS, BTN_TESTS], [BTN_JOURNAL, BTN_SEARCH],
-                [BTN_SOLVE, BTN_SETTINGS]]
+                [BTN_SOLVE, BTN_SETTINGS, BTN_HELP]]
         if role == SUPER_ADMIN:
             rows.append([BTN_ADMIN])
     else:
-        rows = [[BTN_SOLVE, BTN_RESULTS], [BTN_SETTINGS]]
-    return ReplyKeyboardMarkup(keyboard=[[KeyboardButton(text=t) for t in r] for r in rows], resize_keyboard=True)
+        rows = [[BTN_SOLVE, BTN_RESULTS], [BTN_SETTINGS, BTN_HELP]]
+    return ReplyKeyboardMarkup(keyboard=[[KeyboardButton(text=t) for t in r] for r in rows], resize_keyboard=True,
+                               input_field_placeholder=PLACEHOLDER_TEACHER if is_teacher(role) else PLACEHOLDER_STUDENT)
 
 
 def webapp_button(text: str, route: str = "") -> InlineKeyboardButton:
@@ -100,4 +103,4 @@ def test_panel_kb(test: dict) -> InlineKeyboardMarkup:
 
 
 MENU_BUTTONS = {BTN_SOLVE, BTN_RESULTS, BTN_SETTINGS, BTN_CREATE, BTN_IMPORT, BTN_GROUPS, BTN_TESTS, BTN_JOURNAL,
-                BTN_SEARCH, BTN_ADMIN}
+                BTN_SEARCH, BTN_ADMIN, BTN_HELP}

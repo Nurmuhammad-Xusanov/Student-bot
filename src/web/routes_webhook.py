@@ -15,6 +15,7 @@ from src.services.messaging import send_safe
 from src.db import repo
 from src.services.alerts import alert_admin
 from src.services.backup import send_backup
+from src.services.bot_profile import apply_bot_profile
 from src.services.test_flow import finish_test, run_broadcast
 
 log = logging.getLogger(__name__)
@@ -95,11 +96,7 @@ async def set_webhook(key: str = "") -> dict:
         url = f"{s.public_url}/api/webhook"
         await bot.set_webhook(url, secret_token=s.webhook_secret, drop_pending_updates=True,
                               allowed_updates=["message", "callback_query"])
-        await bot.set_my_commands([
-            BotCommand(command="start", description="Bosh menyu"),
-            BotCommand(command="settings", description="Sozlamalar"),
-        ])
-        await bot.set_chat_menu_button(menu_button=MenuButtonWebApp(text="📱 Ilova", web_app=WebAppInfo(url=s.webapp_url)))
+        await apply_bot_profile(bot)
         info = await bot.get_webhook_info()
         me = await bot.get_me()
     return {"ok": True, "bot": me.username, "webhook": info.url, "pending": info.pending_update_count}

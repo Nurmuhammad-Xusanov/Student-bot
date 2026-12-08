@@ -8,6 +8,7 @@ from aiogram.filters import Filter
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message, ReplyKeyboardRemove, TelegramObject
 
+from src.bot.copy import REG_PROMPT
 from src.bot.states import Reg
 from src.db import repo
 from src.services.roles import SUPER_ADMIN, effective_role, is_teacher
@@ -19,6 +20,9 @@ class UserMiddleware(BaseMiddleware):
         tg_user = data.get("event_from_user")
         if not tg_user or tg_user.is_bot:
             return None
+        chat = data.get("event_chat")
+        if chat is not None and chat.type != "private":
+            return None   # bot faqat shaxsiy chatda ishlaydi (guruh/kanalga qo'shib qo'yilsa — jim turadi)
         user = await repo.get_user(tg_user.id)
         data["user"] = user
         data["role"] = effective_role(tg_user.id, user)
@@ -30,9 +34,7 @@ class UserMiddleware(BaseMiddleware):
                 if not is_start and data.get("raw_state") != Reg.name.state:
                     state: FSMContext = data["state"]
                     await state.set_state(Reg.name)
-                    await event.answer("👋 Assalomu alaykum! Avval ro'yxatdan o'ting.\n\n"
-                                       "✍️ <b>Ism va familiyangizni</b> yozing (masalan: Ali Valiyev):",
-                                       reply_markup=ReplyKeyboardRemove())
+                    await event.answer(REG_PROMPT, reply_markup=ReplyKeyboardRemove())
                     return None
             elif isinstance(event, CallbackQuery):
                 await event.answer("Avval /start bosib ro'yxatdan o'ting.", show_alert=True)

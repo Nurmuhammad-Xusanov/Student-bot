@@ -1,26 +1,77 @@
 """/start, ro'yxatdan o'tish va deep-linklar: grp_<kod>, teach_<token>, t_<test kodi>."""
 from __future__ import annotations
 
+import logging
 import re
 from html import escape as esc
 
 from aiogram import Bot, Router
 from aiogram.filters import CommandObject, CommandStart
 from aiogram.fsm.context import FSMContext
-from aiogram.types import Message
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
+from aiogram.utils.keyboard import InlineKeyboardBuilder
 
+from src.bot import copy
 from src.bot.filters import TEXT_INPUT
-from src.bot.keyboards import main_menu
-from src.bot.states import Reg
 from src.bot.handlers.common import show_test_intro
+from src.bot.keyboards import GroupCb, main_menu, webapp_button
+from src.bot.states import Reg
 from src.db import repo
-from src.services.roles import ROLE_LABELS, SUPER_ADMIN, TEACHER, effective_role
+from src.services import overview
+from src.services.roles import ROLE_LABELS, SUPER_ADMIN, TEACHER, effective_role, is_teacher
 from src.services.texts import fmt_dt
 
+log = logging.getLogger(__name__)
 router = Router(name="start")
 
 _NAME_RE = re.compile(r"^[^\d@/#<>]{3,60}$")
 
+
+# ───────────── kirish xabarlari ─────────────
+
+def _student_kb(pending: list[dict]) -> InlineKeyboardMarkup:
+    b = InlineKeyboardBuilder()
+    for t in pending[:4]:
+        b.row(webapp_button(f"📱 {t['title'][:26]} — yechish", f"solve/{t['code']}"))
+    if not pending:
+        b.row(webapp_button("📱 Ilovani ochish"))
+    return b.as_markup()
+
+
+def _teacher_kb(stats: dict) -> InlineKeyboardMarkup:
+    new_group = InlineKeyboardButton(text="🏫 Guruh yaratish", callback_data=GroupCb(action="new").pack())
+    create, imp = webapp_button("⚡ Test tuzish", "create"), webapp_button("📥 JSON import", "import")
+    if not stats["groups"]:
+        rows = [[new_group], [create, imp]]
+    else:
+        rows = [[create, imp], [webapp_button("📊 Guruh jurnali", "dashboard")],
+                [InlineKeyboardButton(text="🏫 Guruhlarim", callback_data=GroupCb(action="list").pack())]]
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+async def send_overview(msg: Message, uid: int, role: str) -> None:
+    """Rolga mos "bugungi holat" xabari. Xato bo'lsa bosh menyuni to'smaydi."""
+    try:
+        if is_teacher(role):
+            stats = await overview.teacher_stats(uid)
+            await msg.answer(copy.teacher_home(stats), reply_markup=_teacher_kb(stats))
+        else:
+            pending, has_group = await overview.student_pending(uid)
+            await msg.answer(copy.student_home(pending, has_group), reply_markup=_student_kb(pending))
+    except Exception:  # noqa: BLE001
+        log.exception("overview failed for %s", uid)
+
+
+async def send_intro(msg: Message, role: str) -> None:
+    """Birinchi kirishdagi qisqa yo'l-yo'riq."""
+    if is_teacher(role):
+        stats = {"groups": 0, "students": 0, "active_tests": 0, "total_tests": 0}
+        await msg.answer(copy.TEACHER_ONBOARDING, reply_markup=_teacher_kb(stats))
+    else:
+        await msg.answer(copy.STUDENT_HOWTO, reply_markup=_student_kb([]))
+
+
+# ───────────── handlerlar ─────────────
 
 @router.message(CommandStart())
 async def cmd_start(msg: Message, command: CommandObject, state: FSMContext, bot: Bot,
@@ -30,21 +81,21 @@ async def cmd_start(msg: Message, command: CommandObject, state: FSMContext, bot
     if not user or not user.get("full_name"):
         await state.set_state(Reg.name)
         await state.update_data(payload=payload)
-        await msg.answer("👋 <b>Assalomu alaykum!</b>\n\nBu bot orqali testlar yechasiz va uyga vazifalaringiz "
-                         "nazorat qilinadi.\n\n✍️ <b>Ism va familiyangizni</b> yozing (masalan: Ali Valiyev):")
+        await msg.answer(copy.REG_PROMPT)
         return
     if payload:
         await handle_payload(msg, bot, payload, user, role)
-    else:
-        await msg.answer(f"🏠 Bosh menyu\n{ROLE_LABELS[role]}: <b>{esc(user['full_name'])}</b>",
-                         reply_markup=main_menu(role))
+        return
+    await msg.answer(f"🏠 <b>Bosh menyu</b>\n{ROLE_LABELS[role]}: <b>{esc(user['full_name'])}</b>",
+                     reply_markup=main_menu(role))
+    await send_overview(msg, msg.from_user.id, role)
 
 
 @router.message(Reg.name, TEXT_INPUT)
 async def reg_name(msg: Message, state: FSMContext, bot: Bot) -> None:
     name = " ".join(msg.text.split())
     if not _NAME_RE.match(name):
-        await msg.answer("❗️ Ism 3–60 belgi bo'lsin va raqam/maxsus belgilarsiz. Qaytadan yozing:")
+        await msg.answer(copy.NAME_INVALID)
         return
     data = await state.get_data()
     await state.clear()
@@ -54,29 +105,32 @@ async def reg_name(msg: Message, state: FSMContext, bot: Bot) -> None:
                      reply_markup=main_menu(role))
     if data.get("payload"):
         await handle_payload(msg, bot, data["payload"], user, role)
+    else:
+        await send_intro(msg, role)
 
 
 @router.message(Reg.name)
 async def reg_name_invalid(msg: Message) -> None:
-    await msg.answer("✍️ Iltimos, ism va familiyangizni matn ko'rinishida yozing:")
+    await msg.answer("✍️ Iltimos, ism va familiyangizni <b>matn</b> ko'rinishida yozing.\n<i>masalan: Ali Valiyev</i>")
 
 
 async def handle_payload(msg: Message, bot: Bot, payload: str, user: dict, role: str) -> None:
     uid = msg.from_user.id
     if payload.startswith("grp_"):
-        await _join_group(msg, payload[4:], user)
+        await _join_group(msg, payload[4:], user, role)
     elif payload.startswith("teach_"):
         await _redeem_teacher(msg, payload[6:], role)
     elif payload.startswith("t_") and payload[2:].isdigit():
         await show_test_intro(msg, int(payload[2:]), uid, user, role)
     else:
-        await msg.answer("🏠 Bosh menyu", reply_markup=main_menu(role))
+        await msg.answer("🏠 <b>Bosh menyu</b>", reply_markup=main_menu(role))
+        await send_overview(msg, uid, role)
 
 
-async def _join_group(msg: Message, code: str, user: dict) -> None:
+async def _join_group(msg: Message, code: str, user: dict, role: str) -> None:
     group = await repo.get_group_by_invite(code)
     if not group or group.get("is_archived"):
-        await msg.answer("❌ Taklif havolasi eskirgan yoki noto'g'ri. Ustozingizdan yangisini so'rang.")
+        await msg.answer("❌ Taklif havolasi eskirgan yoki noto'g'ri.\nUstozingizdan yangisini so'rang.")
         return
     if group["owner_id"] == msg.from_user.id:
         await msg.answer("ℹ️ Bu o'zingizning guruhingiz.")
@@ -85,8 +139,9 @@ async def _join_group(msg: Message, code: str, user: dict) -> None:
     if res == "already":
         await msg.answer(f"ℹ️ Siz allaqachon <b>{esc(group['name'])}</b> guruhi a'zosisiz.")
     else:
-        await msg.answer(f"✅ Siz <b>{esc(group['name'])}</b> guruhiga qo'shildingiz!\n\n"
-                         "Ustoz uyga vazifa berganda shu bot orqali yechasiz.")
+        await msg.answer(f"✅ Siz <b>{esc(group['name'])}</b> guruhiga qo'shildingiz!")
+    if not is_teacher(role):
+        await send_overview(msg, msg.from_user.id, role)   # guruhda allaqachon berilgan uyga vazifalar bo'lsa — darhol ko'rinadi
 
 
 async def _redeem_teacher(msg: Message, token: str, role: str) -> None:
@@ -99,10 +154,10 @@ async def _redeem_teacher(msg: Message, token: str, role: str) -> None:
     res, until = await repo.redeem_invite(token, msg.from_user.id)
     if res == "ok":
         term = f"\n⏳ Muddat: <b>{fmt_dt(until)}</b> gacha" if until else "\n♾ Muddat: umrbod"
-        await msg.answer("🎉 <b>Tabriklaymiz! Sizga ustoz huquqi berildi.</b>" + term + "\n\n"
-                         "Endi test tuzish, JSON import, guruhlar va guruh jurnali bo'limlari ochiq.",
+        await msg.answer("🎉 <b>Tabriklaymiz! Sizga ustoz huquqi berildi.</b>" + term,
                          reply_markup=main_menu(TEACHER))
+        await send_intro(msg, TEACHER)
     else:
         reason = {"used": "allaqachon ishlatilgan", "expired": "muddati tugagan (7 kun)",
                   "missing": "noto'g'ri"}[res]
-        await msg.answer(f"❌ Bu ustozlik havolasi {reason}. Administratordan yangisini so'rang.")
+        await msg.answer(f"❌ Bu ustozlik havolasi {reason}.\nAdministratordan yangisini so'rang.")

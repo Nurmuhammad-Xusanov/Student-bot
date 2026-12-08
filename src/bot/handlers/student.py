@@ -8,6 +8,7 @@ from aiogram.filters import StateFilter
 from aiogram.fsm.context import FSMContext
 from aiogram.types import Message
 
+from src.bot import copy
 from src.bot.handlers.common import show_test_intro
 from src.bot.keyboards import BTN_RESULTS, BTN_SOLVE, main_menu, webapp_kb
 from src.core.key_parser import KeyParseError, parse_quick_submission
@@ -21,10 +22,10 @@ router = Router(name="student")
 @router.message(F.text == BTN_SOLVE)
 async def menu_solve(msg: Message, state: FSMContext) -> None:
     await state.clear()
-    await msg.answer("📝 <b>Test yechish</b>\n\n"
-                     "• Test <b>kodini</b> yuboring (masalan: <code>13</code>), yoki\n"
-                     "• Javoblarni matn bilan yuboring: <code>13*abcdabcd</code> yoki <code>13*1a2b3c</code>\n"
-                     "• Yoki Mini App'da yeching 👇",
+    await msg.answer("📝 <b>Test yechish</b>\n"
+                     "<blockquote>• Kodni yuboring: <code>123456</code>\n"
+                     "• Yoki javoblarni matn bilan: <code>123456*abcd</code>\n"
+                     "• Yoki 📱 Ilovada yeching 👇</blockquote>",
                      reply_markup=webapp_kb("📱 Mini App'da yechish", "solve"))
 
 
@@ -75,9 +76,7 @@ async def quick_submit(msg: Message, bot: Bot, user: dict, role: str) -> None:
 
 @router.message(StateFilter(None))
 async def fallback(msg: Message, role: str) -> None:
-    await msg.answer("🤔 Tushunmadim.\n\nTest kodini yuboring (masalan <code>13</code>) yoki "
-                     "javobni <code>13*abcd</code> ko'rinishida yuboring. Menyu pastda 👇",
-                     reply_markup=main_menu(role))
+    await msg.answer(copy.fallback(role), reply_markup=main_menu(role))
 
 
 @router.message()
