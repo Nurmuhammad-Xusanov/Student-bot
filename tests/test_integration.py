@@ -57,6 +57,9 @@ class FakeSession(BaseSession):
     def texts(self, chat_id: int) -> list[str]:
         return [html.unescape(c.get("text") or c.get("caption") or "") for c in self.calls if c.get("chat_id") == chat_id]
 
+    def alltext(self, chat_id: int) -> str:
+        return "\n".join(self.texts(chat_id))
+
     def last(self, chat_id: int) -> str:
         t = self.texts(chat_id)
         return t[-1] if t else ""
@@ -161,7 +164,7 @@ def test_full_flow(env, api):
     feed(env, msg_update(ADMIN, "salom"))  # ro'yxatdan o'tmagan → ism so'raladi
     assert "Ism va familiyangizni" in s.last(ADMIN)
     feed(env, msg_update(ADMIN, "Admin Bek"))
-    assert "Super-admin" in s.last(ADMIN)
+    assert "Super-admin" in s.alltext(ADMIN)
 
     # 2) /gen_teacher → bir martalik havola → ustoz
     feed(env, msg_update(ADMIN, "/gen_teacher"))
@@ -169,7 +172,7 @@ def test_full_flow(env, api):
     feed(env, cb_update(ADMIN, "a:gen:0:0"))  # umrbod
     token = re.search(r"start=teach_([\w-]+)", s.last(ADMIN)).group(1)
     register(env, TEACHER, "Ustoz Aliyev", f"teach_{token}")
-    assert "ustoz huquqi berildi" in s.last(TEACHER)
+    assert "ustoz huquqi berildi" in s.alltext(TEACHER)
     assert run(repo.get_user(TEACHER))["role"] == "teacher"
     register(env, OUTSIDER, "Begona Odam", f"teach_{token}")
     assert "allaqachon ishlatilgan" in s.last(OUTSIDER)
@@ -185,9 +188,9 @@ def test_full_flow(env, api):
     assert "Guruh yaratildi" in s.last(TEACHER)
     group = run(repo.list_owner_groups(TEACHER))[0]
     register(env, STUDENT, "Ali Valiyev", f"grp_{group['invite_code']}")
-    assert "guruhiga qo'shildingiz" in s.last(STUDENT)
+    assert "guruhiga qo'shildingiz" in s.alltext(STUDENT)
     feed(env, msg_update(STUDENT, f"/start grp_{group['invite_code']}"))
-    assert "allaqachon" in s.last(STUDENT)
+    assert "allaqachon" in s.alltext(STUDENT)
 
     # 4) Tezkor kalit → guruhga biriktirish
     feed(env, msg_update(TEACHER, "Algebra+abcd"))
@@ -292,7 +295,7 @@ def test_webhook_and_cron(env):
     assert c.post("/api/webhook", json=upd, headers={"X-Telegram-Bot-Api-Secret-Token": "wrong"}).status_code == 403
     s.clear()
     r = c.post("/api/webhook", json=upd, headers={"X-Telegram-Bot-Api-Secret-Token": "whsecret"})
-    assert r.status_code == 200 and "Bosh menyu" in s.last(OUTSIDER)
+    assert r.status_code == 200 and "Bosh menyu" in s.alltext(OUTSIDER)
     # Buzilgan update ham 200 qaytaradi (Telegram qayta yubormasligi uchun)
     assert c.post("/api/webhook", json={"update_id": 1, "message": {"bad": 1}},
                   headers={"X-Telegram-Bot-Api-Secret-Token": "whsecret"}).status_code == 200
@@ -311,7 +314,7 @@ def test_teacher_term(env, api):
     assert "7 kun" in s.last(ADMIN)
     uid = 77
     register(env, uid, "Vaqtinchalik Ustoz", f"teach_{token}")
-    assert "gacha" in s.last(uid)
+    assert "gacha" in s.alltext(uid)
     u = asyncio.run(repo.get_user(uid))
     assert u["role"] == "teacher" and timedelta(days=6) < u["teacher_until"] - repo.now() <= timedelta(days=7)
     assert api("GET", "/api/me", uid).json()["role"] == "teacher"
@@ -462,3 +465,61 @@ def test_role_visibility_in_bot(env, api):
     # Super-admin esa hammasini ko'radi
     s.clear(); feed(env, msg_update(ADMIN, "/admin"))
     assert "Admin panel" in s.last(ADMIN)
+
+
+def test_bot_entry_experience(env, api):
+    """/start: o'quvchiga bajarilmagan uyga vazifalar + tugmalar; ustozga holat/yo'l-yo'riq; /help; guruhda jim."""
+    from src.core.test_draft import from_quick_key
+    from src.db import repo
+    from src.services.test_flow import create_test
+    _, _, s = env
+    run = asyncio.run
+    # Yangi guruh va ikkita uyga vazifa (bittasi muddatli, bittasi yakunlangan)
+    owner = ADMIN
+    g = run(repo.create_group(owner, "Kirish sinovi"))
+    st_id = 61
+    register(env, st_id, "Yangi O'quvchi")
+    assert "Qanday ishlaydi" in s.alltext(st_id)                     # birinchi kirishda yo'l-yo'riq
+    run(repo.add_member(g["id"], st_id, "Yangi O'quvchi"))
+    soon = repo.now() + __import__("datetime").timedelta(days=2)
+    t1 = run(create_test(from_quick_key("Algebra HW", {1: "a", 2: "b"}), owner_id=owner, group_id=g["id"], deadline=soon))
+    t2 = run(create_test(from_quick_key("Yakunlangan HW", {1: "a"}), owner_id=owner, group_id=g["id"]))
+    run(repo.update_test(t2["id"], {"status": "finished"}))
+    s.clear(); feed(env, msg_update(st_id, "/start"))
+    txt = s.alltext(st_id)
+    assert "Bosh menyu" in txt and "Bajarilmagan uyga vazifalar: 1" in txt and "Algebra HW" in txt and "Yakunlangan" not in txt
+    kb = [b for c in s.calls if c.get("chat_id") == st_id and c.get("reply_markup") and "inline_keyboard" in c["reply_markup"]
+          for row in c["reply_markup"]["inline_keyboard"] for b in row]
+    assert any(b.get("web_app", {}).get("url", "").endswith(f"?r=solve/{t1['code']}") for b in kb)   # bosib — to'g'ridan-to'g'ri yechish
+    # Yechgach ro'yxatdan chiqadi
+    assert api("POST", f"/api/tests/by-code/{t1['code']}/submit", st_id, json={"answers": {"1": "a", "2": "b"}}).status_code == 200
+    s.clear(); feed(env, msg_update(st_id, "/start"))
+    assert "Hozircha bajarilmagan uyga vazifa yo'q" in s.alltext(st_id)
+
+    # Reply klaviatura: o'quvchida ℹ️ Yordam bor, placeholder o'rnatilgan
+    reply_kb = [c["reply_markup"] for c in s.calls if c.get("chat_id") == st_id and c.get("reply_markup") and "keyboard" in c["reply_markup"]][-1]
+    assert "ℹ️ Yordam" in [b["text"] for row in reply_kb["keyboard"] for b in row] and reply_kb["input_field_placeholder"]
+
+    # /help rolga qarab
+    s.clear(); feed(env, msg_update(st_id, "/help"))
+    assert "123456*abcd" in s.alltext(st_id) and "Maxfiylik" in s.alltext(st_id) and "Super-admin" not in s.alltext(st_id)
+    s.clear(); feed(env, msg_update(TEACHER, "ℹ️ Yordam"))
+    assert "Yordam (ustoz)" in s.alltext(TEACHER) and "/admin" not in s.alltext(TEACHER)     # oddiy ustozga admin buyruqlari ko'rsatilmaydi
+    s.clear(); feed(env, msg_update(ADMIN, "/help"))
+    assert "/gen_teacher" in s.alltext(ADMIN)
+
+    # Ustoz: guruhi bor — holat + tezkor tugmalar
+    s.clear(); feed(env, msg_update(ADMIN, "/start"))
+    assert "Faol testlar" in s.alltext(ADMIN)
+
+    # Guruhda bot jim turadi
+    s.clear()
+    upd = msg_update(st_id, "/start"); upd["message"]["chat"] = {"id": -100123, "type": "supergroup", "title": "G"}
+    feed(env, upd)
+    assert not s.calls
+
+
+def test_bot_profile_fits_telegram_limits():
+    from src.services import bot_profile
+    assert bot_profile.problems() == []
+    assert {c.command for c in bot_profile.COMMANDS} == {"start", "help", "settings"}
