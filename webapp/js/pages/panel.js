@@ -64,10 +64,15 @@ export default async function panel(view, tid) {
         ${open ? `<div class="space-y-3 border-t border-line p-3.5">
           <div class="text-sm"><span class="text-muted">Xatolar:</span> ${r.wrong.length ? r.wrong.map((n) =>
             `<span class="badge b-bad mono mb-1 mr-1 !text-[11px]">${n}: ${esc(given(n, r.answers[n]))}</span>`).join('') : `<span class="badge b-ok">${icon('trophy', 12)} yo'q</span>`}</div>
-          <div class="flex gap-2">
-            <input class="input" type="number" step="0.5" inputmode="decimal" placeholder="+2 yoki -1" id="bonus-${r.sid}">
-            <button class="btn btn-ghost shrink-0" data-a="bonus" data-sid="${r.sid}">${icon('plus', 16)} Ball</button>
+          <div>
+            <div class="mb-1.5 text-xs font-medium text-muted">Ball qo'shish yoki ayirish</div>
+            <div class="flex items-center gap-2">
+              <div class="seg shrink-0" style="width:112px"><button type="button" class="on !text-2xl" data-a="sign" data-s="1" aria-label="Qo'shish">+</button><button type="button" class="!text-2xl" data-a="sign" data-s="-1" aria-label="Ayirish">−</button></div>
+              <input class="input mono" type="number" min="0" step="0.5" inputmode="decimal" placeholder="Ball" id="bonus-${r.sid}">
+              <button class="btn btn-ghost shrink-0" data-a="bonus" data-sid="${r.sid}">Saqlash</button>
+            </div>
           </div>
+          ${r.bonus ? `<button class="btn btn-danger btn-sm w-full" data-a="unbonus" data-sid="${r.sid}">${icon('x', 16)} Bonusni olib tashlash (${r.bonus > 0 ? '+' : ''}${fmtNum(r.bonus)})</button>` : ''}
           <button class="btn btn-ghost w-full" data-go="student/${r.student_id}/${t.id}">${icon('list-checks', 18)} Batafsil javoblari</button>
         </div>` : ''}
       </div>`;
@@ -160,12 +165,24 @@ export default async function panel(view, tid) {
     switch (a.dataset.a) {
       case 'share': shareLink(link, `${t.title} — test kodi: ${t.code}`); break;
       case 'toggle': st.open = st.open === a.dataset.sid ? null : a.dataset.sid; render(); break;
-      case 'bonus': {
-        const delta = Number($(`#bonus-${CSS.escape(a.dataset.sid)}`, view).value);
+      case 'sign': {   // telefon raqam klaviaturasida minus yo'q — shuning uchun +/− tanlagich
+        a.parentElement.querySelectorAll('[data-a="sign"]').forEach((b) => b.classList.toggle('on', b === a));
+        break;
+      }
+      case 'bonus':
+      case 'unbonus': {
+        const r = data.ranking.find((x) => x.sid === a.dataset.sid);
+        let delta;
+        if (a.dataset.a === 'unbonus') {
+          delta = -(r.bonus || 0);
+        } else {
+          const typed = Number($(`#bonus-${CSS.escape(a.dataset.sid)}`, view).value);
+          const sign = Number(a.parentElement.querySelector('[data-a="sign"].on')?.dataset.s || 1);
+          delta = sign < 0 ? -Math.abs(typed) : typed;   // yozilgan minus ham qabul qilinadi
+        }
         if (!delta) { toast('Ball miqdorini kiriting', 'bad'); return; }
         try {
           const { submission } = await api('POST', `/submissions/${a.dataset.sid}/bonus`, { delta });
-          const r = data.ranking.find((x) => x.sid === a.dataset.sid);
           Object.assign(r, { bonus: submission.bonus, percent: submission.percent });
           haptic('success'); toast(`${r.name}: ${fmtNum(submission.percent)}%`, 'ok'); render();
         } catch (err) { toast(err.message, 'bad'); }
