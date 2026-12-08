@@ -69,3 +69,16 @@ cd .. && FIRESTORE_EMULATOR_HOST=127.0.0.1:8085 .venv/bin/uvicorn scripts.dev_se
   (`npm i lucide-static@0.469.0` qilingan papkada) `node scripts/build_icons.mjs <loyiha>` ni ishga tushiring.
 - **UI komponentlar:** `js/ui.js` (skeleton, halqa, konfetti, avatar, bo'sh holat illyustratsiyalari, taymer), `js/otp.js` (6 xonali kod kiritish).
 - Teginish maydonlari ≥ 46 px; `prefers-reduced-motion` hurmat qilinadi.
+
+## Ishga tushirish ro'yxati (launch)
+
+```bash
+set -a && . ./.env && set +a && export PUBLIC_URL=https://<domen>
+.venv/bin/python scripts/setup_bot_profile.py      # tavsif, qisqa tavsif, buyruqlar, 📱 Ilova tugmasi
+.venv/bin/python scripts/preflight.py "$PUBLIC_URL"  # ✅/⚠️/❌ hisobot (ilova, himoya, Telegram, baza)
+```
+
+- **Bot profil rasmi:** `assets/bot/` ichida 2 variant (SVG + 640/1024 PNG). Bot API `setMyProfilePhoto` orqali yoki BotFather → `/setuserpic`.
+- **Guruhga qo'shilishni o'chirish** (Bot API'da yo'q): BotFather → `/setjoingroups` → Disable. Bot guruhda baribir jim turadi.
+- **Bot matnlari:** `src/bot/copy.py` (kirish, yordam), `src/services/texts.py` (natijalar), `src/services/bot_profile.py` (profil).
+- Qo'lda sinov: Telegram'da `/start` (o'quvchi va ustoz), test kodi, 📱 Ilova (yorug' + qorong'i), `/backup`.
