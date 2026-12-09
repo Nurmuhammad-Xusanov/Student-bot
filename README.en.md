@@ -13,6 +13,10 @@ The user interface and bot messages are in Uzbek (Latin) only.
 - **Solving:** in the Mini App, by a 6-digit test code, or with text answers like `code*abcd`. In the Mini App every student gets **1 hour** from the moment they press “Start”; when time is up, their answers are auto-submitted.
 - **AI prompts:** two ready-made prompts for import — multiple-choice (ABCD) and written (open) questions.
 - **Results:** instantly to the student, real-time to the teacher; ranking, mistakes, answer key, deadline, bonus points.
+- **Retakes:** the teacher allows 1–3 attempts per test; the best result counts.
+- **Missed deadline:** students who did not submit get a firm warning, the teacher gets the list (once per test).
+- **PDF report:** ranking, distribution, top three and the full results table (test panel → “📄 PDF hisobot”).
+- **Branding:** Ibratli Study colours (burgundy, lime green, gold).
 - **Finishing a test:** results and keys are broadcast to the group automatically.
 - **Group journal** (matrix) + CSV/Excel export; **student inspector** (a teacher sees only their own groups and tests).
 - **Super-admin:** a section listing every user with full details (Mini App → Foydalanuvchilar / Users).

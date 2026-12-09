@@ -395,6 +395,31 @@ def list_expired_active(at: datetime) -> list[dict]:
 
 
 @aio
+def list_deadline_passed(at: datetime, window_days: int = 3) -> list[dict]:
+    """Muddati [at - window_days, at] oralig'ida o'tgan testlar (bitta maydon bo'yicha oraliq — qo'shimcha indeks shart emas)."""
+    q = (db().collection(TESTS).where(filter=_where("deadline", "<=", at))
+         .where(filter=_where("deadline", ">=", at - timedelta(days=window_days))))
+    return [_d(s) for s in q.stream()]
+
+
+@aio
+def claim_missed_notice(tid: str) -> bool:
+    """Atomik: «muddat o'tdi» xabarini faqat bitta jarayon yuboradi (True — shu jarayon oldi)."""
+    client = db()
+    ref = client.collection(TESTS).document(tid)
+
+    @transactional
+    def run(tx) -> bool:
+        snap = ref.get(transaction=tx)
+        if not snap.exists or (snap.to_dict() or {}).get("missed_notified"):
+            return False
+        tx.update(ref, {"missed_notified": True})
+        return True
+
+    return run(client.transaction())
+
+
+@aio
 def list_partial_broadcasts() -> list[dict]:
     q = db().collection(TESTS).where(filter=_where("broadcast.status", "==", "partial"))
     return [_d(s) for s in q.stream()]
@@ -406,18 +431,45 @@ def submission_id(tid: str, uid: int) -> str:
     return f"{tid}_{uid}"
 
 
+def _hist(sub: dict, no: int) -> dict:
+    return {"no": no, "percent": sub["percent"], "correct": sub["correct"], "total": sub["total"],
+            "submitted_at": sub["submitted_at"]}
+
+
+_BEST_FIELDS = ("answers", "wrong", "correct", "total", "percent", "submitted_at", "is_late", "source", "started_at")
+
+
 @aio
-def create_submission(sub: dict) -> dict:
-    """Atomik: bir o'quvchi bitta testga faqat bir marta. Bo'lsa — DuplicateSubmission."""
+def create_submission(sub: dict, max_attempts: int = 1) -> dict:
+    """Atomik. Birinchi urinish — yangi hujjat; keyingilari (max_attempts gacha) — eng yaxshi natija saqlanadi,
+    barcha urinishlar `history`da. Limit tugagan bo'lsa — DuplicateSubmission.
+    Qaytaradi: shu urinishning o'z natijasi + attempt_no / best_percent (ranking esa eng yaxshisini ko'radi)."""
     client = db()
     ref = client.collection(SUBS).document(submission_id(sub["test_id"], sub["student_id"]))
-    try:
-        ref.create(sub)
-    except AlreadyExists as e:
-        raise DuplicateSubmission() from e
-    client.collection(TESTS).document(sub["test_id"]).update(
-        {"stats.submissions": Increment(1), "stats.sum_percent": Increment(sub["percent"])})
-    return {**sub, "id": ref.id}
+    test_ref = client.collection(TESTS).document(sub["test_id"])
+
+    @transactional
+    def run(tx) -> dict:
+        snap = ref.get(transaction=tx)
+        if not snap.exists:
+            tx.create(ref, {**sub, "attempts_used": 1, "history": [_hist(sub, 1)]})
+            tx.update(test_ref, {"stats.submissions": Increment(1), "stats.sum_percent": Increment(sub["percent"])})
+            return {**sub, "id": ref.id, "attempt_no": 1, "best_percent": sub["percent"]}
+        cur = snap.to_dict()
+        used = int(cur.get("attempts_used", 1))
+        if used >= max_attempts:
+            raise DuplicateSubmission()
+        upd: dict[str, Any] = {"attempts_used": used + 1,
+                               "history": (cur.get("history") or [_hist(cur, 1)]) + [_hist(sub, used + 1)]}
+        best = cur["percent"]
+        if sub["percent"] > cur["percent"]:
+            upd.update({k: sub.get(k) for k in _BEST_FIELDS})
+            tx.update(test_ref, {"stats.sum_percent": Increment(sub["percent"] - cur["percent"])})
+            best = sub["percent"]
+        tx.update(ref, upd)
+        return {**sub, "id": ref.id, "attempt_no": used + 1, "best_percent": best}
+
+    return run(client.transaction())
 
 
 @aio
@@ -433,16 +485,21 @@ def get_attempt(tid: str, uid: int) -> dict | None:
 
 
 @aio
-def start_attempt(tid: str, uid: int, limit_min: int) -> dict:
-    """Atomik: birinchi chaqiruvda boshlanish vaqtini yozadi; keyingilarida mavjud yozuvni qaytaradi (taymer qayta boshlanmaydi)."""
+def start_attempt(tid: str, uid: int, limit_min: int, no: int = 1) -> dict:
+    """«Boshlash» yozuvi (taymer shundan sanaladi). Shu urinish uchun yozuv bor bo'lsa — o'sha qaytadi
+    (taymer qayta boshlanmaydi); bo'lmasa (yoki oldingi urinishniki bo'lsa) — yangi yoziladi."""
     ref = db().collection(TESTS).document(tid).collection("attempts").document(str(uid))
     started = now()
-    data = {"student_id": uid, "started_at": started, "expires_at": started + timedelta(minutes=limit_min)}
+    data = {"student_id": uid, "no": no, "started_at": started, "expires_at": started + timedelta(minutes=limit_min)}
     try:
         ref.create(data)
         return data
     except AlreadyExists:
-        return ref.get().to_dict()
+        cur = ref.get().to_dict()
+        if int(cur.get("no", 1)) == no:
+            return cur
+        ref.set(data)
+        return data
 
 
 @aio

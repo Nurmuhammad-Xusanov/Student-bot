@@ -11,7 +11,7 @@ export async function createdScreen(view, test) {
   const choiceOnly = !test.question_types.includes('o') && !test.has_text;
   view.innerHTML = `
     <div class="card px-5 pb-6 pt-8 text-center">
-      <div class="pop mx-auto mb-4 grid h-14 w-14 place-items-center rounded-full bg-emerald-500/15 text-emerald-500">${icon('check', 30)}</div>
+      <div class="pop mx-auto mb-4 grid h-14 w-14 place-items-center rounded-full bg-ok/15 text-ok">${icon('check', 30)}</div>
       <div class="text-xl font-bold tracking-tight">Test yaratildi!</div>
       <div class="mt-1 text-sm text-muted">${esc(test.title)} · ${test.question_count} ta savol</div>
       <div class="mt-6 text-[11px] font-semibold uppercase tracking-wider text-muted">Test kodi</div>

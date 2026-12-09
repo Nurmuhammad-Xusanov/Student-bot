@@ -16,8 +16,10 @@ from src.core.test_draft import AI_PROMPTS, DraftError, TestDraft, from_manual, 
 from src.db import repo
 from src.services import matrix as mx
 from src.services.overview import student_pending
+from src.services.report_flow import send_report
 from src.services.roles import can_manage
-from src.services.submission_flow import SubmitError, attempt_expired, check_access, submit, time_limit_min
+from src.services.submission_flow import (SubmitError, attempt_expired, check_access, max_attempts_of, submit,
+                                          time_limit_min)
 from src.services.test_flow import DEFAULT_OPTIONS, announce_homework, create_test, finish_test, run_broadcast
 from src.web.auth import Actor, current_actor, teacher_actor
 
@@ -32,6 +34,7 @@ class TestOptions(BaseModel):
     reveal_key: bool = True
     notify: bool = True
     accept_late: bool = False
+    max_attempts: int = Field(1, ge=1, le=3)   # o'quvchi testni necha marta yecha oladi (1–3)
 
 
 class CreateCommon(BaseModel):
@@ -63,6 +66,7 @@ class TestPatch(BaseModel):
     reveal_key: bool | None = None
     notify: bool | None = None
     accept_late: bool | None = None
+    max_attempts: int | None = Field(None, ge=1, le=3)
 
 
 class BonusBody(BaseModel):
@@ -201,7 +205,12 @@ async def test_for_solving(code: int, actor: Actor = Depends(current_actor)) -> 
     sub, attempt = await asyncio.gather(repo.get_submission(repo.submission_id(t["id"], actor.uid)),
                                         repo.get_attempt(t["id"], actor.uid))
     access = check_access(t, actor.uid, actor.user, actor.role)
-    can_solve = access.ok and not sub
+    mx = max_attempts_of(t)
+    used = int(sub.get("attempts_used", 1)) if sub else 0
+    can_solve = access.ok and used < mx
+    # Oldingi urinishga tegishli «Boshlash» yozuvi hisobga olinmaydi
+    if attempt and int(attempt.get("no", 1)) <= used:
+        attempt = None
     time_up = can_solve and attempt_expired(attempt, grace=True)
     if time_up:
         can_solve = False
@@ -215,11 +224,13 @@ async def test_for_solving(code: int, actor: Actor = Depends(current_actor)) -> 
         "attempt": _attempt_out(attempt) if can_solve else None,
         "needs_start": can_solve and not attempt,
         "submission": None,
+        "retake": {"allowed": bool(sub) and can_solve, "used": used, "max": mx},
     }
     if time_up:
         out["access"].update(code="time_up", reason=f"Vaqt tugadi: testga {time_limit_min(t)} daqiqa berilgan edi.")
     if sub:
-        out["access"].update(ok=False, code="duplicate", reason="Siz bu testni allaqachon yechgansiz.")
+        if used >= mx:
+            out["access"].update(ok=False, code="duplicate", reason="Siz bu testni allaqachon yechgansiz.")
         out["submission"] = _own_submission(t, sub)
         out["review"] = review_status(t)[0]
     return out
@@ -227,16 +238,19 @@ async def test_for_solving(code: int, actor: Actor = Depends(current_actor)) -> 
 
 @router.post("/tests/by-code/{code}/start")
 async def start_test(code: int, actor: Actor = Depends(current_actor)) -> dict:
-    """Testni boshlash: shu daqiqadan vaqt sanaladi (1 marta; qayta chaqirilsa taymer o'sha joydan davom etadi)."""
+    """Testni boshlash: shu daqiqadan vaqt sanaladi (qayta chaqirilsa taymer o'sha joydan davom etadi)."""
     t = await repo.get_test_by_code(code)
     if not t:
         raise HTTPException(404, f"{code} kodli test topilmadi.")
-    if await repo.get_submission(repo.submission_id(t["id"], actor.uid)):
-        raise HTTPException(409, "Siz bu testni allaqachon yechgansiz.")
+    sub = await repo.get_submission(repo.submission_id(t["id"], actor.uid))
+    used = int(sub.get("attempts_used", 1)) if sub else 0
+    if used >= max_attempts_of(t):
+        raise HTTPException(409, "Siz bu testni allaqachon yechgansiz." if used <= 1 else
+                            "Ruxsat etilgan urinishlarning hammasi ishlatilgan.")
     access = check_access(t, actor.uid, actor.user, actor.role)
     if not access.ok:
         raise HTTPException(400, access.reason)
-    attempt = await repo.start_attempt(t["id"], actor.uid, time_limit_min(t))
+    attempt = await repo.start_attempt(t["id"], actor.uid, time_limit_min(t), used + 1)
     if attempt_expired(attempt, grace=True):
         raise HTTPException(400, f"Vaqt tugadi: testga {time_limit_min(t)} daqiqa berilgan edi.")
     content = await repo.get_content(t["id"], t.get("content_parts", 0))
@@ -244,9 +258,13 @@ async def start_test(code: int, actor: Actor = Depends(current_actor)) -> dict:
 
 
 def _own_submission(t: dict, sub: dict) -> dict:
+    mx = max_attempts_of(t)
     return {"correct": sub["correct"], "total": sub["total"], "bonus": sub.get("bonus", 0),
             "percent": sub["percent"], "late": sub.get("is_late", False), "submitted_at": sub["submitted_at"],
-            "answers": sub["answers"], "wrong": sub["wrong"] if t.get("show_mistakes") else None}
+            "answers": sub["answers"], "wrong": sub["wrong"] if t.get("show_mistakes") else None,
+            "attempt_no": sub.get("attempt_no", sub.get("attempts_used", 1)), "max_attempts": mx,
+            "best_percent": sub.get("best_percent", sub["percent"]),
+            "attempts_left": max(0, mx - int(sub.get("attempts_used", sub.get("attempt_no", 1))))}
 
 
 @router.post("/tests/by-code/{code}/submit")
@@ -317,16 +335,27 @@ async def test_results(tid: str, actor: Actor = Depends(teacher_actor)) -> dict:
             "question_stats": [{"num": q, "wrong": miss[q], "total": len(subs)} for q in range(1, total + 1)]}
 
 
+@router.post("/tests/{tid}/report")
+async def test_report(tid: str, actor: Actor = Depends(teacher_actor)) -> dict:
+    """Reyting hisobotini (PDF) botdagi chatga yuboradi (Telegram WebView'da yuklab olish ishonchsiz)."""
+    t = await _managed_test(tid, actor)
+    async with bot_session() as bot:
+        n = await send_report(bot, t, actor.uid)
+    return {"ok": True, "participants": n}
+
+
 @router.patch("/tests/{tid}")
 async def patch_test(tid: str, body: TestPatch, actor: Actor = Depends(teacher_actor)) -> dict:
     t = await _managed_test(tid, actor)
     fields: dict[str, Any] = {k: v for k, v in body.model_dump(
-        include={"show_mistakes", "reveal_key", "notify", "accept_late"}).items() if v is not None}
+        include={"show_mistakes", "reveal_key", "notify", "accept_late", "max_attempts"}).items() if v is not None}
     if body.title is not None:
         title = " ".join(body.title.split())
         if not 1 <= len(title) <= 100:
             raise HTTPException(400, "Test nomi 1–100 belgi bo'lishi kerak.")
         fields["title"] = title
+    if body.clear_deadline or body.deadline is not None:
+        fields["missed_notified"] = False   # muddat o'zgardi — yangi muddat o'tganda ogohlantirish qayta ishlaydi
     if body.clear_deadline:
         fields["deadline"] = None
     elif body.deadline is not None:

@@ -6,7 +6,7 @@ from aiogram.types import Message
 
 from src.bot.keyboards import webapp_kb
 from src.db import repo
-from src.services.submission_flow import check_access
+from src.services.submission_flow import check_access, max_attempts_of
 from src.services.texts import fmt_dt
 
 
@@ -17,9 +17,12 @@ async def show_test_intro(msg: Message, code: int, uid: int, user: dict, role: s
         await msg.answer(f"❌ <code>{code}</code> kodli test topilmadi.")
         return
     sub = await repo.get_submission(repo.submission_id(test["id"], uid))
-    if sub:
+    mx = max_attempts_of(test)
+    used = int(sub.get("attempts_used", 1)) if sub else 0
+    if sub and used >= mx:
         await msg.answer(f"ℹ️ Siz <b>{esc(test['title'])}</b> testini allaqachon yechgansiz: "
-                         f"{sub['correct']}/{sub['total']} — {sub['percent']:g}%")
+                         f"{sub['correct']}/{sub['total']} — {sub['percent']:g}%"
+                         + (f"\n🔒 {mx} ta urinishning hammasi ishlatilgan." if mx > 1 else ""))
         return
     access = check_access(test, uid, user, role)
     if not access.ok:
@@ -27,6 +30,8 @@ async def show_test_intro(msg: Message, code: int, uid: int, user: dict, role: s
         return
     qt = test["question_types"]
     info = [f"🔢 Kod: <code>{test['code']}</code>", f"❓ {len(qt)} savol"]
+    if mx > 1:
+        info.append(f"🔁 Urinishlar: {used + 1}/{mx}" + (f" (eng yaxshi natija: {sub['percent']:g}%)" if sub else ""))
     if test.get("deadline"):
         info.append(f"🕒 Muddat: {fmt_dt(test['deadline'])}" + (" (kechikkan)" if access.is_late else ""))
     lines = [f"📝 <b>{esc(test['title'])}</b>", f"<blockquote>{chr(10).join(info)}</blockquote>",

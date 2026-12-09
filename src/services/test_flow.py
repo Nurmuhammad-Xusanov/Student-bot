@@ -20,12 +20,21 @@ log = logging.getLogger(__name__)
 BROADCAST_BUDGET_S = 45  # Vercel maxDuration=60 dan oldin to'xtab, joyini saqlab qo'yish
 CURSOR_SAVE_EVERY = 20
 
-DEFAULT_OPTIONS = {"show_mistakes": True, "reveal_key": True, "notify": True, "accept_late": False}
+DEFAULT_OPTIONS = {"show_mistakes": True, "reveal_key": True, "notify": True, "accept_late": False, "max_attempts": 1}
+MAX_ATTEMPTS = 3   # ustoz tanlay oladigan eng ko'p urinish
+
+
+def clamp_attempts(v) -> int:
+    try:
+        return max(1, min(MAX_ATTEMPTS, int(v)))
+    except (TypeError, ValueError):
+        return 1
 
 
 async def create_test(draft: TestDraft, *, owner_id: int, group_id: str | None,
                       deadline: datetime | None = None, options: dict | None = None) -> dict:
-    opts = {**DEFAULT_OPTIONS, **{k: bool(v) for k, v in (options or {}).items() if k in DEFAULT_OPTIONS}}
+    opts = {**DEFAULT_OPTIONS, **{k: bool(v) for k, v in (options or {}).items() if k in DEFAULT_OPTIONS and k != "max_attempts"}}
+    opts["max_attempts"] = clamp_attempts((options or {}).get("max_attempts"))
     meta = {
         "title": draft.title,
         "owner_id": owner_id,

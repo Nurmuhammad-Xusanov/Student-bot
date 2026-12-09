@@ -6,7 +6,7 @@ tailwind.config = {
     extend: {
       colors: {
         bg: v('bg'), card: v('card'), card2: v('card2'), fg: v('fg'), muted: v('muted'),
-        accent: v('accent'), onaccent: v('onaccent'), ok: v('ok'), bad: v('bad'), warn: v('warn'),
+        accent: v('accent'), gold: v('gold'), onaccent: v('onaccent'), ok: v('ok'), bad: v('bad'), warn: v('warn'),
         line: 'var(--line)',
       },
       fontFamily: {

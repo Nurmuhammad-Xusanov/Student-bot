@@ -16,8 +16,8 @@ export default async function solve(view, code) {
     if (e instanceof ApiError && e.status === 404) return notFound(view, code);
     throw e;
   }
-  const { test, questions, access, submission, attempt } = data;
-  if (submission) return showResult(view, test, submission, true, data.review, questions);
+  const { test, questions, access, submission, attempt, retake } = data;
+  if (submission && !(access.ok && attempt)) return showResult(view, test, submission, true, data.review, questions, retake);
   if (!access.ok) {
     view.innerHTML = pageHeader(esc(test.title), `Kod: <span class="mono">${test.code}</span>`) + emptyState({
       art: 'lock', title: "Testni yechib bo'lmaydi", text: esc(access.reason),
@@ -25,12 +25,12 @@ export default async function solve(view, code) {
     });
     return;
   }
-  if (data.needs_start) return startScreen(view, test, access);
+  if (data.needs_start) return startScreen(view, test, access, retake);
   renderSheet(view, test, questions, access, attempt);
 }
 
 // ───────────── boshlashdan oldingi ekran: vaqt «Boshlash» bosilganda ketadi ─────────────
-function startScreen(view, test, access) {
+function startScreen(view, test, access, retake) {
   const min = test.time_limit_min;
   const dur = min % 60 === 0 ? `${min / 60} soat` : `${min} daqiqa`;
   view.innerHTML = pageHeader(esc(test.title), `Kod: <span class="mono">${test.code}</span>`) + `
@@ -40,7 +40,9 @@ function startScreen(view, test, access) {
       <ul class="space-y-2.5 text-sm text-muted">
         <li class="flex gap-2.5">${icon('timer', 18)}<span>«Boshlash»ni bosgan zahoti <b class="text-fg">${dur}</b> sanaladi va to'xtatib bo'lmaydi — ilovadan chiqib ketsangiz ham ketaveradi.</span></li>
         <li class="flex gap-2.5">${icon('send', 18)}<span>Vaqt tugasa, belgilangan javoblaringiz <b class="text-fg">avtomatik yuboriladi</b>.</span></li>
-        <li class="flex gap-2.5">${icon('info', 18)}<span>Har bir testga faqat <b class="text-fg">1 marta</b> javob berish mumkin.</span></li>
+        <li class="flex gap-2.5">${icon('info', 18)}<span>${test.max_attempts > 1
+          ? `Urinishlar: <b class="text-fg">${(retake?.used || 0) + 1}/${test.max_attempts}</b> — eng yaxshi natijangiz hisobga olinadi.`
+          : 'Har bir testga faqat <b class="text-fg">1 marta</b> javob berish mumkin.'}</span></li>
         ${test.deadline ? `<li class="flex gap-2.5">${icon('alarm-clock', 18)}<span>Test muddati: <b class="text-fg">${fmtDate(test.deadline)}</b>${access.late ? ' · ' + badge('Kechikkan', 'warn') : ''}</span></li>` : ''}
       </ul>
       <button class="btn btn-primary mt-5 w-full" id="begin">${icon('play', 18)} Boshlash</button>
@@ -140,7 +142,7 @@ function renderSheet(view, test, questions, access, attempt) {
     </div>
     <div class="card mb-4 flex items-start gap-3 p-3.5 text-[13px] leading-snug">
       <span class="mt-0.5 text-amber-500">${icon('info', 18)}</span>
-      <div class="text-muted">${attempt ? `Vaqt: <b class="text-fg">${test.time_limit_min} daqiqa</b> — tugasa javoblar avtomatik yuboriladi. ` : ''}${hasDeadline ? `Tugash vaqti: <b class="text-fg">${fmtDate(test.deadline)}</b>${access.late ? ' · ' + badge('Kechikkan', 'warn') : ''}. ` : ''}Har bir testga faqat <b class="text-fg">1 marta</b> javob berish mumkin.</div>
+      <div class="text-muted">${attempt ? `Vaqt: <b class="text-fg">${test.time_limit_min} daqiqa</b> — tugasa javoblar avtomatik yuboriladi. ` : ''}${hasDeadline ? `Tugash vaqti: <b class="text-fg">${fmtDate(test.deadline)}</b>${access.late ? ' · ' + badge('Kechikkan', 'warn') : ''}. ` : ''}${test.max_attempts > 1 ? 'Urinishlar soni: <b class="text-fg">' + test.max_attempts + ' tagacha</b>.' : 'Har bir testga faqat <b class="text-fg">1 marta</b> javob berish mumkin.'}</div>
     </div>
     ${test.has_text
       ? `<div class="space-y-3">${nums.map(questionCard).join('')}</div>`
@@ -195,7 +197,7 @@ function renderSheet(view, test, questions, access, attempt) {
       try { localStorage.removeItem(storeKey); } catch { /* */ }
       haptic('success');
       if (auto) toast('Vaqt tugadi — javoblaringiz avtomatik yuborildi', 'ok');
-      showResult(view, test, submission, false, false, questions);
+      showResult(view, test, submission, false, false, questions, { allowed: submission.attempts_left > 0, used: submission.attempt_no, max: submission.max_attempts });
     } catch (e) {
       haptic('error');
       toast(e.message, 'bad');
@@ -253,7 +255,7 @@ function renderSheet(view, test, questions, access, attempt) {
 }
 
 // ───────────── natija ekrani ─────────────
-function showResult(view, test, sub, already, review, questions) {
+function showResult(view, test, sub, already, review, questions, retake) {
   hideMainButton();
   closeMathKb();
   const qt = test.question_types;
@@ -266,7 +268,7 @@ function showResult(view, test, sub, already, review, questions) {
 
   view.innerHTML = pageHeader(esc(test.title), `Kod: <span class="mono">${test.code}</span>`) + `
     <div class="card px-5 pb-6 pt-7 text-center">
-      <div class="${already ? '' : 'pop'} mx-auto mb-3 grid h-11 w-11 place-items-center rounded-full ${already ? 'bg-fg/5 text-muted' : 'bg-emerald-500/15 text-emerald-500'}">${icon(already ? 'clipboard-check' : 'check', 24)}</div>
+      <div class="${already ? '' : 'pop'} mx-auto mb-3 grid h-11 w-11 place-items-center rounded-full ${already ? 'bg-fg/5 text-muted' : 'bg-ok/15 text-ok'}">${icon(already ? 'clipboard-check' : 'check', 24)}</div>
       <div class="text-[17px] font-bold tracking-tight">${already ? 'Siz bu testni yechgansiz' : 'Javobingiz qabul qilindi!'}</div>
       <div class="mb-5 mt-0.5 text-xs text-muted">${fmtDate(sub.submitted_at)}</div>
       ${ring(sub.percent, { sub: `<span class="mono text-base font-bold text-fg">${score}</span><span class="mono"> / ${total}</span>` })}
@@ -274,8 +276,12 @@ function showResult(view, test, sub, already, review, questions) {
         ${wrong ? `${badge(`${total - wrong.length} to'g'ri`, 'ok', 'check')}${badge(`${wrong.length - unanswered} xato`, 'bad', 'x')}${unanswered ? badge(`${unanswered} javobsiz`, 'muted', 'circle-help') : ''}` : ''}
         ${sub.bonus ? badge(`${sub.bonus > 0 ? '+' : ''}${fmtNum(sub.bonus)} bonus`, 'accent', 'sparkles') : ''}
         ${sub.late ? badge('Kechikkan', 'warn', 'alarm-clock') : ''}
+        ${retake && retake.max > 1 ? badge(`Urinish ${retake.used}/${retake.max}`, 'accent', 'repeat') : ''}
       </div>
     </div>
+    ${retake?.allowed ? `<div class="card mt-3 p-4"><div class="mb-1 text-[15px] font-bold">Natijadan qoniqmadingizmi?</div>
+      <div class="mb-3 text-xs text-muted">Yana <b class="text-fg">${retake.max - retake.used} ta</b> urinish bor. Eng yaxshi natijangiz hisobga olinadi${sub.best_percent !== undefined && retake.used > 1 ? ` (hozirgi eng yaxshi: ${fmtNum(sub.best_percent)}%)` : ''}.</div>
+      <button class="btn btn-primary w-full" id="retake">${icon('repeat', 18)} Qayta urinish</button></div>` : ''}
 
     ${wrong ? `<div class="card mt-3 p-4">
       <div class="mb-3 flex items-center justify-between"><div class="flex items-center gap-2 text-[15px] font-bold">${icon('layout-grid', 18)} Savollar xaritasi</div>
@@ -293,6 +299,7 @@ function showResult(view, test, sub, already, review, questions) {
     </div>`;
 
   animateRings(view);
+  $('#retake', view)?.addEventListener('click', () => { startScreen(view, test, { late: false }, retake); window.scrollTo(0, 0); });
   if (!already && sub.percent >= 80) setTimeout(confetti, 450);
   if (!already) toast('Natija botga ham yuborildi', 'ok');
 

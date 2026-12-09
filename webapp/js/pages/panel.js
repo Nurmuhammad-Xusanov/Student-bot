@@ -2,7 +2,7 @@
 import {
   $, api, confirmDialog, esc, fmtDate, fmtNum, getMe, haptic, isoToLocal, localToIso, pageHeader, renderMath, shareLink, toast,
 } from '../core.js';
-import { OPTION_LABELS, switchRow } from '../forms.js';
+import { OPTION_LABELS, attemptsRow, switchRow } from '../forms.js';
 import { animateRings, badge, icon, iconBox, medal, pctTone } from '../ui.js';
 
 const TABS = [['rank', 'Reyting', 'trophy'], ['mist', 'Xatolar', 'target'], ['key', 'Kalit', 'key-round'], ['set', 'Sozlamalar', 'settings']];
@@ -40,6 +40,7 @@ export default async function panel(view, tid) {
         <button class="btn btn-ghost btn-sm" data-copy="${esc(link)}">${icon('link', 16)}<span>Havola</span></button>
         <button class="btn btn-primary btn-sm" data-a="share">${icon('send', 16)}<span>Ulashish</span></button>
       </div>
+      <button class="btn btn-ghost btn-sm mt-2 w-full" data-a="pdf">${icon('file-text', 16)}<span>PDF hisobot (botga yuborish)</span></button>
       <div class="mt-4 grid grid-cols-3 gap-2 border-t border-line pt-4 text-center">
         <div><div class="mono text-xl font-bold">${data.ranking.length}</div><div class="mt-1 text-[11px] font-medium text-muted">yechgan</div></div>
         <div><div class="mono text-xl font-bold ${t.stats.avg === null ? 'text-muted' : `text-${tv(t.stats.avg)}`}">${t.stats.avg === null ? '—' : fmtNum(t.stats.avg) + '%'}</div><div class="mt-1 text-[11px] font-medium text-muted">o'rtacha</div></div>
@@ -47,9 +48,37 @@ export default async function panel(view, tid) {
       </div>
     </div>`;
 
+  // Hisobot bloki (PDF'dagi kabi): asosiy ko'rsatkichlar + natijalar taqsimoti
+  const summary = () => {
+    const rk = data.ranking, n = rk.length;
+    const scores = rk.map((r) => r.correct + (r.bonus || 0)).sort((a, b) => a - b);
+    const median = n % 2 ? scores[(n - 1) / 2] : (scores[n / 2 - 1] + scores[n / 2]) / 2;
+    const best = rk[0], worst = rk[n - 1];
+    const ge60 = rk.filter((r) => r.percent >= 60).length, full = rk.filter((r) => r.percent >= 100).length;
+    const kpi = (label, val, sub, col) => `<div class="card relative overflow-hidden p-3 pl-4">
+      <i class="absolute bottom-3 left-2 top-3 w-[3px] rounded-full" style="background:rgb(var(--${col}))"></i>
+      <div class="text-[10px] font-semibold uppercase tracking-wider text-muted">${label}</div>
+      <div class="mono mt-1 text-xl font-bold leading-none">${val}</div>
+      <div class="mt-1 truncate text-[11px] text-muted">${sub}</div></div>`;
+    const buckets = [['81–100%', 81, 101, 'ok'], ['61–80%', 61, 81, 'accent'], ['41–60%', 41, 61, 'gold'], ['21–40%', 21, 41, 'warn'], ['0–20%', 0, 21, 'bad']]
+      .map(([l, lo, hi, col]) => ({ l, col, c: rk.filter((r) => r.percent >= lo && r.percent < hi).length }));
+    const mx = Math.max(1, ...buckets.map((b) => b.c));
+    return `<div class="mb-3 grid grid-cols-2 gap-2.5">
+        ${kpi('Eng yuqori ball', fmtNum(best.correct + (best.bonus || 0)), esc(best.name), 'ok')}
+        ${kpi('Eng past ball', fmtNum(worst.correct + (worst.bonus || 0)), esc(worst.name), 'bad')}
+        ${kpi("O'rtacha / mediana", `${fmtNum(scores.reduce((a, b) => a + b, 0) / n)} / ${fmtNum(median)}`, `${fmtNum(t.stats.avg)}% o'rtacha foiz`, 'gold')}
+        ${kpi('60%+ / 100%', `${ge60} / ${full}`, `${Math.round((ge60 / n) * 100)}% qatnashchilar 60%+`, 'accent')}
+      </div>
+      <div class="card mb-3 p-4"><div class="mb-3 flex items-center gap-2 text-[15px] font-bold">${icon('chart-column', 18)} Natijalar taqsimoti</div>
+        <div class="space-y-2.5">${buckets.map((b) => `<div class="flex items-center gap-3 text-sm">
+          <span class="mono w-[4.2rem] shrink-0 text-xs font-semibold text-muted">${b.l}</span>
+          <div class="bar flex-1"><i style="width:${(b.c / mx) * 100}%;background:rgb(var(--${b.col}))"></i></div>
+          <span class="mono w-[4.6rem] shrink-0 text-right text-[11px] text-muted">${b.c} ta (${Math.round((b.c / n) * 100)}%)</span></div>`).join('')}</div></div>`;
+  };
+
   const rankTab = () => {
     if (!data.ranking.length) return `<div class="card p-8 text-center text-sm text-muted">${icon('hourglass', 26)}<div class="mt-2">Hali hech kim yechmagan.</div></div>${notSolved()}`;
-    return `<div class="space-y-2.5">${data.ranking.map((r) => {
+    return `${summary()}<div class="space-y-2.5">${data.ranking.map((r) => {
       const open = st.open === r.sid, tone = tv(r.percent);
       return `<div class="card overflow-hidden">
         <button class="flex w-full items-center gap-3 p-3.5 text-left" data-a="toggle" data-sid="${r.sid}">
@@ -127,7 +156,7 @@ export default async function panel(view, tid) {
         <button class="ibtn" data-a="deadline" aria-label="Saqlash">${icon('save', 20)}</button></div>
         ${t.deadline ? `<button class="mt-2.5 flex items-center gap-1.5 text-sm font-medium text-bad" data-a="clear-deadline">${icon('x', 14)} Muddatni olib tashlash</button>` : ''}</div>
     </div>
-    <div class="card divide-y divide-line px-4">${Object.entries(OPTION_LABELS).map(([k, l]) => switchRow(k, t[k], l)).join('')}</div>`;
+    <div class="card divide-y divide-line px-4">${Object.entries(OPTION_LABELS).map(([k, l]) => switchRow(k, t[k], l)).join('')}${attemptsRow(t.max_attempts || 1)}</div>`;
 
   const footer = () => {
     const bc = t.broadcast;
@@ -158,12 +187,20 @@ export default async function panel(view, tid) {
   view.onclick = async (e) => {
     const tab = e.target.closest('[data-tab]');
     if (tab) { st.tab = tab.dataset.tab; haptic(); render(); return; }
+    const at = e.target.closest('[data-attempts]');
+    if (at) { await patch({ max_attempts: Number(at.dataset.attempts) }, 'Urinishlar: ' + at.dataset.attempts + ' marta'); return; }
     const tg = e.target.closest('[data-toggle]');
     if (tg) { const k = tg.dataset.toggle; await patch({ [k]: !t[k] }, t[k] ? "O'chirildi" : 'Yoqildi'); return; }
     const a = e.target.closest('[data-a]');
     if (!a) return;
     switch (a.dataset.a) {
       case 'share': shareLink(link, `${t.title} — test kodi: ${t.code}`); break;
+      case 'pdf': {
+        a.disabled = true;
+        try { await api('POST', `/tests/${t.id}/report`); haptic('success'); toast('PDF hisobot botga yuborildi', 'ok'); }
+        catch (e) { haptic('error'); toast(e.message, 'bad'); }
+        a.disabled = false; break;
+      }
       case 'toggle': st.open = st.open === a.dataset.sid ? null : a.dataset.sid; render(); break;
       case 'sign': {   // telefon raqam klaviaturasida minus yo'q — shuning uchun +/− tanlagich
         a.parentElement.querySelectorAll('[data-a="sign"]').forEach((b) => b.classList.toggle('on', b === a));

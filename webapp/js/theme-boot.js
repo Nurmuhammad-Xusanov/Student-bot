@@ -1,5 +1,5 @@
 // Mavzuni (yorug' / qorong'i) sahifa chizilishidan oldin o'rnatadi — "yonib ketish" bo'lmasligi uchun sinxron skript.
-// Telegram WebApp.colorScheme + themeParams.button_color'ga moslashadi; Telegram tashqarisida — brauzer mavzusiga.
+// Telegram WebApp.colorScheme'ga moslashadi (ranglar — Ibratli Study brendi, themeParams ishlatilmaydi); Telegram tashqarisida — brauzer mavzusiga.
 (function () {
   function hex(h) {
     var m = /^#?([0-9a-f]{6})$/i.exec(h || '');
@@ -17,16 +17,9 @@
       (window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
     var root = document.documentElement;
     root.setAttribute('data-theme', scheme);
-    var p = (inTg && tg.themeParams) || {};
-    var accent = hex(p.button_color);
-    if (accent) {
-      root.style.setProperty('--accent', accent.join(' '));
-      var on = hex(p.button_text_color) || (lum(accent) > 0.6 ? [0, 0, 0] : [255, 255, 255]);
-      root.style.setProperty('--onaccent', on.join(' '));
-    }
     if (inTg) {
       try {
-        var bg = scheme === 'light' ? '#F5F6F8' : '#09090B';
+        var bg = scheme === 'light' ? '#FCF7F0' : '#210509';
         tg.setHeaderColor(bg); tg.setBackgroundColor(bg); tg.setBottomBarColor && tg.setBottomBarColor(bg);
       } catch (e) { /* eski klient */ }
     }

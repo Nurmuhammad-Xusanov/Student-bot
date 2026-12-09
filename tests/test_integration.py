@@ -637,3 +637,114 @@ def test_ai_prompts(env, api):
     assert "VARIANTLI" in p["abc"] and '"type": "choice"' in p["abc"] and '"type": "open"' not in p["abc"].split("Umumiy")[0].split("JSON formati")[1]
     assert "YOZILADIGAN" in p["full"] and '"type": "open"' in p["full"] and '"type": "choice"' not in p["full"]
     assert api("GET", "/api/me", STUDENT).json()["ai_prompts"] is None
+
+
+def test_retake_attempts(env, api):
+    """Ustoz 1–3 urinish belgilaydi; eng yaxshi natija hisobga olinadi; limitdan keyin yopiladi."""
+    from src.core.test_draft import from_quick_key
+    from src.db import repo
+    from src.services.test_flow import create_test
+    _, _, s = env
+    run = asyncio.run
+    g = run(repo.create_group(ADMIN, "Urinish guruhi"))
+    sid = 91
+    register(env, sid, "Urinish Oquvchi")
+    run(repo.add_member(g["id"], sid, "Urinish Oquvchi"))
+    # limit 1..3 ga qisqartiriladi
+    t = run(create_test(from_quick_key("Qayta test", {1: "a", 2: "b", 3: "c", 4: "d"}), owner_id=ADMIN, group_id=g["id"],
+                        options={"max_attempts": 9}))
+    assert t["max_attempts"] == 3
+    t = run(create_test(from_quick_key("Qayta test", {1: "a", 2: "b", 3: "c", 4: "d"}), owner_id=ADMIN, group_id=g["id"],
+                        options={"max_attempts": 2}))
+    code = t["code"]
+    assert api("GET", f"/api/tests/by-code/{code}", sid).json()["test"]["max_attempts"] == 2
+    # 1-urinish: 50%
+    r = web_submit(api, code, sid, {"answers": {"1": "a", "2": "b"}}).json()["submission"]
+    assert r["percent"] == 50.0 and r["attempt_no"] == 1 and r["max_attempts"] == 2 and r["attempts_left"] == 1
+    assert "Urinish: <b>1/2</b>" in s.alltext(sid) and "Yana <b>1 ta</b>" in s.alltext(sid)
+    g1 = api("GET", f"/api/tests/by-code/{code}", sid).json()
+    assert g1["submission"] and g1["retake"] == {"allowed": True, "used": 1, "max": 2} and g1["needs_start"] is True
+    # Boshlamasdan 2-urinishni yuborib bo'lmaydi (eski «Boshlash» yozuvi hisobga olinmaydi)
+    bad = api("POST", f"/api/tests/by-code/{code}/submit", sid, json={"answers": {"1": "a"}})
+    assert bad.status_code == 400 and "boshlang" in bad.json()["detail"]
+    # 2-urinish: 100% — yaxshilandi
+    r2 = web_submit(api, code, sid, {"answers": {"1": "a", "2": "b", "3": "c", "4": "d"}}).json()["submission"]
+    assert r2["percent"] == 100.0 and r2["attempt_no"] == 2 and r2["attempts_left"] == 0
+    sub = run(repo.get_submission(repo.submission_id(t["id"], sid)))
+    assert sub["percent"] == 100.0 and sub["attempts_used"] == 2 and [h["percent"] for h in sub["history"]] == [50.0, 100.0]
+    tt = run(repo.get_test(t["id"]))
+    assert tt["stats"]["submissions"] == 1 and tt["stats"]["sum_percent"] == 100.0      # bitta o'quvchi, eng yaxshi natija
+    assert "qayta yechdi" in s.alltext(ADMIN)
+    # Limit tugadi
+    assert api("POST", f"/api/tests/by-code/{code}/start", sid).status_code == 409
+    gl = api("GET", f"/api/tests/by-code/{code}", sid).json()
+    assert gl["access"]["ok"] is False and gl["retake"]["allowed"] is False
+    feed(env, msg_update(sid, f"{code}*abcd"))
+    assert "allaqachon yechgansiz" in s.last(sid)
+    # Ustoz limitni oshiradi → yana bitta urinish
+    assert api("PATCH", f"/api/tests/{t['id']}", ADMIN, json={"max_attempts": 3}).json()["test"]["max_attempts"] == 3
+    r3 = web_submit(api, code, sid, {"answers": {"1": "d"}}).json()["submission"]
+    assert r3["attempt_no"] == 3 and r3["best_percent"] == 100.0
+    sub = run(repo.get_submission(repo.submission_id(t["id"], sid)))
+    assert sub["percent"] == 100.0 and sub["attempts_used"] == 3                       # past natija eng yaxshini buzmaydi
+    assert api("PATCH", f"/api/tests/{t['id']}", ADMIN, json={"max_attempts": 4}).status_code == 422
+
+
+def test_missed_deadline_warning(env, api):
+    """Muddat o'tdi: topshirmagan a'zolarga qat'iy ogohlantirish (1 marta), ustozga ro'yxat; topshirgan va keyin qo'shilgan — yo'q."""
+    from datetime import timedelta
+    from src.core.test_draft import from_quick_key
+    from src.db import repo
+    from src.services.deadlines import process_missed_deadlines
+    from src.services.test_flow import create_test
+    _, _, s = env
+    run = asyncio.run
+    g = run(repo.create_group(TEACHER, "Muddat guruhi"))
+    a, b, c = 101, 102, 103
+    for uid, nm in ((a, "Topshirgan Oquvchi"), (b, "Topshirmagan Oquvchi"), (c, "Kech Qoshilgan")):
+        register(env, uid, nm)
+    for uid, nm in ((a, "Topshirgan Oquvchi"), (b, "Topshirmagan Oquvchi")):
+        run(repo.add_member(g["id"], uid, nm))
+    t = run(create_test(from_quick_key("Muddatli vazifa", {1: "a", 2: "b"}), owner_id=TEACHER, group_id=g["id"],
+                        deadline=repo.now() + timedelta(days=1)))
+    feed(env, msg_update(a, f"{t['code']}*ab"))                      # a — o'z vaqtida topshirdi
+    from google.cloud.firestore_v1.field_path import FieldPath
+    from src.db.client import db
+    old = repo.now() - timedelta(hours=1)                            # a va b muddatdan oldin qo'shilgan edi
+    db().collection("groups").document(g["id"]).update({FieldPath("members", str(u), "joined_at").to_api_repr(): old for u in (a, b)})
+    run(repo.update_test(t["id"], {"deadline": repo.now() - timedelta(minutes=5)}))
+    run(repo.add_member(g["id"], c, "Kech Qoshilgan"))               # muddatdan KEYIN qo'shildi
+    s.clear()
+    res = run(process_missed_deadlines(force=True))
+    assert res["tests"] >= 1 and res["warned"] >= 1
+    assert "MUDDAT O'TDI" in s.alltext(b) and "Muddatli vazifa" in s.alltext(b)
+    assert "MUDDAT O'TDI" not in s.alltext(a) and "MUDDAT O'TDI" not in s.alltext(c)
+    assert "Topshirmagan Oquvchi" in s.alltext(TEACHER) and "1/3" in s.alltext(TEACHER)
+    # Ikkinchi marta yuborilmaydi
+    s.clear()
+    assert run(process_missed_deadlines(force=True)) == {"tests": 0, "warned": 0}
+    assert s.alltext(b) == ""
+    # Ustoz muddatni uzaytirsa — belgi tozalanadi (yangi muddat o'tganda yana ogohlantiriladi)
+    fut = (repo.now() + timedelta(days=2)).isoformat()
+    api("PATCH", f"/api/tests/{t['id']}", TEACHER, json={"deadline": fut})
+    assert run(repo.get_test(t["id"]))["missed_notified"] is False
+
+
+def test_pdf_report(env, api):
+    """Reyting PDF hisoboti: faqat test egasi/super-admin; bot orqali hujjat sifatida yuboriladi."""
+    from src.db import repo
+    from src.services.report_flow import build_pdf
+    _, _, s = env
+    run = asyncio.run
+    t = run(repo.list_owner_tests(TEACHER))[0]
+    data, name = run(build_pdf(t))
+    assert data[:5] == b"%PDF-" and name.endswith("_natijalar.pdf") and len(data) > 5000
+    s.clear()
+    r = api("POST", f"/api/tests/{t['id']}/report", TEACHER)
+    assert r.status_code == 200 and r.json()["ok"]
+    docs = [c for c in s.calls if c["method"] == "SendDocument" and c["chat_id"] == TEACHER]
+    assert len(docs) == 1 and docs[0]["document"].filename == name and "natijalar hisoboti" in docs[0]["caption"]
+    assert api("POST", f"/api/tests/{t['id']}/report", TEACHER2).status_code == 404     # begona ustoz
+    assert api("POST", f"/api/tests/{t['id']}/report", STUDENT).status_code == 403
+    feed(env, cb_update(TEACHER, f"t:pdf:{t['id']}:0"))
+    assert any(c["method"] == "SendDocument" for c in s.calls[-3:])

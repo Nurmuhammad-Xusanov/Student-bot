@@ -6,7 +6,9 @@ const ROLE = { student: ["O'quvchi", 'graduation-cap'], teacher: ['Ustoz', 'scho
 
 function header(me) {
   const [label, ic] = ROLE[me.role] || ROLE.student;
-  return `<div class="mb-5 flex items-center gap-3.5">
+  return `<div class="mb-4 flex items-center gap-2.5"><img src="img/ibratli.webp" alt="" class="h-9 w-9 rounded-xl ring-1 ring-gold/30" width="36" height="36">
+      <div class="leading-tight"><div class="text-[13px] font-bold tracking-wide text-accent">IBRATLI STUDY</div><div class="text-[11px] text-muted">O'quv markazi</div></div></div>
+    <div class="mb-5 flex items-center gap-3.5">
     ${avatar(me.name, 52)}
     <div class="min-w-0 flex-1"><div class="text-sm text-muted">Assalomu alaykum,</div>
       <h1 class="truncate text-[22px] font-bold leading-tight tracking-tight">${esc(me.name)}</h1></div>
@@ -82,9 +84,9 @@ async function teacherHome(view, me) {
     <div class="mono text-[22px] font-bold leading-none">${v}</div><div class="mt-1.5 text-[11px] font-medium leading-tight text-muted">${label}</div></div>`;
   view.innerHTML = `${header(me)}
     <div class="mb-3 grid grid-cols-3 gap-2.5">
-      ${kpi(active, 'Faol testlar', 'bg-blue-500/10 text-blue-500', 'clipboard-list')}
-      ${kpi(students, "Jami o'quvchilar", 'bg-emerald-500/10 text-emerald-500', 'users-round')}
-      ${kpi(groups.groups.length, 'Guruhlar', 'bg-violet-500/10 text-violet-500', 'school')}
+      ${kpi(active, 'Faol testlar', 'bg-accent/15 text-accent', 'clipboard-list')}
+      ${kpi(students, "Jami o'quvchilar", 'bg-ok/15 text-ok', 'users-round')}
+      ${kpi(groups.groups.length, 'Guruhlar', 'bg-gold/15 text-gold', 'school')}
     </div>
     <div class="mb-3 grid grid-cols-2 gap-3">
       ${actionCard('create', 'blue', 'zap', 'Yangi test', "Javoblarni qo'lda belgilash")}
