@@ -1,27 +1,34 @@
 import { api, esc, getMe, go, fmtDate, fmtNum } from '../core.js';
-import { avatar, badge, icon, iconBox, pctTone } from '../ui.js';
+import { TONES, avatar, badge, icon, iconBox, initials, pctTone } from '../ui.js';
 import { bindOtp, otpHtml } from '../otp.js';
 
 const ROLE = { student: ["O'quvchi", 'graduation-cap'], teacher: ['Ustoz', 'school'], super_admin: ['Super-admin', 'shield-check'] };
 
 function header(me) {
   const [label, ic] = ROLE[me.role] || ROLE.student;
-  return `<div class="mb-4 flex items-center gap-2.5"><img src="img/ibratli.webp" alt="" class="h-9 w-9 rounded-xl ring-1 ring-gold/30" width="36" height="36">
-      <div class="leading-tight"><div class="text-[13px] font-bold tracking-wide text-accent">IBRATLI STUDY</div><div class="text-[11px] text-muted">O'quv markazi</div></div></div>
-    <div class="mb-5 flex items-center gap-3.5">
-    ${avatar(me.name, 52)}
-    <div class="min-w-0 flex-1"><div class="text-sm text-muted">Assalomu alaykum,</div>
-      <h1 class="truncate text-[22px] font-bold leading-tight tracking-tight">${esc(me.name)}</h1></div>
-    ${badge(label, me.role === 'student' ? 'accent' : 'ok', ic)}
-  </div>`;
+  return `<div class="mb-5 flex items-center gap-2.5"><img src="img/ibratli.webp" alt="" class="h-9 w-9 rounded-xl ring-1 ring-accent/30" width="36" height="36">
+      <div class="leading-tight"><div class="text-[13px] font-bold uppercase tracking-wider text-accent">Ibratli Study</div><div class="text-[11px] text-muted">O'quv markazi</div></div></div>
+    <div class="mb-5">
+      <div class="flex items-start gap-3">
+        <span class="avatar border border-accent/25 bg-accent/15 text-accent" style="width:48px;height:48px;font-size:17px">${esc(initials(me.name))}</span>
+        <div class="min-w-0 flex-1 pt-1 text-sm text-muted">Assalomu alaykum,</div>
+        <span class="inline-flex items-center gap-1 rounded-full border border-accent/30 bg-accent/15 px-2.5 py-1 text-xs font-semibold text-accent">${icon(ic, 12)}${label}</span>
+      </div>
+      <h1 class="mt-3 w-full break-words text-xl font-bold leading-tight tracking-tight text-fg">${esc(me.name)}</h1>
+    </div>`;
 }
 
-const row = (to, tone, ic, title, sub) => `<button class="flex w-full items-center gap-3.5 p-3.5 text-left" data-go="${to}">
-  ${iconBox(ic, tone, 20)}<span class="min-w-0 flex-1"><span class="block text-[15px] font-semibold">${title}</span><span class="block text-xs text-muted">${sub}</span></span>
+const wrap = (inner, me) => `<div class="mx-auto flex min-h-[calc(100dvh-7.5rem)] max-w-[440px] flex-col justify-between">
+  <div>${inner}</div>
+  <div class="pb-2 pt-4 text-center text-xs text-fg/40">@${esc(me.bot_username || 'IbratliStudyBot')}</div></div>`;
+
+const row = (to, tone, ic, title, sub, id = '') => `<button class="tap flex w-full items-center gap-3.5 p-3.5 text-left" data-go="${to}">
+  <span class="ico-sm ${TONES[tone] || TONES.blue}">${icon(ic, 18)}</span><span class="min-w-0 flex-1"><span class="block text-[15px] font-semibold text-fg">${title}</span><span class="block truncate text-xs text-muted" ${id ? `id="${id}"` : ''}>${sub}</span></span>
   <span class="text-muted">${icon('chevron-right', 18)}</span></button>`;
 
-const actionCard = (to, tone, ic, title, sub) => `<button class="tile" data-go="${to}">
-  ${iconBox(ic, tone, 22)}<span><span class="block text-[15px] font-bold leading-tight">${title}</span><span class="mt-0.5 block text-xs leading-snug text-muted">${sub}</span></span></button>`;
+const actionCard = (to, tone, ic, title, sub, primary = false) => `<button class="tap act ${primary ? 'tile-primary' : ''}" data-go="${to}">
+  <span class="ico-sm ${TONES[tone] || TONES.blue}">${icon(ic, 18)}</span>
+  <span class="min-w-0"><span class="block text-[14px] font-bold leading-tight text-fg">${title}</span><span class="mt-0.5 block text-[11.5px] leading-snug text-muted">${sub}</span></span></button>`;
 
 const groupsChips = (me) => (me.groups.length ? `<div class="mt-6"><div class="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted">${icon('users-round', 14)} Guruhlarim</div>
   <div class="flex flex-wrap gap-2">${me.groups.map((g) => `<span class="badge b-muted !px-3 !py-1.5 !text-[13px]">${icon('school', 14)}${esc(g.name)}</span>`).join('')}</div></div>` : '');
@@ -47,7 +54,7 @@ async function studentHome(view, me) {
         <span class="min-w-0 flex-1"><span class="block truncate text-[15px] font-semibold">${esc(t.title)}</span>
           <span class="block truncate text-xs text-muted">${t.group ? esc(t.group) + ' · ' : ''}${t.deadline ? fmtDate(t.deadline) + (t.late ? ' · o\'tib ketgan' : ' gacha') : 'muddat belgilanmagan'}</span></span>
         <span class="text-muted">${icon('chevron-right', 18)}</span></button>`).join('')}</div></div>` : '';
-  view.innerHTML = `${header(me)}${hw}
+  view.innerHTML = wrap(`${header(me)}${hw}
     <div class="card mb-3 p-4">
       <div class="flex items-end justify-between">
         <div><div class="text-xs font-medium text-muted">O'rtacha natija</div>
@@ -67,37 +74,41 @@ async function studentHome(view, me) {
     <div class="card overflow-hidden"><button class="flex w-full items-center gap-3.5 p-3.5 text-left" data-go="results">
       ${iconBox('chart-column', 'emerald', 20)}<span class="min-w-0 flex-1"><span class="block text-[15px] font-semibold">Natijalarim</span><span class="block text-xs text-muted">Barcha yechgan testlar va tahlil</span></span>
       <span class="text-muted">${icon('chevron-right', 18)}</span></button></div>
-    ${groupsChips(me)}`;
+    ${groupsChips(me)}`, me);
   requestAnimationFrame(() => view.querySelectorAll('.bar > i[data-w]').forEach((el) => { el.style.width = `${el.dataset.w}%`; }));
   bindOtp(view, (code) => go(`solve/${code}`));
 }
 
 // ───────────── USTOZ ─────────────
 async function teacherHome(view, me) {
+  const sk = '<span class="skel inline-block h-7 w-10 rounded-lg align-middle"></span>';
+  const stat = (id, label, tone, ic) => `<div class="stat"><span class="ico-sm ${tone}">${icon(ic, 18)}</span>
+    <div class="mono mt-2.5 text-2xl font-bold leading-none tabular-nums text-fg" id="${id}">${sk}</div><div class="mt-1.5 text-[11px] font-medium leading-tight text-muted">${label}</div></div>`;
+  view.innerHTML = wrap(`${header(me)}
+    <div class="mb-2.5 grid grid-cols-3 gap-2.5">
+      ${stat('st-active', 'Faol testlar', 'bg-accent/15 text-accent', 'clipboard-list')}
+      ${stat('st-students', "Jami o'quvchilar", 'bg-ok/15 text-ok', 'users-round')}
+      ${stat('st-groups', 'Guruhlar', 'bg-gold/15 text-gold', 'school')}
+    </div>
+    <div class="mb-3 grid grid-cols-2 gap-2.5">
+      ${actionCard('create', 'blue', 'zap', 'Yangi test', "Javoblarni qo'lda belgilash", true)}
+      ${actionCard('import', 'amber', 'sparkles', 'AI / JSON import', 'Tayyor testni yuklash')}
+      ${actionCard('dashboard', 'emerald', 'chart-column', 'Guruh jurnali', 'Uyga vazifalar jadvali')}
+      ${actionCard('search', 'amber', 'search', "O'quvchi qidirish", 'Profil va natijalar')}
+    </div>
+    <div class="card divide-y divide-line overflow-hidden !rounded-2xl">
+      ${me.role === 'super_admin' ? row('users', 'rose', 'shield-check', 'Foydalanuvchilar', "Barcha o'quvchi va ustozlar · to'liq ma'lumot") : ''}
+      ${row('tests', 'blue', 'clipboard-list', 'Testlarim', 'natijalar va boshqaruv', 'nav-tests')}
+      ${row('solve', 'slate', 'key-round', 'Test yechish', "Kod orqali o'zingiz sinab ko'rish")}
+    </div>
+    ${groupsChips(me)}`, me);
   const [tests, groups] = await Promise.all([
     api('GET', '/tests/mine').catch(() => ({ tests: [] })),
     api('GET', '/groups').catch(() => ({ groups: [] })),
   ]);
-  const active = tests.tests.filter((t) => t.status === 'active').length;
-  const students = groups.groups.reduce((s, g) => s + (g.member_count || 0), 0);
-  const kpi = (v, label, tone, ic) => `<div class="kpi"><span class="ico mx-auto mb-2 ${tone}" style="width:36px;height:36px;border-radius:12px">${icon(ic, 18)}</span>
-    <div class="mono text-[22px] font-bold leading-none">${v}</div><div class="mt-1.5 text-[11px] font-medium leading-tight text-muted">${label}</div></div>`;
-  view.innerHTML = `${header(me)}
-    <div class="mb-3 grid grid-cols-3 gap-2.5">
-      ${kpi(active, 'Faol testlar', 'bg-accent/15 text-accent', 'clipboard-list')}
-      ${kpi(students, "Jami o'quvchilar", 'bg-ok/15 text-ok', 'users-round')}
-      ${kpi(groups.groups.length, 'Guruhlar', 'bg-gold/15 text-gold', 'school')}
-    </div>
-    <div class="mb-3 grid grid-cols-2 gap-3">
-      ${actionCard('create', 'blue', 'zap', 'Yangi test', "Javoblarni qo'lda belgilash")}
-      ${actionCard('import', 'violet', 'sparkles', 'AI / JSON import', 'Tayyor testni yuklash')}
-      ${actionCard('dashboard', 'emerald', 'chart-column', 'Guruh jurnali', 'Uyga vazifalar jadvali')}
-      ${actionCard('search', 'amber', 'search', "O'quvchi qidirish", 'Profil va natijalar')}
-    </div>
-    <div class="card divide-y divide-line overflow-hidden">
-      ${me.role === 'super_admin' ? row('users', 'rose', 'shield-check', 'Foydalanuvchilar', "Barcha o'quvchi va ustozlar · to'liq ma'lumot") : ''}
-      ${row('tests', 'sky', 'clipboard-list', 'Testlarim', `${tests.tests.length} ta test · natijalar va boshqaruv`)}
-      ${row('solve', 'slate', 'key-round', 'Test yechish', 'Kod orqali o\'zingiz sinab ko\'rish')}
-    </div>
-    ${groupsChips(me)}`;
+  const set = (id, html) => { const el = document.getElementById(id); if (el) el.innerHTML = html; };
+  set('st-active', String(tests.tests.filter((t) => t.status === 'active').length));
+  set('st-students', String(groups.groups.reduce((a, g) => a + (g.member_count || 0), 0)));
+  set('st-groups', String(groups.groups.length));
+  set('nav-tests', `${tests.tests.length} ta test · natijalar va boshqaruv`);
 }

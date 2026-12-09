@@ -2,15 +2,16 @@
    Mavzu <html data-theme="dark|light"> (js/theme-boot.js — Telegram colorScheme/themeParams dan).
    Ranglar "R G B" ko'rinishida — Tailwind `bg-card/50` kabi shaffoflik ishlashi uchun. */
 :root {
-  /* Ibratli Study: to'q bordo + laym-yashil + oltin */
-  --bg: 33 5 9; --card: 56 10 15; --card2: 76 16 22; --input: 33 5 9;
-  --fg: 250 243 230; --muted: 196 166 150;
-  --accent: 143 210 58; --onaccent: 32 5 8;
-  --gold: 232 183 41;
-  --ok: 127 214 74; --bad: 255 107 107; --warn: 232 183 41;
-  --line: rgba(232, 183, 41, .13); --line-strong: rgba(232, 183, 41, .26);
-  --shadow: none; --shadow-pop: 0 18px 50px rgba(0, 0, 0, .6);
-  --skel-a: rgba(232, 183, 41, .06); --skel-b: rgba(232, 183, 41, .13);
+  /* Ibratli Study: chuqur bordo-espresso fon, laym-yashil urg'u, amber/oltin ikkinchi darajali */
+  --bg: 24 6 8; --card: 38 11 14; --card2: 54 19 23; --input: 24 6 8;
+  --fg: 255 255 255; --muted: 160 150 150;
+  --accent: 132 204 22; --onaccent: 24 6 8;
+  --gold: 234 179 8;
+  --ok: 118 185 71; --bad: 248 113 113; --warn: 234 179 8;
+  --line: rgba(255, 255, 255, .07); --line-strong: rgba(255, 255, 255, .14); --line-top: rgba(255, 255, 255, .14);
+  --shadow: inset 0 1px 0 rgba(255, 255, 255, .04), 0 10px 22px -14px rgba(0, 0, 0, .75);
+  --shadow-pop: 0 18px 50px rgba(0, 0, 0, .6);
+  --skel-a: rgba(255, 255, 255, .05); --skel-b: rgba(255, 255, 255, .11);
   color-scheme: dark;
 }
 :root[data-theme="light"] {
@@ -19,7 +20,7 @@
   --accent: 138 16 24; --onaccent: 255 255 255;
   --gold: 196 140 0;
   --ok: 84 152 24; --bad: 205 32 44; --warn: 190 134 0;
-  --line: rgba(110, 20, 28, .09); --line-strong: rgba(110, 20, 28, .18);
+  --line: rgba(110, 20, 28, .09); --line-strong: rgba(110, 20, 28, .18); --line-top: rgba(110, 20, 28, .09);
   --shadow: 0 1px 2px rgba(80, 10, 16, .05), 0 6px 20px rgba(80, 10, 16, .06);
   --shadow-pop: 0 18px 50px rgba(80, 10, 16, .2);
   --skel-a: rgba(110, 20, 28, .06); --skel-b: rgba(110, 20, 28, .12);
@@ -27,7 +28,9 @@
 }
 
 html, body { background: rgb(var(--bg)); }
-body { background-image: radial-gradient(900px 420px at 50% -120px, rgb(var(--gold) / .13), transparent 70%); background-repeat: no-repeat; }
+body { background-image: radial-gradient(900px 420px at 50% -140px, rgb(var(--accent) / .06), transparent 70%); background-repeat: no-repeat; }
+/* Telegram Mini App kabi toza ko'rinish: brauzer scroll-barlari yashirin */
+html { scrollbar-width: none; } html::-webkit-scrollbar { display: none; }
 :root[data-theme="light"] body { background-image: radial-gradient(900px 420px at 50% -140px, rgb(var(--accent) / .07), transparent 70%); }
 body { color: rgb(var(--fg)); font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
        -webkit-tap-highlight-color: transparent; overscroll-behavior-y: none; letter-spacing: 0; font-weight: 450; }
@@ -49,7 +52,7 @@ button { touch-action: manipulation; font-family: inherit; }
 .skel { border-radius: 14px; background: linear-gradient(90deg, var(--skel-a) 20%, var(--skel-b) 40%, var(--skel-a) 60%); background-size: 200% 100%; animation: shimmer 1.4s linear infinite; }
 
 /* ═══════════ Kartalar ═══════════ */
-.card { background: rgb(var(--card)); border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--shadow); }
+.card { background: rgb(var(--card)); border: 1px solid var(--line); border-top-color: var(--line-top); border-radius: 20px; box-shadow: var(--shadow); }
 .card-soft { background: rgb(var(--card2)); border-radius: 16px; }
 .divider { border-color: var(--line); }
 
@@ -113,7 +116,7 @@ select.input { appearance: none; background-image: none; }
 .seg { display: flex; padding: 4px; gap: 4px; border-radius: 16px; background: rgb(var(--card2)); }
 .seg button { flex: 1; min-height: 46px; border-radius: 12px; font-weight: 550; font-size: .875rem; color: rgb(var(--muted)); display: inline-flex; align-items: center; justify-content: center; gap: .4rem; transition: all .15s; }
 .seg button.on { background: rgb(var(--card)); color: rgb(var(--fg)); box-shadow: 0 1px 3px rgba(0,0,0,.18); }
-.tile { background: rgb(var(--card)); border: 1px solid var(--line); border-radius: 20px; padding: 1rem; text-align: left; display: flex; flex-direction: column; gap: .75rem;
+.tile { background: rgb(var(--card)); border: 1px solid var(--line); border-top-color: var(--line-top); border-radius: 20px; padding: 1rem; text-align: left; display: flex; flex-direction: column; gap: .75rem;
         box-shadow: var(--shadow); transition: transform .12s; min-height: 118px; }
 .ico { width: 44px; height: 44px; border-radius: 14px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
 
@@ -125,7 +128,7 @@ select.input { appearance: none; background-image: none; }
 .bar { height: 8px; border-radius: 999px; background: rgb(var(--fg) / .08); overflow: hidden; }
 .bar > i { display: block; height: 100%; border-radius: 999px; transition: width .7s cubic-bezier(.2, .7, .2, 1); }
 .avatar { flex: none; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; letter-spacing: .02em; }
-.kpi { background: rgb(var(--card)); border: 1px solid var(--line); border-radius: 18px; padding: .8rem .6rem; text-align: center; box-shadow: var(--shadow); }
+.kpi { background: rgb(var(--card)); border: 1px solid var(--line); border-top-color: var(--line-top); border-radius: 18px; padding: .8rem .6rem; text-align: center; box-shadow: var(--shadow); }
 .medal { width: 32px; height: 32px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; flex: none; }
 .m1 { background: linear-gradient(135deg, #fde68a, #f59e0b); color: #7c4a03; } .m2 { background: linear-gradient(135deg, #f3f4f6, #9ca3af); color: #374151; }
 .m3 { background: linear-gradient(135deg, #fdba74, #c2410c); color: #4a1d05; }
@@ -189,3 +192,18 @@ select.input { appearance: none; background-image: none; }
 .spinner { width: 24px; height: 24px; border-radius: 50%; border: 3px solid rgb(var(--fg) / .12); border-top-color: rgb(var(--accent)); animation: spin .8s linear infinite; }
 #confetti { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 70; }
 .illus { color: rgb(var(--accent)); }
+
+
+/* ═══════════ Bosh sahifa (Ibratli Study dashboard) ═══════════ */
+.ico .ic { stroke-width: 1.75; }
+.tap { cursor: pointer; transition: transform .15s, background .15s, border-color .15s; }
+.tap:active { transform: scale(.98); }
+.stat { background: rgb(var(--card)); border: 1px solid var(--line); border-top-color: var(--line-top); border-radius: 18px; padding: .75rem; box-shadow: var(--shadow); }
+.act { display: flex; align-items: center; gap: .75rem; text-align: left; padding: .875rem; border-radius: 16px; min-height: 76px;
+       background: rgb(var(--card)); border: 1px solid var(--line); border-top-color: var(--line-top); box-shadow: var(--shadow); }
+.ico-sm { width: 36px; height: 36px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+/* Asosiy amal kartasi: yashil tusli shisha gradient + yashil porlash */
+.act.tile-primary, .tile-primary { background: linear-gradient(135deg, #192A17, #1D1811); border-color: rgba(118, 185, 71, .5); border-top-color: rgba(118, 185, 71, .65);
+                box-shadow: 0 0 24px -6px rgba(118, 185, 71, .3), inset 0 1px 0 rgba(255, 255, 255, .05); }
+:root[data-theme="light"] .act.tile-primary { background: linear-gradient(135deg, #F1F8E4, #FFFFFF); border-color: rgba(84, 152, 24, .4);
+                box-shadow: 0 6px 20px -8px rgba(84, 152, 24, .35); }

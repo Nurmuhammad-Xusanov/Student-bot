@@ -19,7 +19,7 @@
     root.setAttribute('data-theme', scheme);
     if (inTg) {
       try {
-        var bg = scheme === 'light' ? '#FCF7F0' : '#210509';
+        var bg = scheme === 'light' ? '#FCF7F0' : '#180608';
         tg.setHeaderColor(bg); tg.setBackgroundColor(bg); tg.setBottomBarColor && tg.setBottomBarColor(bg);
       } catch (e) { /* eski klient */ }
     }
