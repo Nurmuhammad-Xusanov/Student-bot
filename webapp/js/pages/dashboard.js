@@ -58,12 +58,14 @@ export default async function dashboard(view, gid) {
   };
 
   // Guruhni boshqarish: o'quvchini chiqarish va guruhni o'chirish
+  const norm = (n) => n.toLowerCase().split(/\s+/).filter(Boolean).join(' ');
+  const dupNames = (() => { const c = {}; m.students.forEach((x) => { c[norm(x.name)] = (c[norm(x.name)] || 0) + 1; }); return new Set(Object.keys(c).filter((k) => c[k] > 1)); })();
   const manage = () => `<details class="card mb-3 px-4 py-3"><summary class="flex cursor-pointer list-none items-center justify-between text-sm font-semibold">
       <span class="flex items-center gap-2">${icon('settings', 16)} Guruhni boshqarish</span><span class="text-muted">${icon('chevron-down', 16)}</span></summary>
     <div class="mt-3 border-t border-line pt-3">
       ${m.students.length ? `<div class="mb-1 text-xs font-semibold uppercase tracking-wider text-muted">O'quvchilarni chiqarish</div>
         <div class="mb-3">${[...m.students].sort((a, b) => a.name.localeCompare(b.name)).map((s) => `<div class="flex items-center gap-3 border-b border-line py-1.5 last:border-0">
-          <span class="min-w-0 flex-1 truncate text-sm">${esc(s.name)}</span>
+          <span class="min-w-0 flex-1 truncate text-sm">${esc(s.name)}${dupNames.has(norm(s.name)) ? ` <span class="badge b-warn !text-[10px]" title="Guruhda bir xil ismli o'quvchi bor">takror ism</span>` : ''}<span class="mono ml-1.5 text-[10px] text-muted">${s.id}</span></span>
           <button class="btn btn-ghost btn-sm shrink-0 !text-bad" data-a="kick" data-sid="${s.id}" data-name="${esc(s.name)}">${icon('user-x', 16)}<span>Chiqarish</span></button></div>`).join('')}</div>` : ''}
       <button class="btn btn-danger w-full" data-a="delgroup">${icon('trash-2', 18)} Guruhni o'chirish</button>
       <div class="mt-2 text-center text-xs text-muted">Testlar va natijalar saqlanib qoladi, havola ishlamay qoladi.</div>

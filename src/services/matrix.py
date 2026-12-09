@@ -29,13 +29,24 @@ def _is_open(test: dict, now) -> bool:
 def _test_brief(t: dict) -> dict:
     return {"id": t["id"], "code": t["code"], "title": t["title"], "total": t["question_count"],
             "deadline": t["deadline"].isoformat() if t.get("deadline") else None, "status": t["status"],
-            "created_at": t["created_at"].isoformat() if t.get("created_at") else None}
+            "created_at": t["created_at"].isoformat() if t.get("created_at") else None,
+            "max_attempts": max(1, min(3, int(t.get("max_attempts") or 1)))}
+
+
+def _duration_s(sub: dict) -> int | None:
+    """Testni boshlashdan topshirishgacha sarflangan vaqt (soniya); boshlanish yozuvi bo'lmasa (bot orqali) — None."""
+    st, end = sub.get("started_at"), sub.get("submitted_at")
+    return max(0, int((end - st).total_seconds())) if st and end else None
 
 
 def _cell(sub: dict) -> dict:
     return {"status": "done", "score": round(sub["correct"] + (sub.get("bonus") or 0), 2),
             "total": sub["total"], "percent": sub["percent"], "late": bool(sub.get("is_late")),
-            "submitted_at": sub["submitted_at"].isoformat()}
+            "submitted_at": sub["submitted_at"].isoformat(),
+            "started_at": sub["started_at"].isoformat() if sub.get("started_at") else None,
+            "duration_s": _duration_s(sub), "attempts": int(sub.get("attempts_used", 1)),
+            "attempt_percents": [h["percent"] for h in (sub.get("history") or [])],
+            "source": sub.get("source")}
 
 
 async def build_matrix(group: dict) -> dict:

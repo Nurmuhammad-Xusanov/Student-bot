@@ -441,8 +441,9 @@ def submission_id(tid: str, uid: int) -> str:
 
 
 def _hist(sub: dict, no: int) -> dict:
+    st, end = sub.get("started_at"), sub.get("submitted_at")
     return {"no": no, "percent": sub["percent"], "correct": sub["correct"], "total": sub["total"],
-            "submitted_at": sub["submitted_at"]}
+            "submitted_at": end, "duration_s": max(0, int((end - st).total_seconds())) if st and end else None}
 
 
 _BEST_FIELDS = ("answers", "wrong", "correct", "total", "percent", "submitted_at", "is_late", "source", "started_at")

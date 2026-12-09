@@ -14,10 +14,11 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder
 from src.bot import copy
 from src.bot.filters import TEXT_INPUT
 from src.bot.handlers.common import show_test_intro
-from src.bot.keyboards import GroupCb, main_menu, webapp_button
+from src.bot.keyboards import GroupCb, main_menu, webapp_button, webapp_kb
 from src.bot.states import Reg
 from src.db import repo
 from src.services import overview
+from src.services.messaging import send_safe
 from src.services.roles import ROLE_LABELS, SUPER_ADMIN, TEACHER, effective_role, is_teacher
 from src.services.texts import fmt_dt
 
@@ -140,8 +141,30 @@ async def _join_group(msg: Message, code: str, user: dict, role: str) -> None:
         await msg.answer(f"ℹ️ Siz allaqachon <b>{esc(group['name'])}</b> guruhi a'zosisiz.")
     else:
         await msg.answer(f"✅ Siz <b>{esc(group['name'])}</b> guruhiga qo'shildingiz!")
+        await _warn_duplicate_name(msg, group, user)
     if not is_teacher(role):
         await send_overview(msg, msg.from_user.id, role)   # guruhda allaqachon berilgan uyga vazifalar bo'lsa — darhol ko'rinadi
+
+
+def _norm(name: str) -> str:
+    return " ".join((name or "").lower().split())
+
+
+async def _warn_duplicate_name(msg: Message, group: dict, user: dict) -> None:
+    """Guruhda bir xil ismli boshqa a'zo bor bo'lsa — ustozni ogohlantiradi (bir kishi ikki akkaunt bilan kirgan bo'lishi mumkin)."""
+    me = msg.from_user.id
+    same = [(u, m) for u, m in (group.get("members") or {}).items()
+            if int(u) != me and _norm(m.get("name")) == _norm(user["full_name"])]
+    if not same:
+        return
+    ids = ", ".join(f"<code>{u}</code>" for u, _ in same)
+    await send_safe(msg.bot, group["owner_id"], "\n".join([
+        "⚠️ <b>Guruhda bir xil ismli o'quvchi bor</b>",
+        f"<blockquote>👥 {esc(group['name'])}\n👤 <b>{esc(user['full_name'])}</b>\n"
+        f"Yangi akkaunt: <code>{me}</code>\nOldingi akkaunt: {ids}</blockquote>",
+        "Bu bir kishi ikkinchi akkaunt bilan kirgan bo'lishi mumkin, yoki ismdosh ikki o'quvchi. "
+        "Agar bir kishi bo'lsa, ortiqchasini <b>Guruh jurnali → Guruhni boshqarish → Chiqarish</b> orqali olib tashlang.",
+    ]), reply_markup=webapp_kb("📊 Guruh jurnali", f"dashboard/{group['id']}"))
 
 
 async def _redeem_teacher(msg: Message, token: str, role: str) -> None:

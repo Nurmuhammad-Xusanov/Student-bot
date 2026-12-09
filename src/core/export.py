@@ -1,21 +1,80 @@
-"""Guruh matritsasini CSV / XLSX faylga aylantirish."""
+"""Guruh jurnalini CSV / XLSX faylga aylantirish — to'liq ma'lumot bilan: ball, topshirilgan vaqt,
+sarflangan vaqt, urinishlar soni (Mini App'dagi jurnal bilan bir xil)."""
 from __future__ import annotations
 
 import csv
 import io
+from datetime import datetime
+
+from src.config import get_settings
+
+DETAIL_HEAD = ["№", "O'quvchi", "Test", "Kod", "Turi", "Holat", "Ball", "Jami", "Foiz %", "Topshirilgan sana",
+               "Topshirilgan vaqt", "Sarflangan vaqt", "Sarflangan (daqiqa)", "Urinishlar", "Urinishlar natijasi %",
+               "Kechikkan", "Manba", "Muddat"]
 
 
+def _dt(iso: str | None) -> datetime | None:
+    return datetime.fromisoformat(iso).astimezone(get_settings().tz) if iso else None
 
-def _rows(matrix: dict) -> tuple[list[str], list[list]]:
+
+def fmt_duration(sec: int | None) -> str:
+    if sec is None:
+        return "—"
+    h, rem = divmod(sec, 3600)
+    m, s = divmod(rem, 60)
+    return (f"{h} soat " if h else "") + (f"{m} daq " if h or m else "") + f"{s} s"
+
+
+def _status(c: dict | None) -> str:
+    return {"done": "Topshirgan", "pending": "Kutilmoqda", "missing": "Bajarilmagan", "na": "Yechmagan"}.get((c or {}).get("status"), "Bajarilmagan")
+
+
+def detail_rows(matrix: dict) -> list[list]:
+    """Har bir (o'quvchi × test) uchun bitta qator."""
     tests = matrix["tests"]
-    header = ["№", "O'quvchi", "Bajarilgan", "O'rtacha %"] + [f"#{t['code']} {t['title']}" + ("" if t.get("homework", True) else " (qo'shimcha)") for t in tests]
     rows = []
     for i, st in enumerate(matrix["students"], 1):
-        row = [i, st["name"], f"{st['done']}/{st['assigned']}", st["avg"] if st["avg"] is not None else ""]
+        for t in tests:
+            c = st["cells"].get(t["id"]) or {"status": "missing"}
+            if c["status"] == "na":
+                continue   # qo'shimcha (uyga vazifa bo'lmagan) testni yechmagan — jadvalni to'ldirmaymiz
+            at = _dt(c.get("submitted_at"))
+            dl = _dt(t.get("deadline"))
+            mx = t.get("max_attempts", 1)
+            done = c["status"] == "done"
+            rows.append([
+                i, st["name"], t["title"], t["code"], "Uyga vazifa" if t.get("homework", True) else "Qo'shimcha test",
+                _status(c) + (" (kechikkan)" if done and c.get("late") else ""),
+                c["score"] if done else "", c["total"] if done else t["total"], c["percent"] if done else "",
+                at.strftime("%Y-%m-%d") if at else "", at.strftime("%H:%M:%S") if at else "",
+                fmt_duration(c.get("duration_s")) if done else "",
+                round(c["duration_s"] / 60, 1) if done and c.get("duration_s") is not None else "",
+                f"{c['attempts']}/{mx}" if done else f"0/{mx}",
+                ", ".join(f"{p:g}" for p in c.get("attempt_percents") or []) if done else "",
+                "Ha" if done and c.get("late") else "", (c.get("source") or "").replace("webapp", "Mini App").replace("bot_text", "Bot matni") if done else "",
+                dl.strftime("%Y-%m-%d %H:%M") if dl else "",
+            ])
+    return rows
+
+
+def summary_rows(matrix: dict) -> tuple[list[str], list[list]]:
+    """Guruh jurnali: har o'quvchi uchun bitta qator + har test uchun ustun."""
+    tests = matrix["tests"]
+    head = ["№", "O'quvchi", "Bajarilgan", "Bajarilmagan", "O'rtacha %", "Jami urinishlar", "O'rtacha sarflangan vaqt",
+            "Oxirgi faollik"] + [f"#{t['code']} {t['title']}" + ("" if t.get("homework", True) else " (qo'shimcha)") for t in tests]
+    rows = []
+    for i, st in enumerate(matrix["students"], 1):
+        done_cells = [c for c in st["cells"].values() if c.get("status") == "done"]
+        durs = [c["duration_s"] for c in done_cells if c.get("duration_s") is not None]
+        last = max((c["submitted_at"] for c in done_cells), default=None)
+        row = [i, st["name"], f"{st['done']}/{st['assigned']}", st["missing"], st["avg"] if st["avg"] is not None else "",
+               sum(c["attempts"] for c in done_cells), fmt_duration(round(sum(durs) / len(durs))) if durs else "—",
+               _dt(last).strftime("%Y-%m-%d %H:%M") if last else "—"]
         for t in tests:
             c = st["cells"].get(t["id"])
             if c and c["status"] == "done":
-                row.append(f"{c['score']}/{c['total']} ({c['percent']}%)" + (" kech" if c.get("late") else ""))
+                extra = f" · {c['attempts']} urinish" if c["attempts"] > 1 else ""
+                row.append(f"{c['score']}/{c['total']} ({c['percent']}%)" + (" kech" if c.get("late") else "") + extra)
             elif c and c["status"] == "pending":
                 row.append("Kutilmoqda")
             elif c and c["status"] == "na":
@@ -23,47 +82,64 @@ def _rows(matrix: dict) -> tuple[list[str], list[list]]:
             else:
                 row.append("Bajarilmagan")
         rows.append(row)
-    return header, rows
+    return head, rows
 
 
 def to_csv(matrix: dict) -> bytes:
-    header, rows = _rows(matrix)
     buf = io.StringIO()
     w = csv.writer(buf, delimiter=";")  # Excel (UZ/RU lokal) ";" ni ustun ajratuvchi sifatida kutadi
-    w.writerow(header)
-    w.writerows(rows)
-    return ("﻿" + buf.getvalue()).encode("utf-8")  # BOM — Excel UTF-8 ni to'g'ri o'qishi uchun
+    w.writerow(DETAIL_HEAD)
+    w.writerows(detail_rows(matrix))
+    return ("\ufeff" + buf.getvalue()).encode("utf-8")  # BOM — Excel UTF-8 ni to'g'ri o'qishi uchun
 
 
 def to_xlsx(matrix: dict) -> bytes:
     from openpyxl import Workbook  # lazy: faqat Excel eksportda kerak (sovuq ishga tushish tezroq bo'lsin)
     from openpyxl.styles import Alignment, Font, PatternFill
     from openpyxl.utils import get_column_letter
-    header, rows = _rows(matrix)
+
+    head_fill = PatternFill("solid", fgColor="5A0A10")      # Ibratli Study: to'q bordo
+    green, lime, red, grey, gold = (PatternFill("solid", fgColor=x) for x in ("D9F2C2", "EEF7DC", "F8D3D6", "ECE7E1", "FBE9B0"))
+
+    def style(ws, head_len: int, widths: dict[int, int], freeze: str) -> None:
+        for c in ws[1]:
+            c.font = Font(bold=True, color="FFFFFF")
+            c.fill = head_fill
+            c.alignment = Alignment(wrap_text=True, vertical="center", horizontal="center")
+        ws.row_dimensions[1].height = 34
+        for i in range(1, head_len + 1):
+            ws.column_dimensions[get_column_letter(i)].width = widths.get(i, 16)
+        ws.freeze_panes = freeze
+        ws.auto_filter.ref = ws.dimensions
+
     wb = Workbook()
+    # 1) Jurnal
     ws = wb.active
-    ws.title = (matrix["group"]["name"] or "Guruh")[:31]
-    ws.append(header)
+    ws.title = "Jurnal"
+    head, rows = summary_rows(matrix)
+    ws.append(head)
     for r in rows:
         ws.append(r)
-    bold = Font(bold=True, color="FFFFFF")
-    for c in ws[1]:
-        c.font = bold
-        c.fill = PatternFill("solid", fgColor="1F2937")
-        c.alignment = Alignment(wrap_text=True, vertical="center")
-    green, red, grey = (PatternFill("solid", fgColor=x) for x in ("C6F6D5", "FED7D7", "E5E7EB"))
-    for row in ws.iter_rows(min_row=2, min_col=5):
+    for row in ws.iter_rows(min_row=2, min_col=9):
         for c in row:
             v = str(c.value or "")
             if v:
                 c.fill = red if v == "Bajarilmagan" else grey if v == "Kutilmoqda" else green
-    ws.column_dimensions["A"].width = 5
-    ws.column_dimensions["B"].width = 28
-    ws.column_dimensions["C"].width = 12
-    ws.column_dimensions["D"].width = 12
-    for i in range(5, len(header) + 1):
-        ws.column_dimensions[get_column_letter(i)].width = 18
-    ws.freeze_panes = "C2"
+    style(ws, len(head), {1: 5, 2: 28, 3: 12, 4: 13, 5: 11, 6: 12, 7: 20, 8: 18, **{i: 24 for i in range(9, len(head) + 1)}}, "C2")
+
+    # 2) Natijalar (batafsil)
+    wd = wb.create_sheet("Natijalar")
+    wd.append(DETAIL_HEAD)
+    for r in detail_rows(matrix):
+        wd.append(r)
+    for row in wd.iter_rows(min_row=2):
+        st = str(row[5].value or "")
+        fill = red if st.startswith("Bajarilmagan") else grey if st.startswith("Kutilmoqda") else gold if "kechikkan" in st else (green if (row[8].value or 0) >= 60 else lime)
+        row[5].fill = fill
+        if isinstance(row[8].value, (int, float)):
+            row[8].fill = green if row[8].value >= 60 else lime if row[8].value >= 40 else red
+    style(wd, len(DETAIL_HEAD), {1: 5, 2: 28, 3: 28, 4: 11, 5: 15, 6: 22, 7: 8, 8: 8, 9: 9, 10: 15, 11: 15, 12: 18, 13: 14, 14: 11, 15: 20, 16: 11, 17: 12, 18: 17}, "C2")
+
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
