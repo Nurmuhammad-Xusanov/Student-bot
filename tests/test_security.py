@@ -199,3 +199,67 @@ def test_redis_env_aliases(monkeypatch):
         assert cfg.get_settings().redis_url == "https://up.example"   # to'g'ridan-to'g'ri nom ustun
     finally:
         cfg.get_settings.cache_clear()
+
+
+def test_telegram_session_retries_connect_errors():
+    """Ulanish bosqichidagi uzilish (Connection reset) — qayta uriniladi; boshqa tarmoq xatolari — yo'q."""
+    import asyncio
+    from unittest.mock import patch
+    from aiogram.client.session.aiohttp import AiohttpSession
+    from aiogram.exceptions import TelegramNetworkError
+    from aiohttp import ClientConnectorError
+    from src.bot import session as sess
+
+    class Method:
+        pass
+
+    def connect_err():
+        try:
+            raise ClientConnectorError.__new__(ClientConnectorError)
+        except ClientConnectorError as inner:
+            try:
+                raise TelegramNetworkError(method=Method(), message="ClientConnectorError: Connection reset by peer") from inner
+            except TelegramNetworkError as e:
+                return e
+
+    calls = {"n": 0}
+
+    async def flaky(self, bot, method, timeout=None):
+        calls["n"] += 1
+        if calls["n"] < 3:
+            raise connect_err()
+        return "ok"
+
+    real_sleep = asyncio.sleep
+
+    async def run(fn):
+        with patch.object(AiohttpSession, "make_request", fn), patch.object(sess.asyncio, "sleep", lambda s: real_sleep(0)):
+            return await sess.RetrySession().make_request(None, Method())
+
+    assert asyncio.run(run(flaky)) == "ok" and calls["n"] == 3              # 2 marta uzildi, 3-sida o'tdi
+
+    calls["n"] = 0
+
+    async def timeout_err(self, bot, method, timeout=None):
+        calls["n"] += 1
+        raise TelegramNetworkError(method=Method(), message="Request timeout error")
+
+    try:
+        asyncio.run(run(timeout_err))
+        raise AssertionError("timeout qayta urinmasligi kerak")
+    except TelegramNetworkError:
+        pass
+    assert calls["n"] == 1                                                   # javob kutishdagi xato — qayta yuborilmaydi
+
+    calls["n"] = 0
+
+    async def always(self, bot, method, timeout=None):
+        calls["n"] += 1
+        raise connect_err()
+
+    try:
+        asyncio.run(run(always))
+        raise AssertionError("limitdan keyin xato ko'tarilishi kerak")
+    except TelegramNetworkError:
+        pass
+    assert calls["n"] == sess.RETRIES

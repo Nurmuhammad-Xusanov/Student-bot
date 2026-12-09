@@ -14,6 +14,7 @@ from aiogram.types import ErrorEvent
 from src.bot.fsm_storage import FirestoreStorage
 from src.bot.handlers import admin, groups, help as help_handlers, settings, start, student, teacher_tests
 from src.bot.middlewares import UserMiddleware
+from src.bot.session import RetrySession
 from src.config import get_settings
 from src.services.alerts import alert_admin
 
@@ -51,8 +52,8 @@ dp = _build_dispatcher()
 
 
 def make_bot() -> Bot:
-    return Bot(get_settings().bot_token, default=DefaultBotProperties(parse_mode=ParseMode.HTML,
-                                                                      link_preview_is_disabled=True))
+    return Bot(get_settings().bot_token, session=RetrySession(),
+               default=DefaultBotProperties(parse_mode=ParseMode.HTML, link_preview_is_disabled=True))
 
 
 @asynccontextmanager
