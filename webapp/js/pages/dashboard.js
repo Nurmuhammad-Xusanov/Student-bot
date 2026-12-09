@@ -1,5 +1,5 @@
 // Guruh jurnali: ikki rejim — Kartalar (telefon uchun) va Jadval (to'liq matritsa) + eksport.
-import { $, api, esc, fmtDate, fmtNum, go, haptic, pageHeader, pctClass, toast } from '../core.js';
+import { $, api, confirmDialog, esc, fmtDate, fmtNum, go, haptic, pageHeader, pctClass, toast } from '../core.js';
 import { avatar, emptyState, icon, iconBox, pctTone } from '../ui.js';
 
 const SORTS = [['name', 'Ism'], ['avg', "O'rtacha %"], ['missing', 'Bajarilmagan']];
@@ -57,6 +57,18 @@ export default async function dashboard(view, gid) {
     </button>`;
   };
 
+  // Guruhni boshqarish: o'quvchini chiqarish va guruhni o'chirish
+  const manage = () => `<details class="card mb-3 px-4 py-3"><summary class="flex cursor-pointer list-none items-center justify-between text-sm font-semibold">
+      <span class="flex items-center gap-2">${icon('settings', 16)} Guruhni boshqarish</span><span class="text-muted">${icon('chevron-down', 16)}</span></summary>
+    <div class="mt-3 border-t border-line pt-3">
+      ${m.students.length ? `<div class="mb-1 text-xs font-semibold uppercase tracking-wider text-muted">O'quvchilarni chiqarish</div>
+        <div class="mb-3">${[...m.students].sort((a, b) => a.name.localeCompare(b.name)).map((s) => `<div class="flex items-center gap-3 border-b border-line py-1.5 last:border-0">
+          <span class="min-w-0 flex-1 truncate text-sm">${esc(s.name)}</span>
+          <button class="btn btn-ghost btn-sm shrink-0 !text-bad" data-a="kick" data-sid="${s.id}" data-name="${esc(s.name)}">${icon('user-x', 16)}<span>Chiqarish</span></button></div>`).join('')}</div>` : ''}
+      <button class="btn btn-danger w-full" data-a="delgroup">${icon('trash-2', 18)} Guruhni o'chirish</button>
+      <div class="mt-2 text-center text-xs text-muted">Testlar va natijalar saqlanib qoladi, havola ishlamay qoladi.</div>
+    </div></details>`;
+
   const legend = () => (m.tests.length ? `<details class="card mb-3 px-4 py-3"><summary class="flex cursor-pointer list-none items-center justify-between text-sm font-semibold">
       <span class="flex items-center gap-2">${icon('list', 16)} Testlar ro'yxati (${m.tests.length})</span><span class="text-muted">${icon('chevron-down', 16)}</span></summary>
     <div class="mt-3 space-y-2 border-t border-line pt-3">${m.tests.map((t) => `<button class="flex min-h-[46px] w-full items-center gap-2.5 text-left text-sm" data-go="test/${t.id}">
@@ -98,6 +110,7 @@ export default async function dashboard(view, gid) {
         </div>
       </div>
 
+      ${manage()}
       ${!m.students.length ? emptyState({ art: 'group', title: "Guruhda hali o'quvchi yo'q", text: "Taklif havolasini o'quvchilarga yuboring — ular bosganda avtomatik qo'shiladi.",
           cta: `<button class="btn btn-primary" data-copy="${esc(group.invite_link)}">${icon('link', 18)}<span>Havolani nusxalash</span></button>` })
         : `${!totalHw ? `<div class="card mb-3 flex items-center gap-3 p-3.5 text-sm">${iconBox('clipboard-list', 'amber', 20)}
@@ -118,6 +131,19 @@ export default async function dashboard(view, gid) {
     if (so) { sort = so.dataset.sort; render(); return; }
     const a = e.target.closest('[data-a]')?.dataset.a;
     if (a === 'new') { newOpen = !newOpen; render(); $('#ng-name', view)?.focus(); }
+    if (a === 'kick') {
+      const btn = e.target.closest('[data-a="kick"]');
+      if (!await confirmDialog(`${btn.dataset.name} guruhdan chiqarilsinmi?`)) return;
+      try { await api('DELETE', `/groups/${group.id}/members/${btn.dataset.sid}`); haptic('success'); toast('Guruhdan chiqarildi', 'ok'); go(`dashboard/${group.id}`, { replace: true }); }
+      catch (err) { haptic('error'); toast(err.message, 'bad'); }
+      return;
+    }
+    if (a === 'delgroup') {
+      if (!await confirmDialog(`«${group.name}» guruhi o'chirilsinmi? A'zolar chiqariladi, havola ishlamaydi. Natijalar saqlanadi.`)) return;
+      try { await api('DELETE', `/groups/${group.id}`); haptic('success'); toast("Guruh o'chirildi", 'ok'); go('dashboard', { replace: true }); }
+      catch (err) { haptic('error'); toast(err.message, 'bad'); }
+      return;
+    }
     if (a === 'xlsx' || a === 'csv') {
       toast('Fayl tayyorlanmoqda...');
       try {

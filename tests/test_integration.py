@@ -748,3 +748,30 @@ def test_pdf_report(env, api):
     assert api("POST", f"/api/tests/{t['id']}/report", STUDENT).status_code == 403
     feed(env, cb_update(TEACHER, f"t:pdf:{t['id']}:0"))
     assert any(c["method"] == "SendDocument" for c in s.calls[-3:])
+
+
+def test_delete_group_and_kick_member(env, api):
+    """Ustoz guruhni o'chiradi (yumshoq) va o'quvchini chiqaradi; begona ustoz — mumkin emas."""
+    from src.db import repo
+    _, _, s = env
+    run = asyncio.run
+    g = run(repo.create_group(TEACHER, "O'chiriladigan guruh"))
+    a, b = 111, 112
+    for uid, nm in ((a, "Birinchi Azo"), (b, "Ikkinchi Azo")):
+        register(env, uid, nm)
+        run(repo.add_member(g["id"], uid, nm))
+    gid = g["id"]
+    assert api("DELETE", f"/api/groups/{gid}", TEACHER2).status_code == 404      # begona ustoz
+    assert api("DELETE", f"/api/groups/{gid}", STUDENT).status_code == 403
+    # a'zoni chiqarish
+    assert api("DELETE", f"/api/groups/{gid}/members/{a}", TEACHER).status_code == 200
+    assert gid not in run(repo.get_user(a))["group_ids"]
+    assert api("DELETE", f"/api/groups/{gid}/members/{a}", TEACHER).status_code == 404
+    # guruhni o'chirish
+    old_code = run(repo.get_group(gid))["invite_code"]
+    assert api("DELETE", f"/api/groups/{gid}", TEACHER).status_code == 200
+    gg = run(repo.get_group(gid))
+    assert gg["is_archived"] and gg["invite_code"] != old_code
+    assert gid not in run(repo.get_user(b))["group_ids"]
+    assert gid not in [x["id"] for x in api("GET", "/api/groups", TEACHER).json()["groups"]]
+    assert api("DELETE", f"/api/groups/{gid}", TEACHER).status_code == 404       # allaqachon o'chirilgan

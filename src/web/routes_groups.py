@@ -48,6 +48,22 @@ async def create_group(body: GroupCreate, actor: Actor = Depends(teacher_actor))
                       "invite_link": get_settings().bot_link(f"grp_{g['invite_code']}")}}
 
 
+@router.delete("/groups/{gid}")
+async def delete_group(gid: str, actor: Actor = Depends(teacher_actor)) -> dict:
+    """Guruhni o'chirish: ro'yxatdan yo'qoladi, a'zolar chiqariladi, taklif havolasi ishlamaydi. Natijalar saqlanadi."""
+    g = await _managed_group(gid, actor)
+    await repo.archive_group(g["id"])
+    return {"ok": True}
+
+
+@router.delete("/groups/{gid}/members/{uid}")
+async def kick_member(gid: str, uid: int, actor: Actor = Depends(teacher_actor)) -> dict:
+    g = await _managed_group(gid, actor)
+    if not await repo.remove_member(g["id"], uid):
+        raise HTTPException(404, "O'quvchi bu guruhda yo'q.")
+    return {"ok": True}
+
+
 @router.get("/groups/{gid}/matrix")
 async def group_matrix(gid: str, actor: Actor = Depends(teacher_actor)) -> dict:
     return await mx.build_matrix(await _managed_group(gid, actor))
