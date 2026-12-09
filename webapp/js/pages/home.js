@@ -1,4 +1,4 @@
-import { api, esc, getMe, go, fmtNum } from '../core.js';
+import { api, esc, getMe, go, fmtDate, fmtNum } from '../core.js';
 import { avatar, badge, icon, iconBox, pctTone } from '../ui.js';
 import { bindOtp, otpHtml } from '../otp.js';
 
@@ -31,11 +31,21 @@ export default async function home(view) {
 
 // ───────────── O'QUVCHI ─────────────
 async function studentHome(view, me) {
-  const { results } = await api('GET', '/my/results').catch(() => ({ results: [] }));
+  const [{ results }, { pending }] = await Promise.all([
+    api('GET', '/my/results').catch(() => ({ results: [] })),
+    api('GET', '/my/pending').catch(() => ({ pending: [] })),
+  ]);
   const n = results.length;
   const avg = n ? results.reduce((s, r) => s + r.percent, 0) / n : null;
   const tone = pctTone(avg);
-  view.innerHTML = `${header(me)}
+  const hw = pending.length ? `<div class="mb-3">
+      <div class="mb-2 flex items-center gap-2 text-sm font-bold">${icon('clipboard-list', 18)} Uyga vazifalar ${badge(String(pending.length), 'warn')}</div>
+      <div class="card divide-y divide-line overflow-hidden">${pending.map((t) => `<button class="flex w-full items-center gap-3.5 p-3.5 text-left" data-go="solve/${t.code}">
+        ${iconBox('clipboard-list', 'amber', 20)}
+        <span class="min-w-0 flex-1"><span class="block truncate text-[15px] font-semibold">${esc(t.title)}</span>
+          <span class="block truncate text-xs text-muted">${t.group ? esc(t.group) + ' · ' : ''}${t.deadline ? fmtDate(t.deadline) + (t.late ? ' · o\'tib ketgan' : ' gacha') : 'muddat belgilanmagan'}</span></span>
+        <span class="text-muted">${icon('chevron-right', 18)}</span></button>`).join('')}</div></div>` : '';
+  view.innerHTML = `${header(me)}${hw}
     <div class="card mb-3 p-4">
       <div class="flex items-end justify-between">
         <div><div class="text-xs font-medium text-muted">O'rtacha natija</div>

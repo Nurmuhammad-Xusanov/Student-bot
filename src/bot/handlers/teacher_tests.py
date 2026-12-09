@@ -24,7 +24,7 @@ from src.db import repo
 from src.services import texts
 from src.services.messaging import send_chunks
 from src.services.roles import can_manage
-from src.services.test_flow import create_test, finish_test, run_broadcast
+from src.services.test_flow import announce_homework, create_test, finish_test, run_broadcast
 
 router = Router(name="teacher_tests")
 router.message.filter(TeacherFilter())
@@ -135,7 +135,7 @@ async def json_file(msg: Message, state: FSMContext, bot: Bot) -> None:
 
 
 @router.callback_query(TestSt.assign, AssignCb.filter())
-async def cb_assign(cq: CallbackQuery, callback_data: AssignCb, state: FSMContext, role: str) -> None:
+async def cb_assign(cq: CallbackQuery, callback_data: AssignCb, state: FSMContext, role: str, bot: Bot) -> None:
     data = await state.get_data()
     await state.clear()
     if callback_data.gid == "x" or "draft" not in data:
@@ -153,6 +153,9 @@ async def cb_assign(cq: CallbackQuery, callback_data: AssignCb, state: FSMContex
                              group_id=group["id"] if group else None)
     await cq.message.edit_text("✅ <b>Test yaratildi!</b>")
     await cq.message.answer(texts.test_card(test, group), reply_markup=test_panel_kb(test))
+    if group:
+        res = await announce_homework(bot, test, group)
+        await cq.message.answer(f"📣 Guruh o'quvchilariga xabar yuborildi: <b>{res['sent']}/{res['total']}</b>")
 
 
 @router.callback_query(AssignCb.filter())

@@ -12,7 +12,8 @@ from src.core.grading import rank
 from src.core.test_draft import TestDraft
 from src.db import repo
 from src.services import texts
-from src.services.messaging import BROADCAST_DELAY, send_chunks
+from src.bot.keyboards import webapp_kb
+from src.services.messaging import BROADCAST_DELAY, send_chunks, send_safe
 
 log = logging.getLogger(__name__)
 
@@ -82,3 +83,23 @@ async def run_broadcast(bot: Bot, test: dict) -> dict:
             await repo.update_test(test["id"], {"broadcast.cursor": i})
     await repo.update_test(test["id"], {"broadcast": {"status": "done", "cursor": n, "total": n}})
     return {"status": "done", "sent": n, "total": n}
+
+
+ANNOUNCE_BUDGET_S = 40
+
+
+async def announce_homework(bot: Bot, test: dict, group: dict | None) -> dict:
+    """Guruhga uyga vazifa berilganda — guruh a'zolariga (ustozdan tashqari) xabar + «Yechish» tugmasi."""
+    if not group:
+        return {"sent": 0, "total": 0}
+    uids = [int(u) for u in (group.get("members") or {}) if int(u) != test["owner_id"]]
+    kb = webapp_kb("📱 Testni yechish", f"solve/{test['code']}")
+    text = texts.new_homework(test, group)
+    start, sent = time.monotonic(), 0
+    for uid in uids:
+        if time.monotonic() - start > ANNOUNCE_BUDGET_S:
+            log.warning("announce %s cut at %s/%s", test["id"], sent, len(uids))
+            break
+        sent += await send_safe(bot, uid, text, reply_markup=kb)
+        await asyncio.sleep(BROADCAST_DELAY)
+    return {"sent": sent, "total": len(uids)}
