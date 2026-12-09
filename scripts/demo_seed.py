@@ -27,9 +27,12 @@ from src.services.test_flow import create_test  # noqa: E402
 
 STUDENTS = ["Ali Valiyev", "Zarina Karimova", "Bobur Toshmatov", "Madina Rahimova", "Jasur Qodirov",
             "Nilufar Ismoilova", "Sardor Yusupov", "Dilnoza Ahmedova", "Otabek Nazarov", "Shahnoza Ergasheva"]
+STUDENTS2 = ["Bahodirova Laziza", "Bahodirova Laziza", "Sevara Abdullayeva", "Begoyim Sunnatullayeva", "Javlon Abdumannopov"]
 BASE_ID = 9_100_000_001
+BASE_ID2 = 9_100_000_101
 # Har bir o'quvchining "kuchi" (to'g'ri javob ehtimoli) — natijalar turlicha chiqishi uchun
 SKILL = [0.95, 0.9, 0.55, 0.8, 0.35, 0.7, 0.85, 0.6, 0.45, 1.0]
+SKILL2 = [0.8, 0.8, 1.0, 0.95, 0.9]
 
 ALGEBRA = {
     "title": "Algebra: Kvadrat tenglamalar", "keyboard_type": "math",
@@ -87,17 +90,21 @@ def answers_for(test: dict, key: dict, skill: float, rnd: random.Random) -> dict
 
 
 async def add_submission(test: dict, key: dict, uid: int, name: str, skill: float, rnd: random.Random,
-                         when, late: bool = False, bonus: float = 0) -> None:
+                         when, late: bool = False, bonus: float = 0, attempts: int = 1) -> None:
+    """Natija yozadi (Telegram'ga xabar yubormaydi). attempts>1 — qayta urinishlar: eng yaxshisi saqlanadi."""
     from src.core.grading import calc_percent
-    answers = answers_for(test, key, skill, rnd)
-    g = grade(answers, key, test["question_types"])
-    await repo.create_submission({
-        "test_id": test["id"], "test_code": test["code"], "test_title": test["title"],
-        "group_id": test.get("group_id"), "owner_id": test["owner_id"], "student_id": uid, "student_name": name,
-        "answers": answers, "wrong": g.wrong, "correct": g.correct, "total": g.total, "bonus": bonus,
-        "percent": calc_percent(g.correct, bonus, g.total), "source": "webapp", "submitted_at": when,
-        "is_late": late, "demo": True,
-    })
+    for no in range(1, attempts + 1):
+        answers = answers_for(test, key, min(1.0, skill + (no - 1) * 0.12), rnd)
+        g = grade(answers, key, test["question_types"])
+        spent = timedelta(minutes=rnd.randint(6, 48), seconds=rnd.randint(0, 59))
+        at = when + timedelta(hours=2 * (no - 1))
+        await repo.create_submission({
+            "test_id": test["id"], "test_code": test["code"], "test_title": test["title"],
+            "group_id": test.get("group_id"), "owner_id": test["owner_id"], "student_id": uid, "student_name": name,
+            "answers": answers, "wrong": g.wrong, "correct": g.correct, "total": g.total, "bonus": bonus,
+            "percent": calc_percent(g.correct, bonus, g.total), "source": "webapp", "submitted_at": at,
+            "started_at": at - spent, "is_late": late, "demo": True,
+        }, max_attempts=max(attempts, 1))
 
 
 def mark_demo(collection: str, doc_id: str) -> None:
@@ -124,6 +131,7 @@ async def seed(owner: int) -> None:
     async def mk(draft, group_id, **kw):
         t = await create_test(draft, owner_id=owner, group_id=group_id, **kw)
         mark_demo("tests", t["id"])
+        db().collection("tests").document(t["id"]).update({"missed_notified": True})   # soxta o'quvchilarga ogohlantirish ketmasin
         return t, await repo.get_key(t["id"])
 
     # 1) Uyga vazifa, muddati o'tgan — kimdir topshirmagan (❌), kimdir kechikkan (⏰)
@@ -156,7 +164,30 @@ async def seed(owner: int) -> None:
     for j, (uid, name, sk) in enumerate(students[:6]):
         await add_submission(t4, k4, uid, name, sk, rnd, now - timedelta(hours=20 - j))
 
+    # 5) Ikkinchi guruh (sinf): ismdosh ikki akkaunt + 3 martalik urinishli test
+    group2 = await repo.create_group(owner, "3-sinf (demo)")
+    mark_demo("groups", group2["id"])
+    students2 = []
+    for i, name in enumerate(STUDENTS2):
+        uid = BASE_ID2 + i
+        await repo.register_user(uid, name, None)
+        db().collection("users").document(str(uid)).update({"demo": True})
+        await repo.add_member(group2["id"], uid, name)
+        students2.append((uid, name, SKILL2[i]))
+    t5, k5 = await mk(parse_test_json(ALGEBRA), group2["id"], deadline=now + timedelta(days=2), options={"max_attempts": 3})
+    for j, (uid, name, sk) in enumerate(students2):
+        if j == 1:
+            continue   # ismdosh ikkinchi akkaunt hali topshirmagan
+        await add_submission(t5, k5, uid, name, sk, rnd, now - timedelta(hours=30 - j), attempts=(1, 1, 2, 3, 2)[j])
+    t6, k6 = await mk(from_quick_key("Matematika: tezkor nazorat", {1: "a", 2: "c", 3: "b", 4: "d", 5: "a"}), group2["id"],
+                      deadline=now - timedelta(hours=6))
+    for j, (uid, name, sk) in enumerate(students2[:3]):
+        await add_submission(t6, k6, uid, name, sk, rnd, now - timedelta(hours=40 - j))
+
     print(f"Guruh: {group['name']}  ({group['id']})")
+    print(f"Guruh: {group2['name']}  ({group2['id']}) — {len(students2)} ta o'quvchi")
+    for t in (t5, t6):
+        print(f"  #{t['code']:<4} {t['title']}")
     for t in (t1, t2, t3, t4):
         print(f"  #{t['code']:<4} {t['title']}")
     print(f"O'quvchilar: {len(students)} ta (demo)")
@@ -169,7 +200,7 @@ async def clean() -> None:
         docs = list(c.collection(col).where(filter=FieldFilter("demo", "==", True)).stream())
         for s in docs:
             if col == "tests":
-                for sub in ("private", "content"):
+                for sub in ("private", "content", "attempts"):
                     for d in s.reference.collection(sub).stream():
                         d.reference.delete()
             s.reference.delete()
