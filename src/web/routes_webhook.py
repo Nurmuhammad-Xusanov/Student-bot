@@ -8,6 +8,7 @@ import sys
 from aiogram.types import BotCommand, MenuButtonWebApp, Update, WebAppInfo
 from fastapi import APIRouter, Header, HTTPException, Request
 
+from src.bot.fsm_storage import fsm_scope
 from src.bot.loader import bot_session, dp
 from src.config import get_settings
 from src.core.ratelimit import DistributedLimiter
@@ -86,7 +87,8 @@ async def webhook(request: Request, x_telegram_bot_api_secret_token: str = Heade
         try:
             update = Update.model_validate(data, context={"bot": bot})
             # To'liq await qilinadi — Vercel javobdan keyin funksiyani muzlatadi
-            await dp.feed_update(bot, update)
+            with fsm_scope():
+                await dp.feed_update(bot, update)
         except Exception:  # noqa: BLE001 — Telegram qayta-qayta yubormasligi uchun har doim 200
             log.exception("update %s failed", data.get("update_id"))
             await alert_admin(bot, "webhook", sys.exc_info()[1])

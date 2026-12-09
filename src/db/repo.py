@@ -28,6 +28,25 @@ class DuplicateSubmission(Exception):
     pass
 
 
+# ── tejamkorlik: o'zgarmas ma'lumot keshi va "o'zgarish hisoblagichi" ──
+# Savollar matni va kalit test yaratilgach o'zgarmaydi — qayta-qayta o'qimaymiz.
+_IMMUTABLE: dict[tuple, Any] = {}
+_IMMUTABLE_MAX = 200
+# Natijalar/a'zolar o'zgarganda oshadi: jurnal keshi shu bilan eskiradi (shu nusxada darhol, boshqalarda TTL bilan)
+GEN = [0]
+
+
+def bump() -> None:
+    GEN[0] += 1
+
+
+def _remember(key: tuple, value: Any) -> Any:
+    if len(_IMMUTABLE) >= _IMMUTABLE_MAX:
+        _IMMUTABLE.pop(next(iter(_IMMUTABLE)))
+    _IMMUTABLE[key] = value
+    return value
+
+
 def now() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -226,6 +245,7 @@ def list_owner_groups(owner_id: int) -> list[dict]:
 @aio
 def add_member(gid: str, uid: int, name: str) -> str:
     """'added' | 'already'"""
+    bump()
     client = db()
     g_ref = client.collection(GROUPS).document(gid)
     u_ref = client.collection(USERS).document(str(uid))
@@ -244,6 +264,7 @@ def add_member(gid: str, uid: int, name: str) -> str:
 
 @aio
 def remove_member(gid: str, uid: int) -> bool:
+    bump()
     client = db()
     g_ref = client.collection(GROUPS).document(gid)
     u_ref = client.collection(USERS).document(str(uid))
@@ -270,6 +291,7 @@ def regenerate_invite(gid: str) -> str:
 
 @aio
 def archive_group(gid: str) -> None:
+    bump()
     """Guruhni o'chirish (yumshoq): ro'yxatdan va a'zolarning profilidan yo'qoladi, havola ishlamaydi.
     Testlar va natijalar saqlanib qoladi."""
     client = db()
@@ -364,14 +386,23 @@ def get_test_by_code(code: int) -> dict | None:
 
 @aio
 def get_key(tid: str) -> dict[str, list[str]]:
+    import copy
+    if ("key", tid) in _IMMUTABLE:
+        return copy.deepcopy(_IMMUTABLE[("key", tid)])
     snap = db().collection(TESTS).document(tid).collection("private").document("key").get()
-    return (snap.to_dict() or {}).get("answers", {}) if snap.exists else {}
+    out = (snap.to_dict() or {}).get("answers", {}) if snap.exists else {}
+    if out:
+        _remember(("key", tid), copy.deepcopy(out))
+    return out
 
 
 @aio
 def get_content(tid: str, parts: int) -> list[dict]:
+    import copy
     if not parts:
         return []
+    if ("content", tid, parts) in _IMMUTABLE:
+        return copy.deepcopy(_IMMUTABLE[("content", tid, parts)])
     col = db().collection(TESTS).document(tid).collection("content")
     snaps = db().get_all([col.document(f"part_{i}") for i in range(parts)])
     by_id = {s.id: (s.to_dict() or {}).get("questions", []) for s in snaps if s.exists}
@@ -381,6 +412,8 @@ def get_content(tid: str, parts: int) -> list[dict]:
     for q in out:  # Firestore map kalitlar tartibini saqlamaydi → A, B, C, ... tartibida qaytarish
         if isinstance(q.get("options"), dict):
             q["options"] = dict(sorted(q["options"].items()))
+    if out:
+        _remember(("content", tid, parts), copy.deepcopy(out))
     return out
 
 
@@ -404,10 +437,11 @@ def list_expired_active(at: datetime) -> list[dict]:
 
 
 @aio
-def list_deadline_passed(at: datetime, window_days: int = 3) -> list[dict]:
-    """Muddati [at - window_days, at] oralig'ida o'tgan testlar (bitta maydon bo'yicha oraliq — qo'shimcha indeks shart emas)."""
+def list_deadline_passed(at: datetime, window_days: int = 3, since: datetime | None = None) -> list[dict]:
+    """Muddati [since yoki at - window_days, at] oralig'ida o'tgan testlar (bitta maydon bo'yicha oraliq — indeks shart emas)."""
+    lo = max(since, at - timedelta(days=window_days)) if since else at - timedelta(days=window_days)
     q = (db().collection(TESTS).where(filter=_where("deadline", "<=", at))
-         .where(filter=_where("deadline", ">=", at - timedelta(days=window_days))))
+         .where(filter=_where("deadline", ">=", lo)))
     return [_d(s) for s in q.stream()]
 
 
@@ -479,7 +513,9 @@ def create_submission(sub: dict, max_attempts: int = 1) -> dict:
         tx.update(ref, upd)
         return {**sub, "id": ref.id, "attempt_no": used + 1, "best_percent": best}
 
-    return run(client.transaction())
+    res = run(client.transaction())
+    bump()
+    return res
 
 
 @aio
@@ -510,6 +546,40 @@ def start_attempt(tid: str, uid: int, limit_min: int, no: int = 1) -> dict:
             return cur
         ref.set(data)
         return data
+
+
+@aio
+def list_active_group_tests(gids: Iterable[str]) -> list[dict]:
+    """Guruhlardagi FAQAT faol testlar (yakunlanganlari o'qilmaydi). Faqat tenglik filtrlari — qo'shimcha indeks shart emas."""
+    out = []
+    for gid in set(g for g in gids if g):
+        q = (db().collection(TESTS).where(filter=_where("group_id", "==", gid))
+             .where(filter=_where("status", "==", "active")))
+        out.extend(_d(s) for s in q.stream())
+    return out
+
+
+@aio
+def solved_test_ids(uid: int, tids: Iterable[str]) -> set[str]:
+    """O'quvchi shu testlarning qaysilarini topshirgan — natija hujjatlari ID'si ma'lum (test_o'quvchi), shuning uchun
+    butun natijalar tarixini emas, faqat kerakli hujjatlarni o'qiymiz."""
+    tids = [t for t in set(tids) if t]
+    if not tids:
+        return set()
+    refs = [db().collection(SUBS).document(submission_id(t, uid)) for t in tids]
+    return {s.id[: -len(str(uid)) - 1] for s in db().get_all(refs) if s.exists}
+
+
+@aio
+def list_member_submissions(owner_id: int, member_ids: list[int]) -> list[dict]:
+    """Ustoz testlari bo'yicha FAQAT shu a'zolarning natijalari (ustozning barcha natijalari o'rniga)."""
+    out = []
+    ids = list(member_ids)
+    for i in range(0, len(ids), 30):
+        q = (db().collection(SUBS).where(filter=_where("owner_id", "==", owner_id))
+             .where(filter=_where("student_id", "in", ids[i:i + 30])))
+        out.extend(_d(s) for s in q.stream())
+    return out
 
 
 @aio
@@ -574,6 +644,7 @@ def add_bonus(sid: str, delta: float) -> dict | None:
         bonus = round(float(s.get("bonus", 0)) + delta, 2)
         percent = calc_percent(s["correct"], bonus, s["total"])
         tx.update(ref, {"bonus": bonus, "percent": percent})
+        bump()
         tx.update(client.collection(TESTS).document(s["test_id"]),
                   {"stats.sum_percent": Increment(percent - s["percent"])})
         return {**s, "id": snap.id, "bonus": bonus, "percent": percent}

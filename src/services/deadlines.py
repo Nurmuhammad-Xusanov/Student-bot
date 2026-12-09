@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from datetime import timedelta
 from html import escape as esc
 
 from src.bot.keyboards import webapp_kb
@@ -17,6 +18,7 @@ log = logging.getLogger(__name__)
 WINDOW_DAYS = 3        # muddati shuncha kundan oldin o'tgan testlargacha tekshiriladi
 BUDGET_S = 40          # Vercel maxDuration dan oldin to'xtash
 _last_run = 0.0
+_swept_until = None   # shu vaqtgacha bo'lgan muddatlar ko'rib chiqilgan (instansiya ichida)
 
 
 def student_warning(test: dict, group: dict, late_ok: bool) -> str:
@@ -58,7 +60,12 @@ async def process_missed_deadlines(*, min_interval_s: float = 120, force: bool =
     _last_run = time.monotonic()
 
     now = repo.now()
-    due = [t for t in await repo.list_deadline_passed(now, WINDOW_DAYS)
+    global _swept_until
+    # Birinchi marta 3 kunlik oyna; keyin faqat shundan beri o'tgan muddatlar (bir xil testlarni qayta-qayta o'qimaslik uchun)
+    since = _swept_until - timedelta(minutes=5) if _swept_until and not force else None
+    found = await repo.list_deadline_passed(now, WINDOW_DAYS, since=since)
+    _swept_until = now
+    due = [t for t in found
            if t.get("group_id") and t.get("status") == "active" and not t.get("missed_notified")]
     if not due:
         return {"tests": 0, "warned": 0}
