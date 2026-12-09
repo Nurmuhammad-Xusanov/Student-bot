@@ -480,7 +480,8 @@ def _hist(sub: dict, no: int) -> dict:
             "submitted_at": end, "duration_s": max(0, int((end - st).total_seconds())) if st and end else None}
 
 
-_BEST_FIELDS = ("answers", "wrong", "correct", "total", "percent", "submitted_at", "is_late", "source", "started_at")
+_BEST_FIELDS = ("answers", "wrong", "correct", "total", "percent", "submitted_at", "is_late", "source", "started_at",
+                "away_count", "away_s")
 
 
 @aio

@@ -16,6 +16,7 @@ Bot (aiogram 3) va Mini App (vanilla JS) **Vercel**'da, ma'lumotlar **Firebase F
 - **Muddat o'tganda:** topshirmagan o'quvchilarga qat'iy ogohlantirish, ustozga ro'yxat (har test uchun 1 marta).
 - **PDF hisobot:** reyting, taqsimot, eng yaxshi uchtalik va barcha natijalar jadvali (test paneli → «📄 PDF hisobot»).
 - **Brend:** Ibratli Study ranglari (bordo, laym-yashil, oltin).
+- **Halollik nazorati:** test paytida ilovadan chiqish qayd etiladi, matnni nusxalash o'chirilgan, o'quvchi nomi bilan suv belgisi; bir xil xato javobli juftliklar va g'ayritabiiy tez yechish ustozga belgilanadi (test paneli → «Nazorat»).
 - **Test yakuni:** natijalar va kalitlar guruhga avtomatik yuboriladi.
 - **Guruh jurnali** (matritsa) + CSV/Excel eksport; **o'quvchi profili** (ustoz faqat o'z guruhi va testlarini ko'radi).
 - **Super-admin:** barcha foydalanuvchilarni to'liq ma'lumot bilan ko'rish bo'limi (Mini App → Foydalanuvchilar).

@@ -147,6 +147,8 @@ def teacher_notify(test: dict, sub: dict, group: dict | None) -> str:
     ]
     if sub.get("is_late"):
         lines.append("⏰ Kechikib topshirildi")
+    if int(sub.get("away_count") or 0) >= 1:
+        lines.append(f"👀 Test paytida ilovadan <b>{sub['away_count']} marta</b> chiqdi (jami {int(sub.get('away_s') or 0)} soniya)")
     return "\n".join(lines)
 
 

@@ -10,7 +10,7 @@ from src.config import get_settings
 
 DETAIL_HEAD = ["№", "O'quvchi", "Test", "Kod", "Turi", "Holat", "Ball", "Jami", "Foiz %", "Topshirilgan sana",
                "Topshirilgan vaqt", "Sarflangan vaqt", "Sarflangan (daqiqa)", "Urinishlar", "Urinishlar natijasi %",
-               "Kechikkan", "Manba", "Muddat"]
+               "Kechikkan", "Manba", "Muddat", "Ilovadan chiqish (marta)", "Tashqarida (soniya)"]
 
 
 def _dt(iso: str | None) -> datetime | None:
@@ -53,6 +53,7 @@ def detail_rows(matrix: dict) -> list[list]:
                 ", ".join(f"{p:g}" for p in c.get("attempt_percents") or []) if done else "",
                 "Ha" if done and c.get("late") else "", (c.get("source") or "").replace("webapp", "Mini App").replace("bot_text", "Bot matni") if done else "",
                 dl.strftime("%Y-%m-%d %H:%M") if dl else "",
+                c.get("away_count", 0) if done else "", c.get("away_s", 0) if done else "",
             ])
     return rows
 

@@ -822,3 +822,50 @@ def test_duplicate_name_warning_and_full_export(env, api):
     assert dict(zip(head, miss))["Holat"] in ("Bajarilmagan", "Kutilmoqda")
     csv_text = to_csv(m).decode("utf-8-sig")
     assert csv_text.splitlines()[0].startswith("№;O'quvchi;Test;Kod") and "Eksport testi" in csv_text
+
+
+def test_integrity_pairs_away_and_payload(env, api):
+    """Ilovadan chiqish saqlanadi; bir xil xato javobli juftlik va ko'p chiqish ustozga belgilanadi."""
+    from src.core.test_draft import from_quick_key
+    from src.db import repo
+    from src.services.integrity import analyze
+    from src.services.test_flow import create_test
+    _, _, s = env
+    run = asyncio.run
+    g = run(repo.create_group(TEACHER, "Nazorat guruhi"))
+    ids = (131, 132, 133)
+    for uid, nm in zip(ids, ("Birinchi Shubha", "Ikkinchi Shubha", "Uchinchi Toza")):
+        register(env, uid, nm)
+        run(repo.add_member(g["id"], uid, nm))
+    key = {i: "a" for i in range(1, 11)}
+    t = run(create_test(from_quick_key("Nazorat testi", key), owner_id=TEACHER, group_id=g["id"]))
+    code = t["code"]
+    wrong_same = {str(i): ("b" if i <= 6 else "a") for i in range(1, 11)}              # 6 ta bir xil xato
+    s.clear()
+    r1 = web_submit(api, code, ids[0], {"answers": wrong_same, "away": {"count": 4, "seconds": 200}})
+    assert r1.status_code == 200
+    web_submit(api, code, ids[1], {"answers": wrong_same, "away": {"count": 0, "seconds": 0}})
+    web_submit(api, code, ids[2], {"answers": {str(i): ("c" if i <= 3 else "a") for i in range(1, 11)}})
+    sub = run(repo.get_submission(repo.submission_id(t["id"], ids[0])))
+    assert sub["away_count"] == 4 and sub["away_s"] == 200
+    assert "4 marta" in s.alltext(TEACHER) and "ilovadan" in s.alltext(TEACHER)            # ustozga xabarda
+    # noto'g'ri qiymatlar rad etiladi
+    bad = api("POST", f"/api/tests/by-code/{code}/submit", ids[2], json={"answers": {"1": "a"}, "away": {"count": -1, "seconds": 0}})
+    assert bad.status_code == 422
+    res = api("GET", f"/api/tests/{t['id']}/results", TEACHER).json()
+    it = res["integrity"]
+    assert len(it["pairs"]) == 1 and {it["pairs"][0]["a"], it["pairs"][0]["b"]} == {"Birinchi Shubha", "Ikkinchi Shubha"}
+    assert it["pairs"][0]["same"] == [1, 2, 3, 4, 5, 6] and it["pairs"][0]["level"] == "high"
+    assert [a["name"] for a in it["away"]] == ["Birinchi Shubha"] and it["flagged"] >= 2
+    row = next(x for x in res["ranking"] if x["name"] == "Birinchi Shubha")
+    assert row["away_count"] == 4 and row["away_s"] == 200
+    # Tahlil birliklari: kam xato — juftlik emas; tez yechish belgilanadi
+    from datetime import datetime, timedelta, timezone
+    now = datetime.now(timezone.utc)
+    base = {"question_count": 10}
+    mk = lambda uid, nm, wrong, answers, dur=None, pct=80: {"student_id": uid, "student_name": nm, "wrong": wrong, "answers": answers,
+                                                          "submitted_at": now, "percent": pct, "duration_s": dur}
+    few = analyze(base, [mk(1, "A", [1, 2], {"1": "b", "2": "b"}), mk(2, "B", [1, 2], {"1": "b", "2": "b"})])
+    assert few["pairs"] == []                                                         # 2 ta xato — tasodif bo'lishi mumkin
+    fast = analyze(base, [mk(3, "Tez", [], {}, dur=10, pct=90), mk(4, "Oddiy", [], {}, dur=400, pct=90)])
+    assert [f["name"] for f in fast["fast"]] == ["Tez"]

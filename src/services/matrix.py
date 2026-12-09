@@ -45,6 +45,7 @@ def _cell(sub: dict) -> dict:
             "submitted_at": sub["submitted_at"].isoformat(),
             "started_at": sub["started_at"].isoformat() if sub.get("started_at") else None,
             "duration_s": _duration_s(sub), "attempts": int(sub.get("attempts_used", 1)),
+            "away_count": int(sub.get("away_count") or 0), "away_s": int(sub.get("away_s") or 0),
             "attempt_percents": [h["percent"] for h in (sub.get("history") or [])],
             "source": sub.get("source")}
 
