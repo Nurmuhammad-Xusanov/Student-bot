@@ -11,11 +11,11 @@ from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from src.bot.filters import TEXT_INPUT
-from src.bot.keyboards import BTN_SETTINGS, SetCb, onoff
+from src.bot.keyboards import BTN_SETTINGS, SetCb, main_menu, onoff
 from src.bot.states import SettingsSt
 from src.db import repo
 from src.services.parents import KINDS, wants
-from src.services.roles import ROLE_LABELS, is_teacher
+from src.services.roles import ROLE_LABELS, effective_role, is_teacher
 
 router = Router(name="settings")
 
@@ -35,6 +35,7 @@ def _view(user: dict, role: str) -> tuple[str, InlineKeyboardMarkup]:
         lines.append("\n🔔 <b>Qaysi xabarlar kerak?</b> (ustozning o'z xabarlari doim keladi)")
         for k, label in KINDS.items():
             b.button(text=f"{onoff(wants(user, k))} {label}", callback_data=SetCb(action=f"pk_{k}"))
+        b.button(text="🚪 Ota-onalikdan chiqish", callback_data=SetCb(action="pleave"))
     b.adjust(1)
     return "\n".join(lines), b.as_markup()
 
@@ -72,6 +73,42 @@ async def cb_parent_kind(cq: CallbackQuery, callback_data: SetCb, user: dict, ro
     text, kb = _view(user, role)
     await cq.message.edit_text(text, reply_markup=kb)
     await cq.answer("Yoqildi 🔔" if new else "O'chirildi 🔕")
+
+
+@router.callback_query(SetCb.filter(F.action == "pleave"))
+async def cb_parent_leave(cq: CallbackQuery, role: str) -> None:
+    if role != "parent":
+        await cq.answer()
+        return
+    b = InlineKeyboardBuilder()
+    b.button(text="🚪 Ha, chiqaman", callback_data=SetCb(action="pleave_ok"))
+    b.button(text="⬅️ Yo'q, qolaman", callback_data=SetCb(action="pleave_no"))
+    b.adjust(1)
+    await cq.message.edit_text("❓ <b>Ota-onalikdan chiqasizmi?</b>\n"
+                               "<blockquote>• Barcha farzandlaringiz bilan aloqa uziladi\n• Ularga oid xabarlar kelishi to'xtaydi</blockquote>\n"
+                               "Keyin ustozdan yangi havola olib, qayta ulanishingiz mumkin.", reply_markup=b.as_markup())
+    await cq.answer()
+
+
+@router.callback_query(SetCb.filter(F.action == "pleave_no"))
+async def cb_parent_stay(cq: CallbackQuery, user: dict, role: str) -> None:
+    text, kb = _view(user, role)
+    await cq.message.edit_text(text, reply_markup=kb)
+    await cq.answer()
+
+
+@router.callback_query(SetCb.filter(F.action == "pleave_ok"))
+async def cb_parent_leave_ok(cq: CallbackQuery, user: dict, role: str) -> None:
+    if role != "parent":
+        await cq.answer()
+        return
+    me = cq.from_user.id
+    for sid in [int(x) for x in (user.get("children") or [])]:
+        await repo.unlink_parent(sid, me)
+    new_role = effective_role(me, await repo.get_user(me))
+    await cq.message.edit_text("✅ Siz ota-onalikdan chiqdingiz. Farzandlaringiz haqidagi xabarlar endi kelmaydi.")
+    await cq.message.answer("Qayta ulanish uchun ustozdan yangi ota-ona havolasini so'rang.", reply_markup=main_menu(new_role))
+    await cq.answer()
 
 
 @router.callback_query(SetCb.filter(F.action == "name"))
