@@ -34,14 +34,14 @@ def _routes():
 
 
 def test_every_route_declares_auth():
-    from src.web.auth import current_actor, super_actor, teacher_actor
+    from src.web.auth import current_actor, parent_actor, super_actor, teacher_actor
     _, routes = _routes()
     assert len(routes) >= 20
     for r in routes:
         if r.path in PUBLIC or r.path in SELF_AUTH:
             continue
         calls = _deps(r.dependant)
-        assert current_actor in calls or teacher_actor in calls or super_actor in calls, f"{r.path} — autentifikatsiyasiz marshrut!"
+        assert current_actor in calls or teacher_actor in calls or super_actor in calls or parent_actor in calls, f"{r.path} — autentifikatsiyasiz marshrut!"
 
 
 def test_all_routes_reject_unauthenticated():
@@ -54,7 +54,7 @@ def test_all_routes_reject_unauthenticated():
             continue
         url = re.sub(r"\{[^}]+\}", "1", r.path)
         for method in r.methods - {"HEAD", "OPTIONS"}:
-            limits.UNAUTH.local._buckets.clear()
+            limits.UNAUTH.local._buckets.clear(); limits.HEAVY.local._buckets.clear(); limits.GENERAL.local._buckets.clear()
             resp = c.request(method, url, json={}, headers={"X-Telegram-Init-Data": "", "X-Telegram-Bot-Api-Secret-Token": "x"})
             want = SELF_AUTH.get(r.path, 401)
             assert resp.status_code == want, f"{method} {r.path} → {resp.status_code}, {want} kutilgan edi"

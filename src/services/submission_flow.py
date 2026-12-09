@@ -119,11 +119,11 @@ async def submit(bot: Bot, *, uid: int, user: dict, role: str, code: int, raw_an
         raise SubmitError("Siz bu testni allaqachon yechgansiz. Urinishlar limiti tugagan.", "duplicate")
     sub["max_attempts"] = max_attempts
 
-    await _notify(bot, test, sub, uid)
+    await _notify(bot, test, sub, uid, user)
     return test, sub
 
 
-async def _notify(bot: Bot, test: dict, sub: dict, uid: int) -> None:
+async def _notify(bot: Bot, test: dict, sub: dict, uid: int, user: dict | None = None) -> None:
     """O'quvchiga natija + ustozga real-time xabar. Ikkalasi ham javob qaytishidan OLDIN tugaydi (serverless)."""
     jobs = [send_safe(bot, uid, texts.student_result(test, sub))]
     if test.get("notify", True) and test["owner_id"] != uid:
@@ -133,4 +133,15 @@ async def _notify(bot: Bot, test: dict, sub: dict, uid: int) -> None:
         )
         if teacher and (teacher.get("settings") or {}).get("notify", True):
             jobs.append(send_safe(bot, test["owner_id"], texts.teacher_notify(test, sub, group)))
+    if (user or {}).get("parent_ids"):
+        jobs.append(_notify_parents(bot, test, sub, uid, user))
     await asyncio.gather(*jobs)
+
+
+async def _notify_parents(bot: Bot, test: dict, sub: dict, uid: int, user: dict) -> None:
+    try:
+        from src.services import parents
+        await parents.notify_children(bot, [uid], "result", lambda sid, s: parents.t_result(sub["student_name"], test, sub))
+    except Exception:  # noqa: BLE001 — ota-onaga xabar yetmasa ham natija saqlangan
+        import logging
+        logging.getLogger(__name__).exception("parent result notify failed")

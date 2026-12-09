@@ -56,6 +56,9 @@ async def send_overview(msg: Message, uid: int, role: str) -> None:
         if is_teacher(role):
             stats = await overview.teacher_stats(uid)
             await msg.answer(copy.teacher_home(stats), reply_markup=_teacher_kb(stats))
+        elif role == "parent":
+            text = await overview.parent_summary(uid)
+            await msg.answer(text, reply_markup=InlineKeyboardMarkup(inline_keyboard=[[webapp_button("📱 Farzandlarim")]]))
         else:
             pending, has_group = await overview.student_pending(uid)
             await msg.answer(copy.student_home(pending, has_group), reply_markup=_student_kb(pending))
@@ -68,6 +71,8 @@ async def send_intro(msg: Message, role: str) -> None:
     if is_teacher(role):
         stats = {"groups": 0, "students": 0, "active_tests": 0, "total_tests": 0}
         await msg.answer(copy.TEACHER_ONBOARDING, reply_markup=_teacher_kb(stats))
+    elif role == "parent":
+        await msg.answer(copy.PARENT_HOWTO)
     else:
         await msg.answer(copy.STUDENT_HOWTO, reply_markup=_student_kb([]))
 
@@ -82,7 +87,7 @@ async def cmd_start(msg: Message, command: CommandObject, state: FSMContext, bot
     if not user or not user.get("full_name"):
         await state.set_state(Reg.name)
         await state.update_data(payload=payload)
-        await msg.answer(copy.REG_PROMPT)
+        await msg.answer(copy.PARENT_REG_PROMPT if payload.startswith("par_") else copy.REG_PROMPT)
         return
     if payload:
         await handle_payload(msg, bot, payload, user, role)
@@ -102,7 +107,8 @@ async def reg_name(msg: Message, state: FSMContext, bot: Bot) -> None:
     await state.clear()
     user = await repo.register_user(msg.from_user.id, name, msg.from_user.username)
     role = effective_role(msg.from_user.id, user)
-    await msg.answer(f"✅ Tanishganimdan xursandman, <b>{esc(name)}</b>!\n{ROLE_LABELS[role]}",
+    is_par_link = (data.get("payload") or "").startswith("par_")
+    await msg.answer(f"✅ Tanishganimdan xursandman, <b>{esc(name)}</b>!" + ("" if is_par_link else f"\n{ROLE_LABELS[role]}"),
                      reply_markup=main_menu(role))
     if data.get("payload"):
         await handle_payload(msg, bot, data["payload"], user, role)
@@ -121,6 +127,8 @@ async def handle_payload(msg: Message, bot: Bot, payload: str, user: dict, role:
         await _join_group(msg, payload[4:], user, role)
     elif payload.startswith("teach_"):
         await _redeem_teacher(msg, payload[6:], role)
+    elif payload.startswith("par_"):
+        await _link_parent(msg, payload[4:], user)
     elif payload.startswith("t_") and payload[2:].isdigit():
         await show_test_intro(msg, int(payload[2:]), uid, user, role)
     else:
@@ -165,6 +173,31 @@ async def _warn_duplicate_name(msg: Message, group: dict, user: dict) -> None:
         "Bu bir kishi ikkinchi akkaunt bilan kirgan bo'lishi mumkin, yoki ismdosh ikki o'quvchi. "
         "Agar bir kishi bo'lsa, ortiqchasini <b>Guruh jurnali → Guruhni boshqarish → Chiqarish</b> orqali olib tashlang.",
     ]), reply_markup=webapp_kb("📊 Guruh jurnali", f"dashboard/{group['id']}"))
+
+
+async def _link_parent(msg: Message, code: str, user: dict) -> None:
+    """Ustoz bergan havola orqali ota-onani o'quvchiga biriktirish."""
+    me = msg.from_user.id
+    student = await repo.get_user_by_parent_code(code)
+    if not student:
+        await msg.answer("❌ Havola eskirgan yoki noto'g'ri.\nUstozingizdan yangisini so'rang.")
+        return
+    sid = int(student["id"])
+    if sid == me:
+        await msg.answer("ℹ️ Bu sizning o'z profilingiz. Ota-ona havolasini ota-onangizga yuboring.")
+        return
+    res = await repo.link_parent(sid, me)
+    if res == "full":
+        await msg.answer(f"⚠️ <b>{esc(student.get('full_name') or '')}</b> uchun ota-onalar soni to'lgan. Ustoz bilan bog'laning.")
+        return
+    fresh = await repo.get_user(me)
+    role = effective_role(me, fresh)
+    name = esc(student.get("full_name") or "")
+    await msg.answer(("ℹ️ Siz allaqachon" if res == "already" else "✅ Siz") + f" <b>{name}</b> ning ota-onasi sifatida ulangansiz."
+                     "\nEndi farzandingiz haqidagi xabarlar shu yerga keladi.", reply_markup=main_menu(role))
+    if res == "ok":
+        await msg.answer(copy.PARENT_HOWTO)
+        await send_overview(msg, me, role)
 
 
 async def _redeem_teacher(msg: Message, token: str, role: str) -> None:

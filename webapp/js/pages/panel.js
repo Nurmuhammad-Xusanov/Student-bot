@@ -110,7 +110,9 @@ export default async function panel(view, tid) {
 
   const notSolved = () => (data.not_solved.length ? `<div class="card mt-3 border-bad/30 p-4">
       <div class="mb-2.5 flex items-center gap-2 text-sm font-bold text-bad">${icon('circle-x', 18)} Bajarilmagan (${data.not_solved.length})</div>
-      <div class="flex flex-wrap gap-1.5">${data.not_solved.map((n) => `<span class="badge b-bad !text-xs">${esc(n)}</span>`).join('')}</div></div>` : '');
+      <div class="flex flex-wrap gap-1.5">${data.not_solved.map((n) => `<span class="badge b-bad !text-xs">${esc(n)}</span>`).join('')}</div>
+      <div class="mt-3 border-t border-line pt-3"><input class="input" id="pnote" maxlength="500" placeholder="Ota-onalarga izoh (ixtiyoriy)">
+        <button class="btn btn-ghost btn-sm mt-2 w-full" data-a="pping">${icon('send', 16)}<span>Ota-onalarga eslatma yuborish</span></button></div></div>` : '');
 
   const mistTab = () => {
     if (!data.ranking.length) return `<div class="card p-8 text-center text-sm text-muted">${icon('hourglass', 26)}<div class="mt-2">Hali hech kim yechmagan.</div></div>`;
@@ -213,6 +215,14 @@ export default async function panel(view, tid) {
     if (!a) return;
     switch (a.dataset.a) {
       case 'share': shareLink(link, `${t.title} — test kodi: ${t.code}`); break;
+      case 'pping': {
+        a.disabled = true;
+        try {
+          const r = await api('POST', `/tests/${t.id}/notify-parents`, { note: ($('#pnote', view)?.value || '').trim() });
+          haptic('success'); toast(r.with_parents ? `Ota-onalarga yuborildi: ${r.sent} ta xabar` + (r.no_parents ? ` · ${r.no_parents} ta o'quvchiga ota-ona biriktirilmagan` : '') : "Bajarmaganlarga ota-ona biriktirilmagan", r.sent ? 'ok' : 'bad');
+        } catch (err) { haptic('error'); toast(err.message, 'bad'); }
+        a.disabled = false; break;
+      }
       case 'pdf': {
         a.disabled = true;
         try { await api('POST', `/tests/${t.id}/report`); haptic('success'); toast('PDF hisobot botga yuborildi', 'ok'); }

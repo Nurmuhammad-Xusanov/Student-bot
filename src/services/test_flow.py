@@ -13,7 +13,9 @@ from src.core.test_draft import TestDraft
 from src.db import repo
 from src.services import texts
 from src.bot.keyboards import webapp_kb
+from src.services import parents
 from src.services.messaging import BROADCAST_DELAY, send_chunks, send_safe
+from src.services.parents import notify_children
 
 log = logging.getLogger(__name__)
 
@@ -75,6 +77,8 @@ async def run_broadcast(bot: Bot, test: dict) -> dict:
     subs = await repo.list_test_submissions(test["id"])
     ranked = rank(subs)
     key = await repo.get_key(test["id"]) if test.get("reveal_key") else None
+    students = await repo.get_users([s["student_id"] for _, s in ranked])   # ota-onalar uchun (bitta so'rov)
+    parent_docs = await repo.get_users({int(p) for u in students.values() for p in (u.get("parent_ids") or [])})
     n = len(ranked)
     start = time.monotonic()
     i = int(bc.get("cursor", 0))
@@ -87,6 +91,10 @@ async def run_broadcast(bot: Bot, test: dict) -> dict:
         lines = texts.final_student_lines(test, sub, place, n, key)
         await send_chunks(bot, sub["student_id"], texts.chunk(lines))
         await asyncio.sleep(BROADCAST_DELAY)
+        for pid in (students.get(sub["student_id"]) or {}).get("parent_ids") or []:
+            if (p := parent_docs.get(int(pid))) and parents.wants(p, "final"):
+                await send_safe(bot, int(pid), parents.t_final(sub["student_name"], test, sub, place, n))
+                await asyncio.sleep(BROADCAST_DELAY)
         i += 1
         if i % CURSOR_SAVE_EVERY == 0 and i < n:
             await repo.update_test(test["id"], {"broadcast.cursor": i})
@@ -111,4 +119,8 @@ async def announce_homework(bot: Bot, test: dict, group: dict | None) -> dict:
             break
         sent += await send_safe(bot, uid, text, reply_markup=kb)
         await asyncio.sleep(BROADCAST_DELAY)
+    try:   # ota-onalarga ham (sozlamasi ruxsat bersa)
+        await notify_children(bot, uids, "new", lambda sid, s: parents.t_new_homework(s.get("full_name") or "", test, group))
+    except Exception:  # noqa: BLE001
+        log.exception("parent announce failed")
     return {"sent": sent, "total": len(uids)}

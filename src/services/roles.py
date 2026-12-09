@@ -4,8 +4,8 @@ from datetime import datetime, timezone
 
 from src.config import get_settings
 
-STUDENT, TEACHER, SUPER_ADMIN = "student", "teacher", "super_admin"
-ROLE_LABELS = {STUDENT: "👨‍🎓 O'quvchi", TEACHER: "👨‍🏫 Ustoz", SUPER_ADMIN: "🛡 Super-admin"}
+STUDENT, TEACHER, SUPER_ADMIN, PARENT = "student", "teacher", "super_admin", "parent"
+ROLE_LABELS = {STUDENT: "👨‍🎓 O'quvchi", TEACHER: "👨‍🏫 Ustoz", SUPER_ADMIN: "🛡 Super-admin", PARENT: "👪 Ota-ona"}
 
 
 def effective_role(uid: int, user: dict | None) -> str:
@@ -15,7 +15,8 @@ def effective_role(uid: int, user: dict | None) -> str:
         return SUPER_ADMIN
     user = user or {}
     if user.get("role") != TEACHER:
-        return STUDENT
+        # farzandi biriktirilgan va o'zi hech qaysi guruhda emas — ota-ona
+        return PARENT if user.get("children") and not user.get("group_ids") else STUDENT
     until = user.get("teacher_until")
     if until and until <= datetime.now(timezone.utc):
         return STUDENT  # vaqtinchalik ustozlik muddati tugagan

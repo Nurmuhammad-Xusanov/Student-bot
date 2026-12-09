@@ -10,6 +10,7 @@ import solve from './pages/solve.js';
 import student, { review } from './pages/student.js';
 import tests from './pages/tests.js';
 import users, { userDetail } from './pages/users.js';
+import child from './pages/parent.js';
 
 // Ustoz sahifalari: o'quvchi ochsa — bosh sahifa (backend baribir 403 qaytaradi)
 const teacherOnly = (page) => async (view, ...args) => {
@@ -34,6 +35,11 @@ const adminOnly = (page) => async (view, ...args) => {
   const me = await getMe();
   return me.role === 'super_admin' ? page(view, ...args) : home(view);
 };
+const parentOnly = (page) => async (view, ...args) => {
+  const me = await getMe();
+  return me.role === 'parent' ? page(view, ...args) : home(view);
+};
+route('child', parentOnly(child), 'detail');
 route('users', adminOnly(users), 'list');
 route('user', adminOnly(userDetail), 'detail');
 

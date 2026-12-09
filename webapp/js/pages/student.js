@@ -1,5 +1,5 @@
 // O'quvchi profili (ustoz uchun, faqat o'qish), bitta test bo'yicha batafsil javoblar va o'quvchining o'z tahlili.
-import { api, esc, fmtDate, fmtNum, haptic, pageHeader, renderMath } from '../core.js';
+import { api, confirmDialog, copyText, esc, fmtDate, fmtNum, haptic, pageHeader, renderMath, shareLink, toast } from '../core.js';
 import { animateRings, avatar, badge, icon, iconBox, pctTone, ring } from '../ui.js';
 import { pctBox } from './results.js';
 
@@ -26,6 +26,7 @@ async function profile(view, sid) {
         <div class="text-sm text-muted">${p.student.username ? '@' + esc(p.student.username) : 'username yo\'q'}</div>
         ${p.student.groups.length ? `<div class="mt-2 flex flex-wrap gap-1.5">${p.student.groups.map((g) => badge(esc(g.name), 'muted', 'school')).join('')}</div>` : ''}</div>
     </div>
+    <div id="pcard"></div>
     <div class="mb-3 grid grid-cols-3 gap-2.5">
       ${kpi(s.solved, 'ishlagan testlar', '')}
       ${kpi(s.avg === null ? '—' : fmtNum(s.avg) + '%', "o'rtacha", s.avg === null ? 'text-muted' : `text-${tone}`)}
@@ -50,6 +51,58 @@ async function profile(view, sid) {
           <span class="mt-0.5 block text-xs text-muted"><span class="mono">#${x.code}</span> · ${fmtDate(x.submitted_at)}${x.late ? ' · ' + 'kechikkan' : ''}${x.attempts > 1 ? ` · ${x.attempts} urinish` : ''}${x.duration_s != null ? ` · ${durFmt(x.duration_s)}` : ''}</span></span>
         <span class="mono text-sm font-bold">${fmtNum(x.score)}/${x.total}</span><span class="text-muted">${icon('chevron-right', 18)}</span>
       </button>`).join('')}</div>` : '<div class="card p-6 text-center text-sm text-muted">Hali test ishlamagan.</div>'}`;
+  parentsCard(view, sid, p.student.name);
+}
+
+// ───────────── ota-onalar (ustoz uchun) ─────────────
+async function parentsCard(view, sid, name) {
+  const mount = view.querySelector('#pcard');
+  if (!mount) return;
+  let d;
+  try { d = await api('GET', `/students/${sid}/parents`); } catch { return; }
+  const draw = () => {
+    mount.innerHTML = `<div class="card mb-3 p-4">
+      <div class="mb-1 flex items-center justify-between gap-2"><span class="flex items-center gap-2 text-[15px] font-bold">${icon('users-round', 18)} Ota-onalar</span>${badge(`${d.parents.length}/${d.max}`, d.parents.length ? 'ok' : 'muted')}</div>
+      ${d.parents.length ? `<div class="mt-2">${d.parents.map((p) => `<div class="flex items-center gap-3 border-t border-line py-2 first:border-0">
+          <span class="min-w-0 flex-1 truncate text-sm font-medium">${esc(p.name)}${p.username ? ` <span class="text-xs text-muted">@${esc(p.username)}</span>` : ''}</span>
+          <button class="ibtn !h-9 !w-9 !text-bad" data-a="prm" data-pid="${p.id}" data-pname="${esc(p.name)}" aria-label="Olib tashlash">${icon('user-x', 16)}</button></div>`).join('')}</div>`
+        : `<div class="mt-1 text-xs leading-snug text-muted">Hali ota-ona biriktirilmagan. Havolani ota-onaga yuboring: u botni ochib, ismini yozadi va ulanadi.</div>`}
+      <div class="mt-3 grid grid-cols-2 gap-2">
+        <button class="btn btn-ghost btn-sm" data-a="plink">${icon('link', 16)}<span>Havola</span></button>
+        <button class="btn btn-primary btn-sm" data-a="pshare">${icon('send', 16)}<span>Ulashish</span></button>
+      </div>
+      <button class="mt-2 flex items-center gap-1.5 text-xs font-medium text-muted" data-a="pregen">${icon('refresh-cw', 12)} Yangi havola yaratish (eskisi ishlamaydi)</button>
+      ${d.parents.length ? `<div class="mt-3 border-t border-line pt-3"><div class="mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted">Ota-onaga xabar</div>
+        <textarea class="input" id="pmsg" rows="3" maxlength="1000" placeholder="Masalan: farzandingiz so'nggi 3 ta vazifani bajarmadi..."></textarea>
+        <button class="btn btn-primary mt-2 w-full" data-a="psend">${icon('send', 18)} Botda yuborish</button></div>` : ''}
+    </div>`;
+  };
+  draw();
+  mount.onclick = async (e) => {
+    const a = e.target.closest('[data-a]'); if (!a) return;
+    try {
+      switch (a.dataset.a) {
+        case 'plink': await copyText(d.link); toast('Havola nusxalandi', 'ok'); break;
+        case 'pshare': shareLink(d.link, `${name} — ota-ona havolasi: ota-onaga yuboring`); break;
+        case 'pregen':
+          if (!await confirmDialog("Yangi havola yaratilsinmi? Eskisi ishlamay qoladi (ulangan ota-onalar o'z joyida qoladi).")) return;
+          d = await api('POST', `/students/${sid}/parents/link`); draw(); haptic('success'); toast('Yangi havola tayyor', 'ok'); break;
+        case 'prm':
+          if (!await confirmDialog(`${a.dataset.pname} ota-ona sifatida olib tashlansinmi?`)) return;
+          await api('DELETE', `/students/${sid}/parents/${a.dataset.pid}`);
+          d = await api('GET', `/students/${sid}/parents`); draw(); haptic('success'); toast('Olib tashlandi', 'ok'); break;
+        case 'psend': {
+          const text = mount.querySelector('#pmsg').value.trim();
+          if (!text) { toast('Xabar matnini yozing', 'bad'); return; }
+          a.disabled = true;
+          const r = await api('POST', `/students/${sid}/parents/message`, { text });
+          mount.querySelector('#pmsg').value = ''; a.disabled = false; haptic('success');
+          toast(r.sent === r.total ? `Yuborildi (${r.sent} ta ota-ona)` : `${r.sent}/${r.total} ta ota-onaga yetdi (qolganlari botni bloklagan)`, r.sent ? 'ok' : 'bad'); break;
+        }
+        default:
+      }
+    } catch (err) { a.disabled = false; haptic('error'); toast(err.message, 'bad'); }
+  };
 }
 
 // ───────────── batafsil javoblar ─────────────

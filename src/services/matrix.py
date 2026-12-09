@@ -158,6 +158,15 @@ async def _visible_scope(viewer: int, role: str, student: dict) -> tuple[list[di
     return groups, subs
 
 
+async def visible_student(viewer: int, role: str, student_id: int) -> dict:
+    """O'quvchi hujjati — faqat shu ustoz ko'ra oladigan o'quvchi uchun (aks holda Forbidden/NotFound)."""
+    student = await repo.get_user(student_id)
+    if not student or not student.get("full_name"):
+        raise NotFound("O'quvchi topilmadi.")
+    await _visible_scope(viewer, role, student)
+    return student
+
+
 async def student_profile(viewer: int, role: str, student_id: int) -> dict:
     student = await repo.get_user(student_id)
     if not student or not student.get("full_name"):
