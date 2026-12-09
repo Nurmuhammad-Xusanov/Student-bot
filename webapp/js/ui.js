@@ -7,9 +7,9 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 
 // ───────────── ikonka konteynerlari (yumshoq rangli) ─────────────
 export const TONES = {
-  blue: 'bg-blue-500/10 text-blue-500', emerald: 'bg-emerald-500/10 text-emerald-500', violet: 'bg-violet-500/10 text-violet-500',
-  amber: 'bg-amber-500/10 text-amber-500', rose: 'bg-rose-500/10 text-rose-500', sky: 'bg-sky-500/10 text-sky-500',
-  slate: 'bg-slate-500/10 text-slate-500', orange: 'bg-orange-500/10 text-orange-500',
+  blue: 'bg-accent/15 text-accent', emerald: 'bg-ok/15 text-ok', violet: 'bg-gold/15 text-gold',
+  amber: 'bg-gold/15 text-gold', rose: 'bg-bad/12 text-bad', sky: 'bg-accent/15 text-accent',
+  slate: 'bg-fg/10 text-muted', orange: 'bg-gold/15 text-gold',
 };
 export const iconBox = (name, tone = 'blue', size = 22, extra = '') => `<span class="ico ${TONES[tone] || TONES.blue} ${extra}">${icon(name, size)}</span>`;
 
@@ -25,8 +25,8 @@ export const initials = (name) => {
 };
 const hueOf = (s) => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
 export function avatar(name, size = 42) {
-  const h = hueOf(name);
-  return `<span class="avatar" style="width:${size}px;height:${size}px;font-size:${Math.round(size * .36)}px;background:hsl(${h} 85% 58% / .16);color:hsl(${h} 70% 50%)">${esc(initials(name))}</span>`;
+  const h = [48, 88, 120, 14, 35, 70][hueOf(name) % 6];   // brend ranglari: oltin, laym, yashil, qizg'ish
+  return `<span class="avatar" style="width:${size}px;height:${size}px;font-size:${Math.round(size * .36)}px;background:hsl(${h} 80% 55% / .17);color:hsl(${h} 70% 52%)">${esc(initials(name))}</span>`;
 }
 
 // ───────────── medal (1–3 o'rin) ─────────────
@@ -97,7 +97,7 @@ export function confetti() {
   const dpr = window.devicePixelRatio || 1, W = innerWidth, H = innerHeight;
   cv.width = W * dpr; cv.height = H * dpr; document.body.appendChild(cv);
   const ctx = cv.getContext('2d'); ctx.scale(dpr, dpr);
-  const colors = ['#22c55e', '#3b82f6', '#f59e0b', '#ec4899', '#8b5cf6', '#14b8a6'];
+  const colors = ['#8FD23A', '#E8B729', '#F6D56B', '#B6E36A', '#C8323C', '#FFF3D6'];
   const parts = Array.from({ length: 110 }, () => ({
     x: W / 2 + (Math.random() - .5) * 60, y: H * .34, vx: (Math.random() - .5) * 11, vy: -Math.random() * 11 - 4,
     w: 6 + Math.random() * 6, h: 4 + Math.random() * 6, r: Math.random() * 6, vr: (Math.random() - .5) * .35, c: colors[(Math.random() * colors.length) | 0],

@@ -65,6 +65,7 @@ def test_card(test: dict, group: dict | None) -> str:
         f"🔢 Kod: <code>{test['code']}</code>\n"
         f"❓ {len(qt)} savol (variantli {qt.count('c')}, ochiq {qt.count('o')})\n"
         f"{where}\n{dl}\n"
+        + (f"🔁 Urinishlar: {test['max_attempts']} marta\n" if int(test.get("max_attempts") or 1) > 1 else "") +
         f"📊 Yechganlar: {n}{avg}"
         "</blockquote>",
         ("🟢 <b>Faol</b>" if test["status"] == "active" else "🔴 <b>Yakunlangan</b>"),
@@ -91,12 +92,28 @@ def new_homework(test: dict, group: dict) -> str:
     ])
 
 
+def attempt_lines(test: dict, sub: dict) -> list[str]:
+    """Urinishlar haqida: nechanchi urinish, eng yaxshi natija, yana nechta urinish qoldi."""
+    mx = int(sub.get("max_attempts") or test.get("max_attempts") or 1)
+    if mx <= 1:
+        return []
+    no = int(sub.get("attempt_no", 1))
+    out = [f"🔁 Urinish: <b>{no}/{mx}</b>"]
+    if no > 1:
+        out.append(f"🏅 Eng yaxshi natija: <b>{fmt_num(sub.get('best_percent', sub['percent']))}%</b>")
+    left = mx - no
+    out.append(f"♻️ Yana <b>{left} ta</b> urinish qoldi — kod: <code>{test['code']}</code>" if left
+               else "🔒 Urinishlar tugadi — eng yaxshi natijangiz hisobga olinadi.")
+    return out
+
+
 def student_result(test: dict, sub: dict) -> str:
     lines = [
         "✅ <b>Javobingiz qabul qilindi</b>",
         "",
         f"📝 <b>{esc(test['title'])}</b> · <code>#{test['code']}</code>",
         f"🎯 Natija: <b>{score_str(sub)}</b>",
+        *attempt_lines(test, sub),
     ]
     if sub.get("is_late"):
         lines.append("⏰ Kechikib topshirildi")
@@ -120,10 +137,13 @@ def teacher_notify(test: dict, sub: dict, group: dict | None) -> str:
     n = (test.get("stats") or {}).get("submissions", 0) + 1
     of = f"/{group.get('member_count', 0)}" if group else ""
     where = f" · {esc(group['name'])}" if group else ""
+    retry = int(sub.get("attempt_no", 1)) > 1
+    extra = (f"\n🔁 Urinish: {sub['attempt_no']}/{sub.get('max_attempts', 1)} · eng yaxshi: "
+             f"{fmt_num(sub.get('best_percent', sub['percent']))}%") if retry else ""
     lines = [
-        f"🔔 <b>{esc(sub['student_name'])}</b> testni yechdi",
+        f"🔔 <b>{esc(sub['student_name'])}</b> testni {'qayta ' if retry else ''}yechdi",
         f"<blockquote>📝 {esc(test['title'])} · <code>#{test['code']}</code>{where}\n"
-        f"🎯 <b>{score_str(sub)}</b>\nYechganlar: {n}{of}</blockquote>",
+        f"🎯 <b>{score_str(sub)}</b>{extra}" + ("" if retry else f"\nYechganlar: {n}{of}") + "</blockquote>",
     ]
     if sub.get("is_late"):
         lines.append("⏰ Kechikib topshirildi")

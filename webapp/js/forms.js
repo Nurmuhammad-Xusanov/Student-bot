@@ -11,8 +11,15 @@ export const OPTION_LABELS = {
 };
 
 export function defaultSettings() {
-  return { group_id: '', deadline: '', options: { show_mistakes: true, reveal_key: true, notify: true, accept_late: false } };
+  return { group_id: '', deadline: '', options: { show_mistakes: true, reveal_key: true, notify: true, accept_late: false, max_attempts: 1 } };
 }
+
+/** Urinishlar soni (1–3): ustoz o'quvchi testni necha marta yecha olishini tanlaydi */
+export const attemptsRow = (value) => `<div class="py-3" id="attempts-row">
+  <div class="mb-2 flex items-center gap-3">${iconBox('repeat', 'violet', 18, '!w-10 !h-10 !rounded-xl')}
+    <span class="min-w-0 flex-1"><span class="block text-sm font-semibold">Urinishlar soni</span>
+    <span class="block text-xs leading-snug text-muted">O'quvchi testni necha marta yecha oladi (eng yaxshi natija hisobga olinadi)</span></span></div>
+  <div class="seg">${[1, 2, 3].map((n) => `<button type="button" class="${value === n ? 'on' : ''}" data-attempts="${n}">${n} marta</button>`).join('')}</div></div>`;
 
 export const switchRow = (key, on, [title, sub, ic, tone]) => `
   <button type="button" class="flex w-full items-center gap-3 py-3 text-left" data-toggle="${key}">
@@ -29,13 +36,18 @@ export function settingsHtml(groups, st) {
       </select></div>
     <div><label class="label">Tugash vaqti (ixtiyoriy)</label>
       <input class="input" type="datetime-local" id="f-deadline" value="${st.deadline || ''}"></div>
-    <div class="divide-y divide-line border-t border-line">${Object.entries(OPTION_LABELS).map(([k, l]) => switchRow(k, st.options[k], l)).join('')}</div>
+    <div class="divide-y divide-line border-t border-line">${Object.entries(OPTION_LABELS).map(([k, l]) => switchRow(k, st.options[k], l)).join('')}${attemptsRow(st.options.max_attempts || 1)}</div>
   </div>`;
 }
 
 export function bindSettings(root, st, onChange = () => {}) {
   $('#f-group', root).addEventListener('change', (e) => { st.group_id = e.target.value; onChange(); });
   $('#f-deadline', root).addEventListener('change', (e) => { st.deadline = e.target.value; onChange(); });
+  $$('[data-attempts]', root).forEach((b) => b.addEventListener('click', () => {
+    st.options.max_attempts = Number(b.dataset.attempts);
+    $$('[data-attempts]', root).forEach((x) => x.classList.toggle('on', x === b));
+    onChange();
+  }));
   $$('[data-toggle]', root).forEach((b) => b.addEventListener('click', () => {
     const k = b.dataset.toggle;
     st.options[k] = !st.options[k];

@@ -83,6 +83,7 @@ def test_panel_kb(test: dict) -> InlineKeyboardMarkup:
     b.button(text="❌ To'g'ri javoblar", callback_data=TestCb(action="key", tid=tid))
     b.button(text="🕒 Tugash vaqti", callback_data=TestCb(action="dl", tid=tid))
     b.button(text="📊 Ball qo'shish", callback_data=TestCb(action="bonus", tid=tid))
+    b.button(text="📄 PDF hisobot", callback_data=TestCb(action="pdf", tid=tid))
     if test["status"] == "active":
         b.button(text="♻️ Testni yakunlash", callback_data=TestCb(action="fin", tid=tid))
     elif (test.get("broadcast") or {}).get("status") == "partial":
@@ -97,7 +98,7 @@ def test_panel_kb(test: dict) -> InlineKeyboardMarkup:
              callback_data=TestCb(action="tg_notify", tid=tid))
     b.button(text=f"⏰ Kechikkanlarni qabul qilish: {onoff(test.get('accept_late'))}",
              callback_data=TestCb(action="tg_accept_late", tid=tid))
-    b.adjust(2, 2, 2, 1, 1, 1, 1)
+    b.adjust(2, 2, 2, 1, 1, 1, 1, 1)
     b.row(webapp_button("📱 Mini App'da ochish", f"test/{tid}"))
     return b.as_markup()
 

@@ -23,6 +23,7 @@ from src.core.test_draft import AI_PROMPTS, MAX_JSON_BYTES, DraftError, TestDraf
 from src.db import repo
 from src.services import texts
 from src.services.messaging import send_chunks
+from src.services.report_flow import send_report
 from src.services.roles import can_manage
 from src.services.test_flow import announce_homework, create_test, finish_test, run_broadcast
 
@@ -228,6 +229,13 @@ async def cb_rank(cq: CallbackQuery, callback_data: TestCb, role: str, bot: Bot)
         await cq.answer()
         ranked = rank(await repo.list_test_submissions(t["id"]))
         await send_chunks(bot, cq.from_user.id, texts.chunk(texts.ranking_lines(t, ranked)))
+
+
+@router.callback_query(TestCb.filter(F.action == "pdf"))
+async def cb_pdf(cq: CallbackQuery, callback_data: TestCb, role: str, bot: Bot) -> None:
+    if t := await _test(cq, callback_data.tid, role):
+        await cq.answer("📄 Hisobot tayyorlanmoqda...")
+        await send_report(bot, t, cq.from_user.id)
 
 
 @router.callback_query(TestCb.filter(F.action == "mist"))

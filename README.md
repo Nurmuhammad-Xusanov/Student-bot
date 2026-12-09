@@ -12,6 +12,10 @@ Bot (aiogram 3) va Mini App (vanilla JS) **Vercel**'da, ma'lumotlar **Firebase F
 - **Yechish:** Mini App, test kodi (6 xonali) yoki `kod*abcd` ko'rinishidagi javoblar. Mini App'da har bir o'quvchiga «Boshlash» bosilgan paytdan **1 soat** beriladi; vaqt tugasa javoblar avtomatik yuboriladi.
 - **AI prompt:** import uchun 2 xil tayyor prompt — variantli (ABCD) va yoziladigan (ochiq) savollar.
 - **Natijalar:** o'quvchiga darhol, ustozga real vaqtda; reyting, xatolar tahlili, kalit, muddat, bonus ball.
+- **Qayta urinish:** ustoz test uchun 1–3 urinish belgilaydi; eng yaxshi natija hisobga olinadi.
+- **Muddat o'tganda:** topshirmagan o'quvchilarga qat'iy ogohlantirish, ustozga ro'yxat (har test uchun 1 marta).
+- **PDF hisobot:** reyting, taqsimot, eng yaxshi uchtalik va barcha natijalar jadvali (test paneli → «📄 PDF hisobot»).
+- **Brend:** Ibratli Study ranglari (bordo, laym-yashil, oltin).
 - **Test yakuni:** natijalar va kalitlar guruhga avtomatik yuboriladi.
 - **Guruh jurnali** (matritsa) + CSV/Excel eksport; **o'quvchi profili** (ustoz faqat o'z guruhi va testlarini ko'radi).
 - **Super-admin:** barcha foydalanuvchilarni to'liq ma'lumot bilan ko'rish bo'limi (Mini App → Foydalanuvchilar).

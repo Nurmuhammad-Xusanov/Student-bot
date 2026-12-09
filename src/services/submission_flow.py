@@ -18,6 +18,10 @@ TIME_LIMIT_MIN = 60      # har bir o'quvchiga test boshlangandan shuncha vaqt be
 GRACE_S = 45             # tarmoq kechikishi uchun qo'shimcha (avto-yuborish shu oraliqda qabul qilinadi)
 
 
+def max_attempts_of(test: dict) -> int:
+    return max(1, min(3, int(test.get("max_attempts") or 1)))
+
+
 def time_limit_min(test: dict) -> int:
     return int(test.get("time_limit_min") or TIME_LIMIT_MIN)
 
@@ -67,7 +71,16 @@ async def submit(bot: Bot, *, uid: int, user: dict, role: str, code: int, raw_an
     if not access.ok:
         raise SubmitError(access.reason, access.code)
 
-    attempt = await repo.get_attempt(test["id"], uid)
+    max_attempts = max_attempts_of(test)
+    existing, attempt = await asyncio.gather(repo.get_submission(repo.submission_id(test["id"], uid)),
+                                             repo.get_attempt(test["id"], uid))
+    used = int(existing.get("attempts_used", 1)) if existing else 0
+    if used >= max_attempts:
+        raise SubmitError(f"Siz bu testni allaqachon yechgansiz. " + (
+            f"Ruxsat etilgan {max_attempts} ta urinishning hammasi ishlatilgan." if max_attempts > 1
+            else "Har bir testga faqat 1 marta javob berish mumkin."), "duplicate")
+    if attempt and int(attempt.get("no", 1)) <= used:
+        attempt = None   # bu «Boshlash» oldingi urinishga tegishli (allaqachon topshirilgan)
     if source == "webapp" and not attempt:
         raise SubmitError("Avval testni boshlang (⏱ vaqt shundan hisoblanadi).", "not_started")
     if attempt_expired(attempt, grace=True):
@@ -99,10 +112,10 @@ async def submit(bot: Bot, *, uid: int, user: dict, role: str, code: int, raw_an
         "started_at": attempt["started_at"] if attempt else None,
     }
     try:
-        sub = await repo.create_submission(sub)
+        sub = await repo.create_submission(sub, max_attempts)
     except repo.DuplicateSubmission:
-        raise SubmitError("Siz bu testni allaqachon yechgansiz. Har bir testga faqat 1 marta javob berish mumkin.",
-                          "duplicate")
+        raise SubmitError("Siz bu testni allaqachon yechgansiz. Urinishlar limiti tugagan.", "duplicate")
+    sub["max_attempts"] = max_attempts
 
     await _notify(bot, test, sub, uid)
     return test, sub

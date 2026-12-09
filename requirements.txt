@@ -3,3 +3,4 @@ aiogram==3.15.0
 google-cloud-firestore==2.34.2
 openpyxl==3.1.5
 tzdata==2024.2
+reportlab==5.1.3

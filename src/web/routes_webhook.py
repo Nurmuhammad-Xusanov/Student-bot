@@ -16,6 +16,7 @@ from src.db import repo
 from src.services.alerts import alert_admin
 from src.services.backup import send_backup
 from src.services.bot_profile import apply_bot_profile
+from src.services.deadlines import process_missed_deadlines
 from src.services.test_flow import finish_test, run_broadcast
 
 log = logging.getLogger(__name__)
@@ -58,7 +59,12 @@ async def warm() -> dict:
     if touched:
         _warm_at = now
         await repo.get_user(0)
-    return {"ok": True, "db": touched}
+    try:   # muddati o'tgan uyga vazifalar bo'yicha ogohlantirish (instansiyada 2 daqiqada 1 martadan ko'p emas)
+        missed = await process_missed_deadlines()
+    except Exception:  # noqa: BLE001 — warm hech qachon yiqilmasin
+        log.exception("missed-deadline check failed")
+        missed = {}
+    return {"ok": True, "db": touched, "warned": missed.get("warned", 0)}
 
 
 @router.post("/webhook")
@@ -115,6 +121,12 @@ async def cron_close_expired(authorization: str = Header(default="")) -> dict:
             log.exception("backup failed")
             await alert_admin(bot, "kunlik zaxira nusxa", e)
             backup = {"ok": False, "error": str(e)[:200]}
+        try:   # avval topshirmaganlarga ogohlantirish (test yakunlanmasdan oldin)
+            missed = await process_missed_deadlines(force=True)
+        except Exception as e:  # noqa: BLE001
+            log.exception("missed-deadline failed")
+            await alert_admin(bot, "muddat ogohlantirishi", e)
+            missed = {}
         for t in await repo.list_expired_active(repo.now()):
             if t.get("accept_late"):
                 continue  # kechikkanlar qabul qilinadi — ustoz o'zi yakunlaydi
@@ -123,5 +135,5 @@ async def cron_close_expired(authorization: str = Header(default="")) -> dict:
         for t in await repo.list_partial_broadcasts():
             await run_broadcast(bot, t)
             resumed.append(t["code"])
-    return {"ok": True, "finished": finished, "resumed": resumed,
+    return {"ok": True, "finished": finished, "resumed": resumed, "missed": missed,
             "backup": {k: v for k, v in backup.items() if k != "counts"}}

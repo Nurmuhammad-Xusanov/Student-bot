@@ -1,0 +1,103 @@
+"""Muddat o'tib ketdi — topshirmagan o'quvchilarga qat'iy ogohlantirish, ustozga esa ro'yxat.
+Har bir test uchun faqat 1 marta (atomik belgi `missed_notified`). /api/warm (har 5 daqiqa) va kunlik cron chaqiradi."""
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+from html import escape as esc
+
+from src.bot.keyboards import webapp_kb
+from src.db import repo
+from src.services.messaging import BROADCAST_DELAY, send_safe
+from src.services.texts import fmt_dt
+
+log = logging.getLogger(__name__)
+
+WINDOW_DAYS = 3        # muddati shuncha kundan oldin o'tgan testlargacha tekshiriladi
+BUDGET_S = 40          # Vercel maxDuration dan oldin to'xtash
+_last_run = 0.0
+
+
+def student_warning(test: dict, group: dict, late_ok: bool) -> str:
+    lines = [
+        "🚨 <b>MUDDAT O'TDI!</b>",
+        "<blockquote>"
+        f"📝 {esc(test['title'])} · <code>#{test['code']}</code>\n"
+        f"👥 {esc(group['name'])}\n"
+        f"🕒 Muddat: {fmt_dt(test.get('deadline'))}"
+        "</blockquote>",
+        "❌ Siz bu uyga vazifani <b>o'z vaqtida bajarmadingiz</b> — natijangiz hozircha <b>0</b>.",
+        "⚠️ Bu haqda ustozingizga xabar berildi.",
+    ]
+    if late_ok:
+        lines += ["", "⏰ Ustoz kechikib topshirishga ruxsat bergan: <b>hoziroq bajaring</b>. Natija «kechikkan» deb belgilanadi."]
+    else:
+        lines += ["", "Vazifalarni muddatida topshirish — sizning mas'uliyatingiz. "
+                      "Keyingi safar bunday holat takrorlanmasin!"]
+    return "\n".join(lines)
+
+
+def teacher_summary(test: dict, group: dict, names: list[str], total: int) -> str:
+    shown = ", ".join(esc(n) for n in names[:40]) + (f" … va yana {len(names) - 40} ta" if len(names) > 40 else "")
+    return "\n".join([
+        "⚠️ <b>Muddat tugadi — topshirmaganlar bor</b>",
+        f"<blockquote>📝 {esc(test['title'])} · <code>#{test['code']}</code>\n👥 {esc(group['name'])}\n"
+        f"❌ Topshirmadi: <b>{len(names)}/{total}</b></blockquote>",
+        shown,
+        "",
+        "<i>Ularga ogohlantirish yuborildi.</i>",
+    ])
+
+
+async def process_missed_deadlines(*, min_interval_s: float = 120, force: bool = False) -> dict:
+    """Muddati yaqinda o'tgan guruh testlari bo'yicha ogohlantirish yuboradi. Qaytaradi: {"tests": n, "warned": m}."""
+    global _last_run
+    if not force and time.monotonic() - _last_run < min_interval_s:
+        return {"tests": 0, "warned": 0, "skipped": True}
+    _last_run = time.monotonic()
+
+    now = repo.now()
+    due = [t for t in await repo.list_deadline_passed(now, WINDOW_DAYS)
+           if t.get("group_id") and t.get("status") == "active" and not t.get("missed_notified")]
+    if not due:
+        return {"tests": 0, "warned": 0}
+
+    from src.bot.loader import bot_session  # kech import: tsiklik bog'liqlikdan qochish
+    stats = {"tests": 0, "warned": 0}
+    start = time.monotonic()
+    async with bot_session() as bot:
+        for t in due:
+            if time.monotonic() - start > BUDGET_S:
+                break
+            if not await repo.claim_missed_notice(t["id"]):   # boshqa nusxa allaqachon oldi
+                continue
+            group, subs = await asyncio.gather(repo.get_group(t["group_id"]), repo.list_test_submissions(t["id"]))
+            if not group or group.get("is_archived"):
+                continue
+            solved = {int(s["student_id"]) for s in subs}
+            dl = t["deadline"]
+            missing: list[tuple[int, str]] = []
+            for uid_s, m in (group.get("members") or {}).items():
+                uid = int(uid_s)
+                joined = m.get("joined_at")
+                if uid == t["owner_id"] or uid in solved or (joined and joined > dl):
+                    continue   # ustoz, topshirgan yoki muddatdan keyin qo'shilgan o'quvchi
+                missing.append((uid, m.get("name") or ""))
+            late_ok = bool(t.get("accept_late"))
+            text = student_warning(t, group, late_ok)
+            kb = webapp_kb("📱 Hozir topshirish", f"solve/{t['code']}") if late_ok else None
+            sent = 0
+            for uid, _ in missing:
+                sent += await send_safe(bot, uid, text, reply_markup=kb)
+                await asyncio.sleep(BROADCAST_DELAY)
+            if missing:
+                teacher = await repo.get_user(t["owner_id"])
+                if teacher and (teacher.get("settings") or {}).get("notify", True):
+                    await send_safe(bot, t["owner_id"], teacher_summary(
+                        t, group, sorted((n for _, n in missing), key=str.lower), len(group.get("members") or {})))
+            await repo.update_test(t["id"], {"missed_count": len(missing)})
+            stats["tests"] += 1
+            stats["warned"] += sent
+            log.info("missed-deadline %s: warned %s/%s", t["id"], sent, len(missing))
+    return stats
