@@ -15,6 +15,7 @@ from src.config import get_settings
 from src.core.test_draft import AI_PROMPTS, DraftError, TestDraft, from_manual, parse_test_json
 from src.db import repo
 from src.services import matrix as mx
+from src.services.integrity import analyze
 from src.services.overview import student_pending
 from src.services.report_flow import send_report
 from src.services.roles import can_manage
@@ -54,8 +55,15 @@ class JsonImport(CreateCommon):
     dry_run: bool = False
 
 
+class Away(BaseModel):
+    """Mijoz hisoboti: test paytida ilovadan necha marta va jami necha soniya chiqib ketgan (ma'lumot sifatida — jazo emas)."""
+    count: int = Field(0, ge=0, le=500)
+    seconds: int = Field(0, ge=0, le=86400)
+
+
 class SubmitBody(BaseModel):
     answers: dict[str, str]
+    away: Away | None = None
 
 
 class TestPatch(BaseModel):
@@ -272,7 +280,8 @@ async def submit_answers(code: int, body: SubmitBody, actor: Actor = Depends(cur
     async with bot_session() as bot:
         try:
             t, sub = await submit(bot, uid=actor.uid, user=actor.user, role=actor.role, code=code,
-                                  raw_answers=body.answers, source="webapp")
+                                  raw_answers=body.answers, source="webapp",
+                                  away=body.away.model_dump() if body.away else None)
         except SubmitError as e:
             raise HTTPException(409 if e.code == "duplicate" else 400, e.message)
     return {"submission": _own_submission(t, sub)}
@@ -324,7 +333,8 @@ async def test_results(tid: str, actor: Actor = Depends(teacher_actor)) -> dict:
     ranking = [{"place": p, "sid": s["id"], "student_id": s["student_id"], "name": s["student_name"],
                 "correct": s["correct"], "total": s["total"], "bonus": s.get("bonus", 0), "percent": s["percent"],
                 "wrong": s["wrong"], "answers": s["answers"], "late": s.get("is_late", False),
-                "submitted_at": s["submitted_at"]} for p, s in rank(subs)]
+                "submitted_at": s["submitted_at"], "away_count": int(s.get("away_count") or 0),
+                "away_s": int(s.get("away_s") or 0)} for p, s in rank(subs)]
     not_solved = []
     if group:
         solved = {s["student_id"] for s in subs}
@@ -332,6 +342,7 @@ async def test_results(tid: str, actor: Actor = Depends(teacher_actor)) -> dict:
                              if int(u) not in solved), key=str.lower)
     return {"test": {**_test_out(t), "group_name": group["name"] if group else None},
             "ranking": ranking, "not_solved": not_solved, "key": key, "questions": content,
+            "integrity": analyze(t, subs),
             "question_stats": [{"num": q, "wrong": miss[q], "total": len(subs)} for q in range(1, total + 1)]}
 
 

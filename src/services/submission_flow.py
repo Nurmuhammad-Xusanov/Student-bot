@@ -62,7 +62,7 @@ def check_access(test: dict, uid: int, user: dict, role: str) -> Access:
 
 
 async def submit(bot: Bot, *, uid: int, user: dict, role: str, code: int, raw_answers: dict,
-                 source: str) -> tuple[dict, dict]:
+                 source: str, away: dict | None = None) -> tuple[dict, dict]:
     """Qaytaradi: (test, submission). Xato bo'lsa SubmitError."""
     test = await repo.get_test_by_code(code)
     if not test:
@@ -110,6 +110,8 @@ async def submit(bot: Bot, *, uid: int, user: dict, role: str, code: int, raw_an
         "submitted_at": repo.now(),
         "is_late": access.is_late,
         "started_at": attempt["started_at"] if attempt else None,
+        "away_count": int((away or {}).get("count") or 0),     # ilovadan chiqishlar (mijoz hisoboti)
+        "away_s": int((away or {}).get("seconds") or 0),
     }
     try:
         sub = await repo.create_submission(sub, max_attempts)

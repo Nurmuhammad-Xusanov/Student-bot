@@ -5,7 +5,7 @@ import {
 import { OPTION_LABELS, attemptsRow, switchRow } from '../forms.js';
 import { animateRings, badge, icon, iconBox, medal, pctTone } from '../ui.js';
 
-const TABS = [['rank', 'Reyting', 'trophy'], ['mist', 'Xatolar', 'target'], ['key', 'Kalit', 'key-round'], ['set', 'Sozlamalar', 'settings']];
+const TABS = [['rank', 'Reyting', 'trophy'], ['mist', 'Xatolar', 'target'], ['key', 'Kalit', 'key-round'], ['sus', 'Nazorat', 'triangle-alert'], ['set', 'Sozlamalar', 'settings']];
 const groupCode = (c) => String(c).replace(/^(\d{3})(\d{3})$/, '$1 $2');
 const tv = (p) => (pctTone(p) === 'muted' ? 'muted' : pctTone(p));
 
@@ -86,7 +86,7 @@ export default async function panel(view, tid) {
           <span class="min-w-0 flex-1">
             <span class="flex items-center justify-between gap-2"><span class="truncate text-[15px] font-semibold">${esc(r.name)}</span><span class="mono text-sm font-bold text-${tone}">${fmtNum(r.percent)}%</span></span>
             <span class="bar mt-1.5 block"><i style="width:${r.percent}%;background:rgb(var(--${tone}))"></i></span>
-            <span class="mono mt-1 block text-[11px] text-muted">${fmtNum(r.correct + (r.bonus || 0))}/${r.total} · ${fmtDate(r.submitted_at)}${r.late ? ' · kechikkan' : ''}${r.bonus ? ` · ${r.bonus > 0 ? '+' : ''}${fmtNum(r.bonus)} bonus` : ''}</span>
+            <span class="mono mt-1 block text-[11px] text-muted">${fmtNum(r.correct + (r.bonus || 0))}/${r.total} · ${fmtDate(r.submitted_at)}${r.late ? ' · kechikkan' : ''}${r.away_count ? ` · 👀 ${r.away_count}× chiqdi` : ''}${r.bonus ? ` · ${r.bonus > 0 ? '+' : ''}${fmtNum(r.bonus)} bonus` : ''}</span>
           </span>
           <span class="text-muted ${open ? 'rotate-180' : ''}">${icon('chevron-down', 18)}</span>
         </button>
@@ -146,6 +146,24 @@ export default async function panel(view, tid) {
     : `<div class="card grid grid-cols-2 gap-x-7 px-4 py-2 sm:grid-cols-3">${Array.from({ length: t.question_count }, (_, i) => i + 1).map((n) =>
         `<div class="flex items-center justify-between border-b border-line py-2 text-sm"><span class="mono text-xs text-muted">${n}</span><b class="mono">${esc(keyStr(n))}</b></div>`).join('')}</div>`);
 
+  const durFmt = (sec) => { const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), r = sec % 60; return h ? `${h} soat ${m} daq` : m ? `${m} daq ${r} s` : `${r} s`; };
+  const susTab = () => {
+    const it = data.integrity || { pairs: [], fast: [], away: [] };
+    const note = `<div class="card mb-3 flex items-start gap-3 p-3.5 text-[13px] leading-snug">${iconBox('info', 'sky', 18, '!w-9 !h-9 !rounded-xl')}
+      <span class="text-muted">Tizim faqat <b class="text-fg">belgilaydi</b> — qaror sizniki. Bir xil darslikdan tayyorlangan o'quvchilar ham o'xshash xato qilishi mumkin.</span></div>`;
+    if (!it.flagged) return note + `<div class="card flex items-center gap-3 p-4 text-sm font-semibold text-ok">${icon('shield-check', 20)} Shubhali holat topilmadi.</div>`;
+    const sec = (title, ic, body) => `<div class="mb-1.5 mt-4 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted">${icon(ic, 14)} ${title}</div><div class="space-y-2.5">${body}</div>`;
+    const pairs = it.pairs.length ? sec(`Shubhali juftliklar (${it.pairs.length})`, 'users-round', it.pairs.map((p) => `<div class="card p-3.5">
+        <div class="flex items-center justify-between gap-2"><span class="min-w-0 truncate text-sm font-semibold">${esc(p.a)} <span class="text-muted">↔</span> ${esc(p.b)}</span>${badge(p.level === 'high' ? 'yuqori' : "o'rta", p.level === 'high' ? 'bad' : 'warn')}</div>
+        <div class="mt-1.5 text-xs text-muted"><b class="text-fg">${p.same.length} ta</b> bir xil xato javob (${p.wrong_a} va ${p.wrong_b} xatodan)${p.gap_s !== null ? ` · topshirish farqi ${durFmt(p.gap_s)}` : ''}</div>
+        <div class="mono mt-1 text-[11px] text-bad">Savollar: ${p.same.join(', ')}</div></div>`).join('')) : '';
+    const fast = it.fast.length ? sec(`G'ayritabiiy tez (${it.fast.length})`, 'timer', it.fast.map((f) => `<div class="card flex items-center justify-between gap-2 p-3.5 text-sm">
+        <span class="min-w-0 truncate font-semibold">${esc(f.name)}</span><span class="mono shrink-0 text-xs text-muted">${durFmt(f.duration_s)} · ${fmtNum(f.percent)}%</span></div>`).join('')) : '';
+    const away = it.away.length ? sec(`Ilovadan ko'p chiqqanlar (${it.away.length})`, 'eye', it.away.map((a) => `<div class="card flex items-center justify-between gap-2 p-3.5 text-sm">
+        <span class="min-w-0 truncate font-semibold">${esc(a.name)}</span><span class="mono shrink-0 text-xs text-muted">${a.count}× · ${durFmt(a.seconds)}</span></div>`).join('')) : '';
+    return note + pairs + fast + away;
+  };
+
   const setTab = () => `
     <div class="card mb-3 space-y-4 p-4">
       <div><label class="label">Test nomi</label>
@@ -168,8 +186,8 @@ export default async function panel(view, tid) {
   const render = () => {
     const y = window.scrollY;
     view.innerHTML = pageHeader(esc(t.title), 'Test boshqaruv paneli') + header() + `
-      <div class="tabs mb-4">${TABS.map(([k, l, ic]) => `<button class="tab ${st.tab === k ? 'on' : ''}" data-tab="${k}">${icon(ic, 16)}${l}</button>`).join('')}</div>
-      <div id="tab" class="page-in">${{ rank: rankTab, mist: mistTab, key: keyTab, set: setTab }[st.tab]()}</div>
+      <div class="tabs mb-4">${TABS.map(([k, l, ic]) => `<button class="tab ${st.tab === k ? 'on' : ''}" data-tab="${k}">${icon(ic, 16)}${l}${k === 'sus' && data.integrity?.flagged ? ` <span class="badge b-warn !px-1.5 !py-0 !text-[10px]">${data.integrity.flagged}</span>` : ''}</button>`).join('')}</div>
+      <div id="tab" class="page-in">${{ rank: rankTab, mist: mistTab, key: keyTab, sus: susTab, set: setTab }[st.tab]()}</div>
       ${footer()}`;
     if (st.tab === 'key') renderMath($('#tab', view));
     animateRings(view);

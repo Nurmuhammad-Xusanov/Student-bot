@@ -6,6 +6,7 @@ import {
 import { animateRings, badge, confetti, countdown, emptyState, icon, iconBox, ring } from '../ui.js';
 import { bindOtp, otpHtml } from '../otp.js';
 import { closeMathKb, openMathKb, renderPreview } from '../mathkb.js';
+import { startGuard } from '../guard.js';
 
 export default async function solve(view, code) {
   if (!code) return codeForm(view);
@@ -181,6 +182,10 @@ function renderSheet(view, test, questions, access, attempt) {
   onLeave(() => io.disconnect());
 
   // ── yuborish (qo'lda yoki vaqt tugaganda avtomatik) ──
+  // Halollik himoyasi: ilovadan chiqishni sanash, nusxalashga to'siq, suv belgisi (faqat vaqtli urinish davomida)
+  const guard = attempt ? startGuard(view, `guard_${test.code}_${attempt.started_at}`) : null;
+  if (guard) onLeave(() => guard.stop());
+
   const send = async (auto) => {
     closeMathKb();
     const clean = Object.fromEntries(Object.entries(answers).filter(([, v]) => String(v || '').trim()));
@@ -193,8 +198,9 @@ function renderSheet(view, test, questions, access, attempt) {
       return;
     }
     try {
-      const { submission } = await api('POST', `/tests/by-code/${test.code}/submit`, { answers: clean });
+      const { submission } = await api('POST', `/tests/by-code/${test.code}/submit`, { answers: clean, away: guard?.payload() });
       try { localStorage.removeItem(storeKey); } catch { /* */ }
+      guard?.stop(true);
       haptic('success');
       if (auto) toast('Vaqt tugadi — javoblaringiz avtomatik yuborildi', 'ok');
       showResult(view, test, submission, false, false, questions, { allowed: submission.attempts_left > 0, used: submission.attempt_no, max: submission.max_attempts });
