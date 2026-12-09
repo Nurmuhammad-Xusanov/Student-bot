@@ -12,12 +12,12 @@ from pydantic import BaseModel, Field
 from src.bot.loader import bot_session
 from src.core.grading import rank
 from src.config import get_settings
-from src.core.test_draft import AI_PROMPT, DraftError, TestDraft, from_manual, parse_test_json
+from src.core.test_draft import AI_PROMPTS, DraftError, TestDraft, from_manual, parse_test_json
 from src.db import repo
 from src.services import matrix as mx
 from src.services.overview import student_pending
 from src.services.roles import can_manage
-from src.services.submission_flow import SubmitError, check_access, submit
+from src.services.submission_flow import SubmitError, attempt_expired, check_access, submit, time_limit_min
 from src.services.test_flow import DEFAULT_OPTIONS, announce_homework, create_test, finish_test, run_broadcast
 from src.web.auth import Actor, current_actor, teacher_actor
 
@@ -79,7 +79,7 @@ def _test_out(t: dict) -> dict:
         "kind": t.get("kind"), "source": t.get("source"), "keyboard_type": t["keyboard_type"],
         "question_count": t["question_count"], "question_types": t["question_types"],
         "options_count": t["options_count"], "has_text": t.get("has_text", False),
-        "deadline": t.get("deadline"), "status": t["status"], "created_at": t.get("created_at"),
+        "deadline": t.get("deadline"), "time_limit_min": time_limit_min(t), "status": t["status"], "created_at": t.get("created_at"),
         **{k: t.get(k, v) for k, v in DEFAULT_OPTIONS.items()},
         "stats": {"submissions": n, "avg": round(st.get("sum_percent", 0) / n, 1) if n else None},
         "broadcast": t.get("broadcast"),
@@ -134,7 +134,7 @@ async def me(actor: Actor = Depends(current_actor)) -> dict:
     return {"id": actor.uid, "name": actor.user["full_name"], "role": actor.role, "is_teacher": actor.is_teacher,
             "notify": (actor.user.get("settings") or {}).get("notify", True),
             "bot_username": get_settings().bot_username,
-            "ai_prompt": AI_PROMPT if actor.is_teacher else None,
+            "ai_prompts": AI_PROMPTS if actor.is_teacher else None,
             "groups": [{"id": g["id"], "name": g["name"]} for g in groups.values() if not g.get("is_archived")]}
 
 
@@ -187,28 +187,60 @@ async def my_review(tid: str, actor: Actor = Depends(current_actor)) -> dict:
 
 # ───────────────────────────── o'quvchi: yechish ─────────────────────────────
 
+def _attempt_out(attempt: dict | None) -> dict | None:
+    if not attempt:
+        return None
+    return {"started_at": attempt["started_at"], "expires_at": attempt["expires_at"], "server_now": repo.now()}
+
+
 @router.get("/tests/by-code/{code}")
 async def test_for_solving(code: int, actor: Actor = Depends(current_actor)) -> dict:
     t = await repo.get_test_by_code(code)
     if not t:
         raise HTTPException(404, f"{code} kodli test topilmadi.")
-    sub = await repo.get_submission(repo.submission_id(t["id"], actor.uid))
+    sub, attempt = await asyncio.gather(repo.get_submission(repo.submission_id(t["id"], actor.uid)),
+                                        repo.get_attempt(t["id"], actor.uid))
     access = check_access(t, actor.uid, actor.user, actor.role)
     can_solve = access.ok and not sub
-    # Savol matnlari faqat testni yecha oladiganlarga (guruh testi begonalarga ochilmaydi)
-    content = await repo.get_content(t["id"], t.get("content_parts", 0)) if can_solve else []
+    time_up = can_solve and attempt_expired(attempt, grace=True)
+    if time_up:
+        can_solve = False
+    # Savol matnlari faqat testni BOSHLAGAN va vaqti tugamagan o'quvchiga (taymer «Boshlash» bosilganda ketadi)
+    content = (await repo.get_content(t["id"], t.get("content_parts", 0))) if can_solve and attempt else []
     test_out = {k: v for k, v in _test_out(t).items() if k not in ("stats", "broadcast", "notify")}
     out = {
         "test": test_out,
         "questions": content,  # javobsiz! kalit alohida hujjatda
         "access": {"ok": can_solve, "reason": access.reason, "code": access.code, "late": access.is_late},
+        "attempt": _attempt_out(attempt) if can_solve else None,
+        "needs_start": can_solve and not attempt,
         "submission": None,
     }
+    if time_up:
+        out["access"].update(code="time_up", reason=f"Vaqt tugadi: testga {time_limit_min(t)} daqiqa berilgan edi.")
     if sub:
         out["access"].update(ok=False, code="duplicate", reason="Siz bu testni allaqachon yechgansiz.")
         out["submission"] = _own_submission(t, sub)
         out["review"] = review_status(t)[0]
     return out
+
+
+@router.post("/tests/by-code/{code}/start")
+async def start_test(code: int, actor: Actor = Depends(current_actor)) -> dict:
+    """Testni boshlash: shu daqiqadan vaqt sanaladi (1 marta; qayta chaqirilsa taymer o'sha joydan davom etadi)."""
+    t = await repo.get_test_by_code(code)
+    if not t:
+        raise HTTPException(404, f"{code} kodli test topilmadi.")
+    if await repo.get_submission(repo.submission_id(t["id"], actor.uid)):
+        raise HTTPException(409, "Siz bu testni allaqachon yechgansiz.")
+    access = check_access(t, actor.uid, actor.user, actor.role)
+    if not access.ok:
+        raise HTTPException(400, access.reason)
+    attempt = await repo.start_attempt(t["id"], actor.uid, time_limit_min(t))
+    if attempt_expired(attempt, grace=True):
+        raise HTTPException(400, f"Vaqt tugadi: testga {time_limit_min(t)} daqiqa berilgan edi.")
+    content = await repo.get_content(t["id"], t.get("content_parts", 0))
+    return {"attempt": _attempt_out(attempt), "questions": content}
 
 
 def _own_submission(t: dict, sub: dict) -> dict:

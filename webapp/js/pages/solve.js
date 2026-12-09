@@ -16,7 +16,7 @@ export default async function solve(view, code) {
     if (e instanceof ApiError && e.status === 404) return notFound(view, code);
     throw e;
   }
-  const { test, questions, access, submission } = data;
+  const { test, questions, access, submission, attempt } = data;
   if (submission) return showResult(view, test, submission, true, data.review, questions);
   if (!access.ok) {
     view.innerHTML = pageHeader(esc(test.title), `Kod: <span class="mono">${test.code}</span>`) + emptyState({
@@ -25,7 +25,37 @@ export default async function solve(view, code) {
     });
     return;
   }
-  renderSheet(view, test, questions, access);
+  if (data.needs_start) return startScreen(view, test, access);
+  renderSheet(view, test, questions, access, attempt);
+}
+
+// ───────────── boshlashdan oldingi ekran: vaqt «Boshlash» bosilganda ketadi ─────────────
+function startScreen(view, test, access) {
+  const min = test.time_limit_min;
+  const dur = min % 60 === 0 ? `${min / 60} soat` : `${min} daqiqa`;
+  view.innerHTML = pageHeader(esc(test.title), `Kod: <span class="mono">${test.code}</span>`) + `
+    <div class="card p-5">
+      <div class="mb-4 flex items-center gap-3">${iconBox('timer', 'amber', 22)}
+        <div><div class="text-[15px] font-bold">Tayyormisiz?</div><div class="text-xs text-muted">${test.question_count} ta savol · ${dur} vaqt</div></div></div>
+      <ul class="space-y-2.5 text-sm text-muted">
+        <li class="flex gap-2.5">${icon('timer', 18)}<span>«Boshlash»ni bosgan zahoti <b class="text-fg">${dur}</b> sanaladi va to'xtatib bo'lmaydi — ilovadan chiqib ketsangiz ham ketaveradi.</span></li>
+        <li class="flex gap-2.5">${icon('send', 18)}<span>Vaqt tugasa, belgilangan javoblaringiz <b class="text-fg">avtomatik yuboriladi</b>.</span></li>
+        <li class="flex gap-2.5">${icon('info', 18)}<span>Har bir testga faqat <b class="text-fg">1 marta</b> javob berish mumkin.</span></li>
+        ${test.deadline ? `<li class="flex gap-2.5">${icon('alarm-clock', 18)}<span>Test muddati: <b class="text-fg">${fmtDate(test.deadline)}</b>${access.late ? ' · ' + badge('Kechikkan', 'warn') : ''}</span></li>` : ''}
+      </ul>
+      <button class="btn btn-primary mt-5 w-full" id="begin">${icon('play', 18)} Boshlash</button>
+    </div>`;
+  const b = $('#begin', view);
+  b.onclick = async () => {
+    b.disabled = true;
+    try {
+      const { attempt, questions } = await api('POST', `/tests/by-code/${test.code}/start`);
+      haptic('success');
+      renderSheet(view, test, questions, access, attempt);
+    } catch (e) {
+      b.disabled = false; haptic('error'); toast(e.message, 'bad');
+    }
+  };
 }
 
 // ───────────── kod kiritish ─────────────
@@ -52,7 +82,7 @@ function notFound(view, code) {
 }
 
 // ───────────── yechish ─────────────
-function renderSheet(view, test, questions, access) {
+function renderSheet(view, test, questions, access, attempt) {
   const qt = test.question_types;
   const total = qt.length;
   const byNum = Object.fromEntries((questions || []).map((q) => [q.num, q]));
@@ -104,13 +134,13 @@ function renderSheet(view, test, questions, access) {
       <div class="mb-2 flex items-center justify-between gap-3">
         <div class="flex min-w-0 flex-1 items-center gap-2.5"><span class="mono text-[15px] font-bold" id="prog">0/${total}</span>
           <div class="bar max-w-[120px] flex-1"><i id="progbar" style="width:0%;background:rgb(var(--accent))"></i></div></div>
-        ${hasDeadline ? `<span class="badge b-muted mono !text-[13px]" id="timer">${icon('timer', 14)}<span data-t>--:--:--</span></span>` : ''}
+        ${hasDeadline || attempt ? `<span class="badge b-muted mono !text-[13px]" id="timer">${icon('timer', 14)}<span data-t>--:--:--</span></span>` : ''}
       </div>
       <div class="qnav-row" id="qnav">${nums.map((n) => `<button class="qn" data-n="${n}" aria-label="${n}-savol">${n}</button>`).join('')}</div>
     </div>
     <div class="card mb-4 flex items-start gap-3 p-3.5 text-[13px] leading-snug">
       <span class="mt-0.5 text-amber-500">${icon('info', 18)}</span>
-      <div class="text-muted">${hasDeadline ? `Tugash vaqti: <b class="text-fg">${fmtDate(test.deadline)}</b>${access.late ? ' · ' + badge('Kechikkan', 'warn') : ''}. ` : ''}Har bir testga faqat <b class="text-fg">1 marta</b> javob berish mumkin.</div>
+      <div class="text-muted">${attempt ? `Vaqt: <b class="text-fg">${test.time_limit_min} daqiqa</b> — tugasa javoblar avtomatik yuboriladi. ` : ''}${hasDeadline ? `Tugash vaqti: <b class="text-fg">${fmtDate(test.deadline)}</b>${access.late ? ' · ' + badge('Kechikkan', 'warn') : ''}. ` : ''}Har bir testga faqat <b class="text-fg">1 marta</b> javob berish mumkin.</div>
     </div>
     ${test.has_text
       ? `<div class="space-y-3">${nums.map(questionCard).join('')}</div>`
@@ -148,8 +178,36 @@ function renderSheet(view, test, questions, access) {
   nums.forEach((n) => { const el = document.getElementById(`q-${n}`); if (el) io.observe(el); });
   onLeave(() => io.disconnect());
 
-  // ── taymer ──
-  if (hasDeadline && !access.late) {
+  // ── yuborish (qo'lda yoki vaqt tugaganda avtomatik) ──
+  const send = async (auto) => {
+    closeMathKb();
+    const clean = Object.fromEntries(Object.entries(answers).filter(([, v]) => String(v || '').trim()));
+    if (auto && !Object.keys(clean).length) {
+      hideMainButton();
+      view.innerHTML = pageHeader(esc(test.title), `Kod: <span class="mono">${test.code}</span>`) + emptyState({
+        art: 'lock', title: 'Vaqt tugadi', text: 'Birorta javob belgilanmagan edi, shuning uchun natija yo\'q.',
+        cta: `<button class="btn btn-ghost" data-go="">${icon('house', 18)} Bosh sahifa</button>`,
+      });
+      return;
+    }
+    try {
+      const { submission } = await api('POST', `/tests/by-code/${test.code}/submit`, { answers: clean });
+      try { localStorage.removeItem(storeKey); } catch { /* */ }
+      haptic('success');
+      if (auto) toast('Vaqt tugadi — javoblaringiz avtomatik yuborildi', 'ok');
+      showResult(view, test, submission, false, false, questions);
+    } catch (e) {
+      haptic('error');
+      toast(e.message, 'bad');
+    }
+  };
+
+  // ── taymer: boshlanganidan 1 soat (server vaqti bo'yicha, qurilma soati og'ishini hisobga olib) ──
+  if (attempt) {
+    const skew = new Date(attempt.expires_at).getTime() - new Date(attempt.server_now).getTime();
+    const stop = countdown($('#timer', view), new Date(Date.now() + skew).toISOString(), () => { stop(); send(true); });
+    onLeave(stop);
+  } else if (hasDeadline && !access.late) {
     const stop = countdown($('#timer', view), test.deadline, () => toast("Muddat tugadi — javoblar qabul qilinmasligi mumkin", 'bad'));
     onLeave(stop);
   } else if (hasDeadline) {
@@ -190,16 +248,7 @@ function renderSheet(view, test, questions, access) {
       ? `${missing} ta savol javobsiz qoldi. Baribir yuborasizmi? Qayta yuborib bo'lmaydi.`
       : "Javoblarni yuborasizmi? Qayta yuborib bo'lmaydi.");
     if (!ok) return;
-    const clean = Object.fromEntries(Object.entries(answers).filter(([, v]) => String(v || '').trim()));
-    try {
-      const { submission } = await api('POST', `/tests/by-code/${test.code}/submit`, { answers: clean });
-      try { localStorage.removeItem(storeKey); } catch { /* */ }
-      haptic('success');
-      showResult(view, test, submission, false, false, questions);
-    } catch (e) {
-      haptic('error');
-      toast(e.message, 'bad');
-    }
+    await send(false);
   }, { disabled: answered() === 0 });
 }
 

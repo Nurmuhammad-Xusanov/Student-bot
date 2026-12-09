@@ -9,7 +9,8 @@ Bot (aiogram 3) va Mini App (vanilla JS) **Vercel**'da, ma'lumotlar **Firebase F
 
 - **Rollar:** super-admin (`SUPER_ADMIN_ID`), ustoz (bir martalik havola yoki ID bilan; 7 kunlik yoki umrbod), o'quvchi.
 - **Guruhlar** va taklif havolalari; **testlar** 3 usulda yaratiladi: Mini App'da qo'lda, JSON/AI import, `Nom+abcd` matni.
-- **Yechish:** Mini App, test kodi (6 xonali) yoki `kod*abcd` ko'rinishidagi javoblar.
+- **Yechish:** Mini App, test kodi (6 xonali) yoki `kod*abcd` ko'rinishidagi javoblar. Mini App'da har bir o'quvchiga «Boshlash» bosilgan paytdan **1 soat** beriladi; vaqt tugasa javoblar avtomatik yuboriladi.
+- **AI prompt:** import uchun 2 xil tayyor prompt — variantli (ABCD) va yoziladigan (ochiq) savollar.
 - **Natijalar:** o'quvchiga darhol, ustozga real vaqtda; reyting, xatolar tahlili, kalit, muddat, bonus ball.
 - **Test yakuni:** natijalar va kalitlar guruhga avtomatik yuboriladi.
 - **Guruh jurnali** (matritsa) + CSV/Excel eksport; **o'quvchi profili** (ustoz faqat o'z guruhi va testlarini ko'radi).
