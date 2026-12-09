@@ -19,7 +19,7 @@ from src.bot.states import TestSt
 from src.config import get_settings
 from src.core.grading import rank
 from src.core.key_parser import KeyParseError, parse_quick_test
-from src.core.test_draft import AI_PROMPT, MAX_JSON_BYTES, DraftError, TestDraft, from_quick_key, parse_test_json
+from src.core.test_draft import AI_PROMPTS, MAX_JSON_BYTES, DraftError, TestDraft, from_quick_key, parse_test_json
 from src.db import repo
 from src.services import texts
 from src.services.messaging import send_chunks
@@ -52,21 +52,25 @@ async def menu_import(msg: Message, state: FSMContext) -> None:
     await state.clear()
     b = InlineKeyboardBuilder()
     b.row(webapp_button("📥 Mini App'da import", "import"))
-    b.button(text="🤖 AI uchun tayyor prompt", callback_data=TestCb(action="prompt", tid="-"))
+    b.button(text="🔤 AI prompt: variantli (ABCD)", callback_data=TestCb(action="prompt", tid="abc"))
+    b.button(text="✍️ AI prompt: yoziladigan", callback_data=TestCb(action="prompt", tid="full"))
+    b.adjust(1)
     await msg.answer(
         "📥 <b>JSON orqali test yuklash</b>\n\n"
         "ChatGPT / Gemini / Claude bergan JSON'ni:\n"
         "• shu chatga <b>matn</b> qilib tashlang (kichik testlar uchun), yoki\n"
         "• <b>.json fayl</b> qilib yuboring (katta testlar uchun, 1 MB gacha), yoki\n"
         "• Mini App'dagi import oynasiga joylang (oldindan ko'rish bilan).\n\n"
-        "AI'ga nima deyishni bilmasangiz — «🤖 AI uchun tayyor prompt» tugmasini bosing.",
+        "AI'ga nima deyishni bilmasangiz — pastdagi tugmalardan birini bosing: variantli (ABCD) yoki yoziladigan savollar uchun prompt.",
         reply_markup=b.as_markup())
 
 
 @router.callback_query(TestCb.filter(F.action == "prompt"))
-async def cb_prompt(cq: CallbackQuery) -> None:
-    await cq.message.answer("🤖 Quyidagi matnni nusxalab AI'ga yuboring (&lt;...&gt; joylarini to'ldiring):\n\n"
-                            f"<pre>{esc(AI_PROMPT)}</pre>")
+async def cb_prompt(cq: CallbackQuery, callback_data: TestCb) -> None:
+    kind = callback_data.tid if callback_data.tid in AI_PROMPTS else "abc"
+    title = "variantli (ABCD)" if kind == "abc" else "yoziladigan"
+    await cq.message.answer(f"🤖 <b>{title} test</b> uchun prompt. Nusxalab AI'ga yuboring (&lt;...&gt; joylarini to'ldiring):\n\n"
+                            f"<pre>{esc(AI_PROMPTS[kind])}</pre>")
     await cq.answer()
 
 

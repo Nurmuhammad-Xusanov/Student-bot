@@ -150,6 +150,12 @@ def api(env):
     return call
 
 
+def web_submit(api, code, uid, body):
+    """Mini App oqimi: avval «Boshlash» (taymer), keyin yuborish."""
+    api("POST", f"/api/tests/by-code/{code}/start", uid)
+    return api("POST", f"/api/tests/by-code/{code}/submit", uid, json=body)
+
+
 def register(env, uid: int, name: str, payload: str = "") -> None:
     feed(env, msg_update(uid, f"/start {payload}".strip()))
     feed(env, msg_update(uid, name))
@@ -225,12 +231,14 @@ def test_full_flow(env, api):
     r = api("GET", f"/api/tests/by-code/{t2['code']}", OUTSIDER)
     assert r.status_code == 200, r.text
     body = r.json()
-    assert body["access"]["ok"] and body["questions"][1]["text"].startswith("$")
+    assert body["access"]["ok"] and body["needs_start"] and body["questions"] == []       # boshlamaguncha savollar yopiq
+    body = api("POST", f"/api/tests/by-code/{t2['code']}/start", OUTSIDER).json()
+    assert body["questions"][1]["text"].startswith("$") and body["attempt"]["expires_at"]
     assert "answer" not in json.dumps(body["questions"]) and "key" not in body  # kalit chiqib ketmaydi
-    r = api("POST", f"/api/tests/by-code/{t2['code']}/submit", OUTSIDER, json={"answers": {"1": "a", "2": "0,75"}})
+    r = web_submit(api, t2['code'], OUTSIDER, {"answers": {"1": "a", "2": "0,75"}})
     assert r.status_code == 200, r.text
     assert r.json()["submission"]["percent"] == 100.0
-    r = api("POST", f"/api/tests/by-code/{t2['code']}/submit", OUTSIDER, json={"answers": {"1": "a"}})
+    r = web_submit(api, t2['code'], OUTSIDER, {"answers": {"1": "a"}})
     assert r.status_code == 409
 
     # 8) Mini App: o'quvchi ustoz endpointlariga kira olmaydi; imzosiz so'rov rad etiladi
@@ -245,7 +253,7 @@ def test_full_flow(env, api):
     assert row["name"] == "Ali Valiyev" and row["cells"][t1["id"]]["percent"] == 75.0 and row["done"] == 1
     # Guruh a'zosi ochiq testni ham yechsa — jurnalda qo'shimcha ustun (uyga vazifa hisoblanmaydi)
     assert [t["homework"] for t in m["tests"]] == [True]
-    assert api("POST", f"/api/tests/by-code/{t2['code']}/submit", STUDENT, json={"answers": {"1": "a"}}).status_code == 200
+    assert web_submit(api, t2['code'], STUDENT, {"answers": {"1": "a"}}).status_code == 200
     m = api("GET", f"/api/groups/{group['id']}/matrix", TEACHER).json()
     assert [(t["id"], t["homework"]) for t in m["tests"]] == [(t1["id"], True), (t2["id"], False)]
     row = m["students"][0]
@@ -348,11 +356,14 @@ def test_security_and_review(env, api):
 
     out = api("GET", f"/api/tests/by-code/{t['code']}", OUTSIDER).json()
     assert out["access"]["ok"] is False and out["questions"] == []          # begona — savollarsiz
-    assert "Maxfiy" in api("GET", f"/api/tests/by-code/{t['code']}", STUDENT).text  # a'zo ko'radi
+    pre = api("GET", f"/api/tests/by-code/{t['code']}", STUDENT).json()    # a'zo: boshlamaguncha savollar yopiq
+    assert pre["needs_start"] is True and pre["questions"] == [] and "Maxfiy" not in str(pre)
+    assert api("POST", f"/api/tests/by-code/{t['code']}/start", OUTSIDER).status_code == 400   # begona boshlay olmaydi
+    started = api("POST", f"/api/tests/by-code/{t['code']}/start", STUDENT).json()
+    assert "Maxfiy" in str(started["questions"])                           # boshlagach — ko'radi
 
     for tt in (t, t_closed):
-        assert api("POST", f"/api/tests/by-code/{tt['code']}/submit", STUDENT,
-                   json={"answers": {"1": "a", "2": "7"}}).status_code == 200
+        assert web_submit(api, tt['code'], STUDENT, {"answers": {"1": "a", "2": "7"}}).status_code == 200
     r = api("GET", f"/api/my/results/{t['id']}", STUDENT)
     assert r.status_code == 403 and "yakunlagandan keyin" in r.json()["detail"]
     mine = {x["test_id"]: x for x in api("GET", "/api/my/results", STUDENT).json()["results"]}
@@ -423,7 +434,7 @@ def test_random_codes_and_recode(env, api):
         db().collection(repo.CODES).document(str(codes[0])).create({"x": 1})
 
     t = tests[1]
-    assert api("POST", f"/api/tests/by-code/{t['code']}/submit", STUDENT, json={"answers": {"1": "a", "2": "b"}}).status_code == 200
+    assert web_submit(api, t['code'], STUDENT, {"answers": {"1": "a", "2": "b"}}).status_code == 200
     old, new = run(repo.recode_test(t["id"]))
     assert old == t["code"] and new != old and repo.CODE_MIN <= new <= repo.CODE_MAX
     assert run(repo.get_test_by_code(old)) is None                              # eski kod endi ishlamaydi
@@ -492,7 +503,7 @@ def test_bot_entry_experience(env, api):
           for row in c["reply_markup"]["inline_keyboard"] for b in row]
     assert any(b.get("web_app", {}).get("url", "").endswith(f"?r=solve/{t1['code']}") for b in kb)   # bosib — to'g'ridan-to'g'ri yechish
     # Yechgach ro'yxatdan chiqadi
-    assert api("POST", f"/api/tests/by-code/{t1['code']}/submit", st_id, json={"answers": {"1": "a", "2": "b"}}).status_code == 200
+    assert web_submit(api, t1['code'], st_id, {"answers": {"1": "a", "2": "b"}}).status_code == 200
     s.clear(); feed(env, msg_update(st_id, "/start"))
     assert "Hozircha bajarilmagan uyga vazifa yo'q" in s.alltext(st_id)
 
@@ -571,3 +582,58 @@ def test_homework_announcement_and_pending(env, api):
     # Yechgach — ro'yxatdan chiqadi
     feed(env, msg_update(sid, f"{test['code']}*abc"))
     assert api("GET", "/api/my/pending", sid).json()["pending"] == []
+
+
+def test_per_student_one_hour_timer(env, api):
+    """«Boshlash» bosilgan zahoti 1 soat sanaladi; qayta ochilsa taymer davom etadi; vaqt tugasa — qabul qilinmaydi."""
+    from datetime import timedelta
+    from src.core.test_draft import from_quick_key
+    from src.db import repo
+    from src.db.client import db
+    from src.services.test_flow import create_test
+    _, _, s = env
+    run = asyncio.run
+    g = run(repo.create_group(ADMIN, "Taymer guruhi"))
+    ids = (81, 82)
+    for i, uid in enumerate(ids):
+        register(env, uid, ["Taymer Birinchi", "Taymer Ikkinchi"][i])
+        run(repo.add_member(g["id"], uid, ["Taymer Birinchi", "Taymer Ikkinchi"][i]))
+    t = run(create_test(from_quick_key("Taymer test", {1: "a", 2: "b"}), owner_id=ADMIN, group_id=g["id"]))
+    code = t["code"]
+    # Boshlamasdan yuborib bo'lmaydi
+    r = api("POST", f"/api/tests/by-code/{code}/submit", ids[0], json={"answers": {"1": "a"}})
+    assert r.status_code == 400 and "boshlang" in r.json()["detail"]
+    # Boshlash: 60 daqiqa, qayta chaqirilsa taymer qayta boshlanmaydi
+    a1 = api("POST", f"/api/tests/by-code/{code}/start", ids[0]).json()["attempt"]
+    a2 = api("POST", f"/api/tests/by-code/{code}/start", ids[0]).json()["attempt"]
+    assert a1["started_at"] == a2["started_at"]
+    from datetime import datetime
+    dur = datetime.fromisoformat(a1["expires_at"]) - datetime.fromisoformat(a1["started_at"])
+    assert dur == timedelta(minutes=60)
+    again = api("GET", f"/api/tests/by-code/{code}", ids[0]).json()
+    assert again["attempt"]["expires_at"] == a1["expires_at"] and again["questions"] is not None and not again["needs_start"]
+    # Har o'quvchining taymeri alohida
+    b = api("POST", f"/api/tests/by-code/{code}/start", ids[1]).json()["attempt"]
+    assert b["started_at"] != "" and b["expires_at"] != a1["expires_at"]
+    # Vaqt tugagan (boshlanishini 2 soat orqaga suramiz) — yuborish rad etiladi, qayta boshlab bo'lmaydi
+    ref = db().collection("tests").document(t["id"]).collection("attempts").document(str(ids[1]))
+    old = repo.now() - timedelta(hours=2)
+    ref.update({"started_at": old, "expires_at": old + timedelta(minutes=60)})
+    r = api("POST", f"/api/tests/by-code/{code}/submit", ids[1], json={"answers": {"1": "a"}})
+    assert r.status_code == 400 and "Vaqt tugadi" in r.json()["detail"]
+    assert api("POST", f"/api/tests/by-code/{code}/start", ids[1]).status_code == 400
+    assert api("GET", f"/api/tests/by-code/{code}", ids[1]).json()["access"]["code"] == "time_up"
+    feed(env, msg_update(ids[1], f"{code}*ab"))
+    assert "Vaqt tugadi" in s.last(ids[1])                                   # botdan ham aylanib o'tib bo'lmaydi
+    # Vaqtida yuborgan — qabul, startedAt saqlanadi
+    ok = api("POST", f"/api/tests/by-code/{code}/submit", ids[0], json={"answers": {"1": "a", "2": "b"}})
+    assert ok.status_code == 200 and run(repo.get_submission(repo.submission_id(t["id"], ids[0])))["started_at"] is not None
+
+
+def test_ai_prompts(env, api):
+    from src.core.test_draft import AI_PROMPTS
+    p = api("GET", "/api/me", ADMIN).json()["ai_prompts"]
+    assert set(p) == {"abc", "full"} and p == AI_PROMPTS
+    assert "VARIANTLI" in p["abc"] and '"type": "choice"' in p["abc"] and '"type": "open"' not in p["abc"].split("Umumiy")[0].split("JSON formati")[1]
+    assert "YOZILADIGAN" in p["full"] and '"type": "open"' in p["full"] and '"type": "choice"' not in p["full"]
+    assert api("GET", "/api/me", STUDENT).json()["ai_prompts"] is None

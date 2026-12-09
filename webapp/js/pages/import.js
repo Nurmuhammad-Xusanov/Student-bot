@@ -14,9 +14,13 @@ export default async function importPage(view) {
     <div class="card space-y-3 p-4">
       <textarea class="input mono !text-xs leading-relaxed" id="raw" rows="9" spellcheck="false"
         placeholder='{"title": "...", "keyboard_type": "math", "questions": [...]}'></textarea>
-      <div class="grid grid-cols-2 gap-2.5">
-        <label class="btn btn-ghost cursor-pointer text-sm">${icon('file-json', 18)} .json fayl<input type="file" accept=".json,application/json" id="file" class="hidden"></label>
-        <button class="btn btn-ghost text-sm" id="prompt" data-copy-ai>${icon('wand-sparkles', 18)}<span>AI uchun prompt</span></button>
+      <label class="btn btn-ghost w-full cursor-pointer text-sm">${icon('file-json', 18)} .json fayl yuklash<input type="file" accept=".json,application/json" id="file" class="hidden"></label>
+      <div>
+        <div class="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">AI uchun prompt (nusxalanadi)</div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <button class="btn btn-ghost text-sm" data-prompt="abc">${icon('wand-sparkles', 18)}<span>Variantli (ABCD)</span></button>
+          <button class="btn btn-ghost text-sm" data-prompt="full">${icon('wand-sparkles', 18)}<span>Yoziladigan</span></button>
+        </div>
       </div>
       <button class="btn btn-primary w-full" id="check">${icon('search', 18)} Tekshirish</button>
     </div>
@@ -28,12 +32,14 @@ export default async function importPage(view) {
     st.raw = raw.value;
     if (st.preview) { st.preview = null; result.innerHTML = ''; hideMainButton(); }
   });
-  $('#prompt', view).onclick = async () => {
-    await copyText(me.ai_prompt || '');
-    const b = $('#prompt', view);
-    b.innerHTML = `${icon('check', 18)}<span>Nusxalandi</span>`; b.classList.add('btn-ok');
-    setTimeout(() => { b.innerHTML = `${icon('wand-sparkles', 18)}<span>AI uchun prompt</span>`; b.classList.remove('btn-ok'); }, 1700);
-  };
+  view.querySelectorAll('[data-prompt]').forEach((b) => {
+    const label = b.innerHTML;
+    b.onclick = async () => {
+      await copyText((me.ai_prompts || {})[b.dataset.prompt] || '');
+      b.innerHTML = `${icon('check', 18)}<span>Nusxalandi</span>`; b.classList.add('btn-ok');
+      setTimeout(() => { b.innerHTML = label; b.classList.remove('btn-ok'); }, 1700);
+    };
+  });
   $('#file', view).addEventListener('change', async (e) => {
     const f = e.target.files[0];
     if (!f) return;

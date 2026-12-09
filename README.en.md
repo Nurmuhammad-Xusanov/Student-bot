@@ -10,7 +10,8 @@ The user interface and bot messages are in Uzbek (Latin) only.
 
 - **Roles:** super-admin (`SUPER_ADMIN_ID`), teacher (one-time invite link or added by ID; 7-day or lifetime), student.
 - **Groups** with invite links; **tests** can be created 3 ways: manually in the Mini App, JSON/AI import, or `Title+abcd` text.
-- **Solving:** in the Mini App, by a 6-digit test code, or with text answers like `code*abcd`.
+- **Solving:** in the Mini App, by a 6-digit test code, or with text answers like `code*abcd`. In the Mini App every student gets **1 hour** from the moment they press “Start”; when time is up, their answers are auto-submitted.
+- **AI prompts:** two ready-made prompts for import — multiple-choice (ABCD) and written (open) questions.
 - **Results:** instantly to the student, real-time to the teacher; ranking, mistakes, answer key, deadline, bonus points.
 - **Finishing a test:** results and keys are broadcast to the group automatically.
 - **Group journal** (matrix) + CSV/Excel export; **student inspector** (a teacher sees only their own groups and tests).

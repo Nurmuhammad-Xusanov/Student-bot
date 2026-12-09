@@ -259,25 +259,66 @@ def parse_test_json(raw: str | bytes | dict) -> TestDraft:
                      source="json")
 
 
-AI_PROMPT = """Quyidagi mavzu bo'yicha test tuzib ber va javobni FAQAT JSON ko'rinishida qaytar (izohsiz).
+_PROMPT_COMMON = """Javobni FAQAT bitta JSON obyekti ko'rinishida qaytar: oldidan ham, keyidan ham hech qanday izoh, salomlashuv yoki ``` belgilari bo'lmasin.
 
 Mavzu: <MAVZU>
+Sinf / daraja: <SINF>
 Savollar soni: <SON>
-Qiyinlik: <oson/o'rta/qiyin>
+Qiyinlik: <oson / o'rta / qiyin / aralash>
+Til: o'zbek (lotin)"""
+
+_PROMPT_RULES = """
+
+Umumiy qoidalar:
+- "num" 1 dan boshlab ketma-ket butun sonlar (1, 2, 3, ...), takrorlanmasin.
+- Matematika, fizika, kimyo bo'lsa "keyboard_type": "math", boshqa fanlarda "normal".
+- Formulalarni LaTeX'da $...$ ichida yoz: $\\frac{1}{2}$, $x^2$, $\\sqrt{3}$. JSON ichida teskari chiziq har doim IKKITA bo'lsin (\\\\frac, \\\\sqrt), aks holda JSON buziladi.
+- Matn ichida qo'shtirnoq (") ishlatma — o'rniga «...» yoki '...' yoz. Qator almashtirish kerak bo'lsa \\n yoz.
+- Savollar faktik jihatdan to'g'ri, bir ma'noli va bitta aniq javobli bo'lsin. Shubhali yoki talqinga bog'liq savol yozma.
+- Savollar bir-birini takrorlamasin va javobi boshqa savol matnidan ko'rinib qolmasin.
+- Oxirgi elementdan keyin vergul qo'yma. Faqat to'g'ri JSON qaytar."""
+
+AI_PROMPT_ABC = _PROMPT_COMMON + """
+
+Test turi: faqat VARIANTLI (A, B, C, D) savollar.
 
 JSON formati:
 {
-  "title": "Test nomi",
+  "title": "Test nomi (100 belgigacha)",
   "keyboard_type": "math",
   "questions": [
-    {"num": 1, "type": "choice", "text": "Savol matni, formulalar $...$ ichida", "options": {"A": "...", "B": "...", "C": "...", "D": "..."}, "answer": "A"},
-    {"num": 2, "type": "open", "text": "Ochiq savol", "answer": ["1/2", "0.5"]}
+    {"num": 1, "type": "choice", "text": "Savol matni", "options": {"A": "...", "B": "...", "C": "...", "D": "..."}, "answer": "B"},
+    {"num": 2, "type": "choice", "text": "Savol matni", "options": {"A": "...", "B": "...", "C": "...", "D": "..."}, "answer": "D"}
   ]
 }
 
-Qoidalar:
-- "type": "choice" (A–E variantli) yoki "open" (javob yoziladi).
-- "keyboard_type": matematika bo'lsa "math", aks holda "normal".
-- Formulalarni LaTeX'da $...$ ichida yoz (masalan $\\frac{1}{2}$, $x^2$, $\\sqrt{3}$).
-- "open" savollarda "answer" — barcha teng kuchli yozuvlar massivi.
-- JSON'dan boshqa hech narsa yozma."""
+Variantli savollar qoidalari:
+- Barcha savolda "type": "choice" bo'lsin; har birida aynan 4 ta variant (A, B, C, D), "answer" — bitta harf.
+- To'g'ri javob variantlar orasida teng taqsimlansin (hammasi A yoki B bo'lib qolmasin).
+- Noto'g'ri variantlar ishonarli (tipik xatolardan kelib chiqqan) bo'lsin, lekin aniq noto'g'ri; "yuqoridagilarning hammasi" / "hech biri" variantlaridan qoch.
+- Variantlar taxminan bir xil uzunlikda va bir xil shaklda bo'lsin; bir xil ma'noli ikki variant bo'lmasin.""" + _PROMPT_RULES
+
+AI_PROMPT_FULL = _PROMPT_COMMON + """
+
+Test turi: faqat YOZILADIGAN (ochiq) savollar — o'quvchi javobni o'zi yozadi, variantlar yo'q.
+
+JSON formati:
+{
+  "title": "Test nomi (100 belgigacha)",
+  "keyboard_type": "math",
+  "questions": [
+    {"num": 1, "type": "open", "text": "Savol matni", "answer": ["1/2", "0.5"]},
+    {"num": 2, "type": "open", "text": "Savol matni", "answer": ["15"]}
+  ]
+}
+
+Yoziladigan savollar qoidalari:
+- Barcha savolda "type": "open" bo'lsin; "options" bo'lmasin.
+- "answer" — massiv: faqat YAKUNIY javob (yechim emas), qisqa (100 belgigacha). Ko'pi bilan 10 ta teng kuchli yozuv.
+- Javob bitta aniq son, ifoda yoki so'z bo'lsin — o'quvchi uni bir xil yoza oladigan bo'lsin. "Isbotla", "tushuntir" kabi erkin javobli savollar yozma.
+- Sonli javobda barcha teng yozuvlarni qo'sh: kasr va o'nli ("1/2", "0.5"), ildiz ("2\\\\sqrt{3}", "2sqrt3"). Tizim registr, bo'sh joy va vergul/nuqtani (0,5 = 0.5) e'tiborsiz qoldiradi va sonlarni qiymati bo'yicha solishtiradi.
+- Birlik so'ralmasa javobga birlik yozma (masalan "15", "15 sm" emas); savolda birlikni aniq ko'rsat ("... sm da hisoblang").
+- So'zli javobda imlo variantlari bo'lsa (masalan "Toshkent", "Tashkent") ikkalasini ham qo'sh.""" + _PROMPT_RULES
+
+AI_PROMPTS = {"abc": AI_PROMPT_ABC, "full": AI_PROMPT_FULL}
+AI_PROMPT = AI_PROMPT_ABC  # eski nom (moslik uchun)

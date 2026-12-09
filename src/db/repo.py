@@ -426,6 +426,26 @@ def get_submission(sid: str) -> dict | None:
 
 
 @aio
+def get_attempt(tid: str, uid: int) -> dict | None:
+    """O'quvchining testni boshlash yozuvi (1 soatlik taymer shundan sanaladi)."""
+    snap = db().collection(TESTS).document(tid).collection("attempts").document(str(uid)).get()
+    return snap.to_dict() if snap.exists else None
+
+
+@aio
+def start_attempt(tid: str, uid: int, limit_min: int) -> dict:
+    """Atomik: birinchi chaqiruvda boshlanish vaqtini yozadi; keyingilarida mavjud yozuvni qaytaradi (taymer qayta boshlanmaydi)."""
+    ref = db().collection(TESTS).document(tid).collection("attempts").document(str(uid))
+    started = now()
+    data = {"student_id": uid, "started_at": started, "expires_at": started + timedelta(minutes=limit_min)}
+    try:
+        ref.create(data)
+        return data
+    except AlreadyExists:
+        return ref.get().to_dict()
+
+
+@aio
 def list_test_submissions(tid: str) -> list[dict]:
     q = (db().collection(SUBS).where(filter=_where("test_id", "==", tid))
          .order_by("percent", direction=Query.DESCENDING))

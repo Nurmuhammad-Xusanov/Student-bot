@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
+from datetime import timedelta
 
 from aiogram import Bot
 
@@ -11,6 +12,20 @@ from src.db import repo
 from src.services import texts
 from src.services.messaging import send_safe
 from src.services.roles import SUPER_ADMIN
+
+
+TIME_LIMIT_MIN = 60      # har bir o'quvchiga test boshlangandan shuncha vaqt beriladi
+GRACE_S = 45             # tarmoq kechikishi uchun qo'shimcha (avto-yuborish shu oraliqda qabul qilinadi)
+
+
+def time_limit_min(test: dict) -> int:
+    return int(test.get("time_limit_min") or TIME_LIMIT_MIN)
+
+
+def attempt_expired(attempt: dict | None, *, grace: bool = False) -> bool:
+    if not attempt:
+        return False
+    return repo.now() > attempt["expires_at"] + (timedelta(seconds=GRACE_S) if grace else timedelta())
 
 
 class SubmitError(Exception):
@@ -52,6 +67,12 @@ async def submit(bot: Bot, *, uid: int, user: dict, role: str, code: int, raw_an
     if not access.ok:
         raise SubmitError(access.reason, access.code)
 
+    attempt = await repo.get_attempt(test["id"], uid)
+    if source == "webapp" and not attempt:
+        raise SubmitError("Avval testni boshlang (⏱ vaqt shundan hisoblanadi).", "not_started")
+    if attempt_expired(attempt, grace=True):
+        raise SubmitError(f"Vaqt tugadi: testga {time_limit_min(test)} daqiqa berilgan edi.", "time_up")
+
     answers = clean_answers(raw_answers, test["question_types"], test["options_count"])
     if not answers:
         raise SubmitError("Hech bo'lmasa bitta savolga javob bering.", "empty")
@@ -75,6 +96,7 @@ async def submit(bot: Bot, *, uid: int, user: dict, role: str, code: int, raw_an
         "source": source,
         "submitted_at": repo.now(),
         "is_late": access.is_late,
+        "started_at": attempt["started_at"] if attempt else None,
     }
     try:
         sub = await repo.create_submission(sub)

@@ -66,6 +66,7 @@ async def main() -> None:
                  raw_answers=dict(zip(map(str, range(1, 11)), "abcdeabcda")))
     await submit(bot, uid=4, user=users[4], role="student", code=t1["code"], source="bot_text",
                  raw_answers=dict(zip(map(str, range(1, 11)), "abccebbcde")))
+    await repo.start_attempt(t2["id"], 3, 60)   # Mini App oqimi: avval «Boshlash»
     await submit(bot, uid=3, user=users[3], role="student", code=t2["code"], source="webapp",
                  raw_answers={"1": "a", "2": "0,75", "3": "b", "4": "4π"})
 

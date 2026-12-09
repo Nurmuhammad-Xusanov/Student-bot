@@ -9,7 +9,7 @@ search check circle-check x circle-x copy share-2 send chevron-right chevron-lef
 trophy medal award crown triangle-alert circle-alert info lock lock-keyhole lock-open download file-spreadsheet link settings bell bell-off trash-2
 pencil key-round eye refresh-cw house list-checks target flame zap calculator sigma percent hash upload file-json wand-sparkles layout-grid
 table-2 rows-3 list layers library school folder-open inbox search-x file-question party-popper hourglass square-pen delete arrow-up-right
-clipboard-check clipboard-copy shield-check user-plus user-x users-round badge-check flag circle-help wifi-off smile frown rocket repeat save`.split(/\s+/);
+clipboard-check clipboard-copy shield-check user-plus user-x users-round badge-check flag circle-help wifi-off smile frown rocket repeat save play`.split(/\s+/);
 const out = {};
 for (const n of NAMES) {
   const f = path.join(dir, n + '.svg');
