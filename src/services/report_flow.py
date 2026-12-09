@@ -9,10 +9,10 @@ from aiogram.types import BufferedInputFile
 
 from src.config import get_settings
 from src.db import repo
-from src.services.report import build_report, render_pdf
 
 
 async def build_pdf(test: dict) -> tuple[bytes, str]:
+    from src.services.report import build_report, render_pdf   # kech import: reportlab sovuq ishga tushishni sekinlashtirmasin
     s = get_settings()
     subs, group, owner = await asyncio.gather(
         repo.list_test_submissions(test["id"]),

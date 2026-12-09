@@ -88,6 +88,7 @@ Open the teacher / student links printed by `dev_seed.py` in a browser. Nothing 
 - **Icons:** Lucide (ISC) as inline SVG in `js/icons.js`. To add one, put it in the list in `scripts/build_icons.mjs`
   and run `node scripts/build_icons.mjs <project>` in a folder where `npm i lucide-static@0.469.0` was done.
 - **UI components:** `js/ui.js` (skeleton, ring, confetti, avatar, empty states, timer), `js/otp.js` (6-digit code input).
+- **Tailwind** is prebuilt into `webapp/css/tw.css` (16 KB) instead of compiling in the browser. Rebuild after adding new classes: config and command are at the top of `tailwind.config.cjs`.
 - Touch targets ≥ 46 px; `prefers-reduced-motion` is respected.
 
 ## Launch checklist

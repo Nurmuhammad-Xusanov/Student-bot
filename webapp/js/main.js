@@ -37,6 +37,9 @@ const adminOnly = (page) => async (view, ...args) => {
 route('users', adminOnly(users), 'list');
 route('user', adminOnly(userDetail), 'detail');
 
+// KaTeX CSS bosh sahifani to'smasligi uchun media=print bilan yuklanadi — bu yerda yoqiladi
+document.getElementById('katex-css')?.setAttribute('media', 'all');
+
 boot(() => {
   // Bot tugmalari ?r=solve/13 ko'rinishida ochadi
   const r = new URLSearchParams(location.search).get('r') || '';
