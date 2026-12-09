@@ -98,15 +98,18 @@ def get_users(uids: Iterable[int]) -> dict[int, dict]:
 
 
 @aio
-def register_user(uid: int, full_name: str, username: str | None) -> dict:
-    """Ism saqlaydi. Hujjat oldindan bor bo'lsa (masalan /admin qo'shgan "stub") — rolini saqlab qoladi."""
+def register_user(uid: int, full_name: str, username: str | None, signup: str | None = None) -> dict:
+    """Ism saqlaydi. Hujjat oldindan bor bo'lsa (masalan /admin qo'shgan "stub") — rolini saqlab qoladi.
+    signup: 'student' | 'parent' — qaysi yo'l bilan ro'yxatdan o'tgan (bir marta yoziladi)."""
     ref = db().collection(USERS).document(str(uid))
     snap = ref.get()
     data = {**name_fields(full_name), "tg_id": uid, "tg_username": username, "last_seen_at": now()}
     if snap.exists:
+        if signup and not (snap.to_dict() or {}).get("signup"):
+            data["signup"] = signup
         ref.update(data)
     else:
-        data.update(role="student", group_ids=[], settings={"notify": True}, created_at=now())
+        data.update(role="student", group_ids=[], settings={"notify": True}, created_at=now(), signup=signup)
         ref.set(data)
     return _d(ref.get())
 
@@ -726,3 +729,17 @@ def unlink_parent(student_id: int, parent_id: int) -> None:
     batch.update(client.collection(USERS).document(str(student_id)), {"parent_ids": ArrayRemove([parent_id])})
     batch.update(client.collection(USERS).document(str(parent_id)), {"children": ArrayRemove([student_id])})
     batch.commit()
+
+
+@aio
+def is_student_account(uid: int, user: dict) -> bool:
+    """O'quvchi sifatida kirgan akkaunt (ota-ona bo'la olmaydi). Eski akkauntlarda `signup` belgisi yo'q —
+    guruhga qo'shilgan yoki natijasi bor bo'lsa, o'quvchi hisoblanadi."""
+    su = user.get("signup")
+    if su == "student":
+        return True
+    if user.get("group_ids"):
+        return True
+    if su == "parent":
+        return False
+    return any(True for _ in db().collection(SUBS).where(filter=_where("student_id", "==", uid)).limit(1).stream())

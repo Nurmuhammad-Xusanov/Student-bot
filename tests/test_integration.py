@@ -987,3 +987,29 @@ def test_parents_flow(env, api):
     new = api("POST", f"/api/students/{child}/parents/link", TEACHER).json()["link"]
     assert new != r_link if (r_link := r.get("link")) else True
     s.clear(); feed(env, msg_update(p1, f"/start par_{code}")); assert "eskirgan" in s.last(p1)
+
+    # O'quvchi akkaunti ota-ona bo'la olmaydi (yangi ro'yxatdan o'tgan o'quvchi ham, eski — guruhi bor akkaunt ham)
+    code2 = re.search(r"par_(\w+)", new).group(1)
+    stu, legacy = 145, 146
+    register(env, stu, "Oddiy Oquvchi")
+    run(repo.register_user(legacy, "Eski Oquvchi", None))                      # `signup` belgisiz (eski akkaunt)
+    run(repo.add_member(g["id"], legacy, "Eski Oquvchi"))
+    for uid in (stu, legacy):
+        s.clear(); feed(env, msg_update(uid, f"/start par_{code2}"))
+        assert "ota-ona bo'la olmaysiz" in s.alltext(uid)
+        assert uid not in run(repo.get_user(child)).get("parent_ids", [])
+    # Ota-ona guruhga a'zo bo'la olmaydi
+    s.clear(); feed(env, msg_update(p2, f"/start grp_{g['invite_code']}"))
+    assert "guruhga a'zo bo'la olmaysiz" in s.alltext(p2) and str(p2) not in (run(repo.get_group(g["id"])).get("members") or {})
+    # Olib tashlangan ota-ona (signup=parent) qayta ulana oladi
+    s.clear(); feed(env, msg_update(p1, f"/start par_{code2}"))
+    assert effective_role(p1, run(repo.get_user(p1))) == "parent"
+    # Sozlamalar → Ota-onalikdan chiqish
+    s.clear(); feed(env, msg_update(p2, "⚙️ Sozlamalar"))
+    assert "Ota-onalikdan chiqish" in str([c for c in s.calls if c.get("chat_id") == p2][-1].get("reply_markup"))
+    feed(env, cb_update(p2, "s:pleave")); assert "Ota-onalikdan chiqasizmi" in s.last(p2)
+    feed(env, cb_update(p2, "s:pleave_no")); assert "Sozlamalar" in s.last(p2) and effective_role(p2, run(repo.get_user(p2))) == "parent"
+    feed(env, cb_update(p2, "s:pleave")); feed(env, cb_update(p2, "s:pleave_ok"))
+    assert "ota-onalikdan chiqdingiz" in s.alltext(p2)
+    u2 = run(repo.get_user(p2))
+    assert u2["children"] == [] and p2 not in run(repo.get_user(child)).get("parent_ids", []) and effective_role(p2, u2) == "student"

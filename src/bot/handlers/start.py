@@ -105,7 +105,8 @@ async def reg_name(msg: Message, state: FSMContext, bot: Bot) -> None:
         return
     data = await state.get_data()
     await state.clear()
-    user = await repo.register_user(msg.from_user.id, name, msg.from_user.username)
+    user = await repo.register_user(msg.from_user.id, name, msg.from_user.username,
+                                    signup="parent" if (data.get("payload") or "").startswith("par_") else "student")
     role = effective_role(msg.from_user.id, user)
     is_par_link = (data.get("payload") or "").startswith("par_")
     await msg.answer(f"✅ Tanishganimdan xursandman, <b>{esc(name)}</b>!" + ("" if is_par_link else f"\n{ROLE_LABELS[role]}"),
@@ -143,6 +144,10 @@ async def _join_group(msg: Message, code: str, user: dict, role: str) -> None:
         return
     if group["owner_id"] == msg.from_user.id:
         await msg.answer("ℹ️ Bu o'zingizning guruhingiz.")
+        return
+    if role == "parent":
+        await msg.answer("⛔️ Siz <b>ota-ona</b> sifatida ro'yxatdan o'tgansiz — guruhga a'zo bo'la olmaysiz.\n"
+                         "O'quvchi o'zining Telegram akkauntidan kirishi kerak.")
         return
     res = await repo.add_member(group["id"], msg.from_user.id, user["full_name"])
     if res == "already":
@@ -183,6 +188,10 @@ async def _link_parent(msg: Message, code: str, user: dict) -> None:
         await msg.answer("❌ Havola eskirgan yoki noto'g'ri.\nUstozingizdan yangisini so'rang.")
         return
     sid = int(student["id"])
+    if await repo.is_student_account(me, user):
+        await msg.answer("⛔️ Siz <b>o'quvchi</b> sifatida ro'yxatdan o'tgansiz, shuning uchun ota-ona bo'la olmaysiz.\n"
+                         "Ota-ona havolasini ota-onangizning <b>o'z Telegram akkauntida</b> oching.")
+        return
     if sid == me:
         await msg.answer("ℹ️ Bu sizning o'z profilingiz. Ota-ona havolasini ota-onangizga yuboring.")
         return
