@@ -8,7 +8,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 // ───────────── ikonka konteynerlari (yumshoq rangli) ─────────────
 export const TONES = {
   blue: 'bg-accent/15 text-accent', emerald: 'bg-ok/15 text-ok', violet: 'bg-gold/15 text-gold',
-  amber: 'bg-gold/15 text-gold', rose: 'bg-bad/12 text-bad', sky: 'bg-accent/15 text-accent',
+  amber: 'bg-gold/15 text-gold', rose: 'bg-bad/15 text-bad', sky: 'bg-accent/15 text-accent',
   slate: 'bg-fg/10 text-muted', orange: 'bg-gold/15 text-gold',
 };
 export const iconBox = (name, tone = 'blue', size = 22, extra = '') => `<span class="ico ${TONES[tone] || TONES.blue} ${extra}">${icon(name, size)}</span>`;
