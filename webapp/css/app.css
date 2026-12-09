@@ -199,7 +199,7 @@ select.input { appearance: none; background-image: none; }
 .tap { cursor: pointer; transition: transform .15s, background .15s, border-color .15s; }
 .tap:active { transform: scale(.98); }
 .stat { background: rgb(var(--card)); border: 1px solid var(--line); border-top-color: var(--line-top); border-radius: 18px; padding: .75rem; box-shadow: var(--shadow); }
-.act { display: flex; align-items: center; gap: .75rem; text-align: left; padding: .875rem; border-radius: 16px; min-height: 76px;
+.act { display: flex; align-items: center; gap: .65rem; text-align: left; padding: .75rem; border-radius: 16px; min-height: 68px;
        background: rgb(var(--card)); border: 1px solid var(--line); border-top-color: var(--line-top); box-shadow: var(--shadow); }
 .ico-sm { width: 36px; height: 36px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
 /* Asosiy amal kartasi: yashil tusli shisha gradient + yashil porlash */
