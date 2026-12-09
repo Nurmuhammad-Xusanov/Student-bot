@@ -2,7 +2,7 @@ import { api, esc, getMe, go, fmtDate, fmtNum } from '../core.js';
 import { TONES, avatar, badge, icon, iconBox, initials, pctTone } from '../ui.js';
 import { bindOtp, otpHtml } from '../otp.js';
 
-const ROLE = { student: ["O'quvchi", 'graduation-cap'], teacher: ['Ustoz', 'school'], super_admin: ['Super-admin', 'shield-check'] };
+const ROLE = { student: ["O'quvchi", 'graduation-cap'], teacher: ['Ustoz', 'school'], parent: ['Ota-ona', 'users-round'], super_admin: ['Super-admin', 'shield-check'] };
 
 function header(me) {
   const [label, ic] = ROLE[me.role] || ROLE.student;
@@ -37,7 +37,30 @@ const groupsChips = (me) => (me.groups.length ? `<div class="mt-6"><div class="m
 
 export default async function home(view) {
   const me = await getMe();
+  if (me.role === 'parent') return parentHome(view, me);
   return me.is_teacher ? teacherHome(view, me) : studentHome(view, me);
+}
+
+// ───────────── OTA-ONA ─────────────
+async function parentHome(view, me) {
+  view.innerHTML = wrap(`${header(me)}<div class="flex justify-center py-10"><div class="spinner"></div></div>`, me);
+  const { children } = await api('GET', '/parent/children').catch(() => ({ children: [] }));
+  const card = (c) => `<button class="tap card flex w-full flex-col gap-3 p-3.5 text-left" data-go="child/${c.id}">
+      <div class="flex items-center gap-3">${avatar(c.name, 46)}
+        <div class="min-w-0 flex-1"><div class="truncate text-[15px] font-semibold text-fg">${esc(c.name)}</div>
+          <div class="truncate text-xs text-muted">${c.groups.length ? esc(c.groups.join(', ')) : 'guruhsiz'}</div></div>
+        <span class="text-muted">${icon('chevron-right', 18)}</span></div>
+      <div class="grid grid-cols-3 gap-2 text-center">
+        <div class="rounded-xl bg-fg/5 py-2"><div class="mono text-lg font-bold ${c.avg === null ? 'text-muted' : `text-${pctTone(c.avg)}`}">${c.avg === null ? '—' : fmtNum(c.avg) + '%'}</div><div class="text-[10px] text-muted">o'rtacha</div></div>
+        <div class="rounded-xl bg-fg/5 py-2"><div class="mono text-lg font-bold">${c.pending}</div><div class="text-[10px] text-muted">kutilmoqda</div></div>
+        <div class="rounded-xl bg-fg/5 py-2"><div class="mono text-lg font-bold ${c.missing ? 'text-bad' : 'text-ok'}">${c.missing}</div><div class="text-[10px] text-muted">bajarilmagan</div></div>
+      </div></button>`;
+  view.innerHTML = wrap(`${header(me)}
+    <div class="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted">${icon('users-round', 14)} Farzandlarim</div>
+    ${children.length ? `<div class="space-y-2.5">${children.map(card).join('')}</div>`
+      : '<div class="card p-6 text-center text-sm text-muted">Farzand biriktirilmagan. Ustozdan ota-ona havolasini so\'rang.</div>'}
+    <div class="card mt-3 flex items-start gap-3 p-3.5 text-[13px] leading-snug">${iconBox('bell', 'sky', 18, '!w-9 !h-9 !rounded-xl')}
+      <span class="text-muted">Xabarlar (vazifa berilganda, bajarilmaganda, natija va reyting) <b class="text-fg">botga</b> keladi. Qaysilari kerakligini botdagi ⚙️ Sozlamalarda tanlang.</span></div>`, me);
 }
 
 // ───────────── O'QUVCHI ─────────────

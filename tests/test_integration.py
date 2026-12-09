@@ -869,3 +869,121 @@ def test_integrity_pairs_away_and_payload(env, api):
     assert few["pairs"] == []                                                         # 2 ta xato — tasodif bo'lishi mumkin
     fast = analyze(base, [mk(3, "Tez", [], {}, dur=10, pct=90), mk(4, "Oddiy", [], {}, dur=400, pct=90)])
     assert [f["name"] for f in fast["fast"]] == ["Tez"]
+
+
+def test_parents_flow(env, api):
+    """Ota-ona: ustoz havolasi bilan ulanish, avtomatik xabarlar, sozlamalar, ustozning xabari, ilovadagi ko'rinish."""
+    import re
+    from datetime import timedelta
+    from src.core.test_draft import from_quick_key
+    from src.db import repo
+    from src.services.deadlines import process_missed_deadlines
+    from src.services.roles import effective_role
+    from src.services.test_flow import create_test, finish_test
+    _, bot, s = env
+    run = asyncio.run
+    child, p1, p2, other = 141, 142, 143, 144
+    g = run(repo.create_group(TEACHER, "Ota-ona guruhi"))
+    register(env, child, "Farzand Oquvchi")
+    run(repo.add_member(g["id"], child, "Farzand Oquvchi"))
+    register(env, other, "Boshqa Bola")
+    run(repo.add_member(g["id"], other, "Boshqa Bola"))
+
+    # Havola: faqat ko'ra oladigan ustoz; begona ustoz va o'quvchi — yo'q
+    rr = api("GET", f"/api/students/{child}/parents", TEACHER); assert rr.status_code == 200, rr.text
+    r = rr.json()
+    assert re.search(r"start=par_\w{10}", r["link"]) and r["parents"] == [] and r["max"] == 4
+    assert api("GET", f"/api/students/{child}/parents", TEACHER2).status_code == 403
+    assert api("GET", f"/api/students/{child}/parents", STUDENT).status_code == 403
+    code = re.search(r"par_(\w+)", r["link"]).group(1)
+
+    # Ota-ona havola orqali ro'yxatdan o'tadi va ulanadi
+    s.clear()
+    feed(env, msg_update(p1, f"/start par_{code}"))
+    assert "Farzandingizning o'quv jarayonini" in s.last(p1)                 # ota-onaga mos kirish matni
+    feed(env, msg_update(p1, "Karim Otasi"))
+    txt = s.alltext(p1)
+    assert "ota-onasi sifatida ulangan" in txt and "Farzand Oquvchi" in txt and "Qaysi" not in "x"
+    assert effective_role(p1, run(repo.get_user(p1))) == "parent"
+    assert run(repo.get_user(child))["parent_ids"] == [p1]
+    feed(env, msg_update(p2, f"/start par_{code}")); feed(env, msg_update(p2, "Dilfuza Onasi"))
+    assert sorted(run(repo.get_user(child))["parent_ids"]) == [p1, p2]
+    s.clear(); feed(env, msg_update(p1, "/start par_xxxxxxxxxx"))
+    assert "eskirgan" in s.last(p1)
+    # Ota-ona menyusi va xulosa
+    s.clear(); feed(env, msg_update(p1, "👪 Farzandlarim"))
+    assert "Farzand Oquvchi" in s.alltext(p1) and "Kutilayotgan" in s.alltext(p1)
+    feed(env, msg_update(p1, "/help")); assert "Yordam (ota-ona)" in s.last(p1)
+
+    # Yangi uyga vazifa → ota-onalarga ham
+    s.clear()
+    t1 = run(create_test(from_quick_key("Ota-ona testi", {1: "a", 2: "b"}), owner_id=TEACHER, group_id=g["id"],
+                         deadline=repo.now() + timedelta(days=1)))
+    from src.services.test_flow import announce_homework
+    from src.bot.loader import bot_session
+    async def ann():
+        async with bot_session() as b:
+            return await announce_homework(b, t1, await repo.get_group(g["id"]))
+    run(ann())
+    for p in (p1, p2):
+        assert "Farzandingizga uyga vazifa berildi" in s.alltext(p) and "Ota-ona testi" in s.alltext(p)
+    # Sozlama: p1 «natija» xabarini o'chiradi
+    feed(env, cb_update(p1, "s:pk_result"))
+    assert run(repo.get_user(p1))["settings"]["p_result"] is False
+    s.clear()
+    web_submit(api, t1["code"], child, {"answers": {"1": "a", "2": "b"}})
+    assert "testni yechdi" in s.alltext(p2) and "Farzand Oquvchi" in s.alltext(p2) and "2/2" in s.alltext(p2)
+    assert "testni yechdi" not in s.alltext(p1)                              # o'chirilgan
+
+    # Muddat o'tdi: topshirmagan boshqa bola ota-onasiz; yangi test — farzand topshirmagan
+    t2 = run(create_test(from_quick_key("Muddatli ota-ona", {1: "a"}), owner_id=TEACHER, group_id=g["id"],
+                         deadline=repo.now() + timedelta(days=1)))
+    from google.cloud.firestore_v1.field_path import FieldPath
+    from src.db.client import db
+    old = repo.now() - timedelta(hours=1)
+    db().collection("groups").document(g["id"]).update({FieldPath("members", str(u), "joined_at").to_api_repr(): old for u in (child, other)})
+    run(repo.update_test(t2["id"], {"deadline": repo.now() - timedelta(minutes=5)}))
+    s.clear(); run(process_missed_deadlines(force=True))
+    for p in (p1, p2):
+        assert "Farzandingiz uyga vazifani bajarmadi" in s.alltext(p) and "Farzand Oquvchi" in s.alltext(p)
+
+    # Ustoz to'g'ridan-to'g'ri yozadi
+    s.clear()
+    ok = api("POST", f"/api/students/{child}/parents/message", TEACHER, json={"text": "Iltimos, uyga vazifani nazorat qiling."})
+    assert ok.status_code == 200 and ok.json() == {"sent": 2, "total": 2}
+    for p in (p1, p2):
+        assert "Ustozdan xabar" in s.alltext(p) and "nazorat qiling" in s.alltext(p)
+    assert api("POST", f"/api/students/{child}/parents/message", TEACHER, json={"text": ""}).status_code == 422
+    assert api("POST", f"/api/students/{child}/parents/message", TEACHER2, json={"text": "x"}).status_code == 403
+    assert api("POST", f"/api/students/{other}/parents/message", TEACHER, json={"text": "x"}).status_code == 400   # ota-ona yo'q
+    # Bajarmaganlarning ota-onalariga ommaviy eslatma (soatiga 1 marta)
+    t3 = run(create_test(from_quick_key("Ommaviy eslatma", {1: "a"}), owner_id=TEACHER, group_id=g["id"]))
+    s.clear()
+    r = api("POST", f"/api/tests/{t3['id']}/notify-parents", TEACHER, json={"note": "Ertaga tekshiraman."}).json()
+    assert r["with_parents"] == 1 and r["no_parents"] == 1 and r["sent"] == 2
+    assert "Ommaviy eslatma" in s.alltext(p1) and "Ertaga tekshiraman" in s.alltext(p1)
+    assert api("POST", f"/api/tests/{t3['id']}/notify-parents", TEACHER, json={}).status_code == 429
+
+    # Ilovada: ota-ona faqat o'z farzandini ko'radi
+    ch = api("GET", "/api/parent/children", p1).json()["children"]
+    assert [c["name"] for c in ch] == ["Farzand Oquvchi"] and ch[0]["solved"] >= 1 and ch[0]["missing"] >= 1
+    assert api("GET", f"/api/parent/children/{child}", p1).json()["student"]["name"] == "Farzand Oquvchi"
+    assert api("GET", f"/api/parent/children/{other}", p1).status_code == 403
+    assert api("GET", "/api/parent/children", TEACHER).status_code == 403 and api("GET", "/api/parent/children", child).status_code == 403
+    assert api("GET", "/api/me", p1).json()["role"] == "parent"
+
+    # Yakunlash → yakuniy reyting ota-onaga
+    s.clear()
+    async def fin():
+        async with bot_session() as b:
+            return await finish_test(b, await repo.get_test(t1["id"]))
+    run(fin())
+    assert "Test yakunlandi" in s.alltext(p2) and "O'rni" in s.alltext(p2)
+    # Ota-onani olib tashlash
+    assert api("DELETE", f"/api/students/{child}/parents/{p1}", TEACHER).status_code == 200
+    assert run(repo.get_user(child))["parent_ids"] == [p2] and effective_role(p1, run(repo.get_user(p1))) == "student"
+    assert api("DELETE", f"/api/students/{child}/parents/{p1}", TEACHER).status_code == 404
+    # Yangi havola eskisini bekor qiladi
+    new = api("POST", f"/api/students/{child}/parents/link", TEACHER).json()["link"]
+    assert new != r_link if (r_link := r.get("link")) else True
+    s.clear(); feed(env, msg_update(p1, f"/start par_{code}")); assert "eskirgan" in s.last(p1)

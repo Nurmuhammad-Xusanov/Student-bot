@@ -672,3 +672,57 @@ def list_all_users(limit: int = 5000) -> list[dict]:
     """Super-admin: barcha foydalanuvchilar (faqat ro'yxat uchun kerakli maydonlar)."""
     fields = ["full_name", "name_lc", "tg_username", "role", "teacher_until", "created_at", "last_seen_at", "group_ids"]
     return [_d(s) for s in db().collection(USERS).select(fields).limit(limit).stream()]
+
+
+
+# ───────────────────────────── ota-onalar ─────────────────────────────
+
+@aio
+def ensure_parent_code(uid: int, force: bool = False) -> str:
+    """O'quvchining ota-ona havolasi kodi (bo'lmasa yaratadi; force — yangilaydi, eski havola ishlamaydi)."""
+    ref = db().collection(USERS).document(str(uid))
+    snap = ref.get()
+    code = (snap.to_dict() or {}).get("parent_code")
+    if code and not force:
+        return code
+    code = _rand(10)
+    ref.update({"parent_code": code})
+    return code
+
+
+@aio
+def get_user_by_parent_code(code: str) -> dict | None:
+    for s in db().collection(USERS).where(filter=_where("parent_code", "==", code)).limit(1).stream():
+        return _d(s)
+    return None
+
+
+@aio
+def link_parent(student_id: int, parent_id: int, max_parents: int = 4) -> str:
+    """'ok' | 'already' | 'full'. Ikkala hujjat bir tranzaksiyada yangilanadi."""
+    client = db()
+    s_ref = client.collection(USERS).document(str(student_id))
+    p_ref = client.collection(USERS).document(str(parent_id))
+
+    @transactional
+    def run(tx) -> str:
+        s = s_ref.get(transaction=tx).to_dict() or {}
+        pids = [int(x) for x in (s.get("parent_ids") or [])]
+        if parent_id in pids:
+            return "already"
+        if len(pids) >= max_parents:
+            return "full"
+        tx.update(s_ref, {"parent_ids": ArrayUnion([parent_id])})
+        tx.update(p_ref, {"children": ArrayUnion([student_id])})
+        return "ok"
+
+    return run(client.transaction())
+
+
+@aio
+def unlink_parent(student_id: int, parent_id: int) -> None:
+    client = db()
+    batch = client.batch()
+    batch.update(client.collection(USERS).document(str(student_id)), {"parent_ids": ArrayRemove([parent_id])})
+    batch.update(client.collection(USERS).document(str(parent_id)), {"children": ArrayRemove([student_id])})
+    batch.commit()

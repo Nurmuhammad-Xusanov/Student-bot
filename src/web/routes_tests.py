@@ -19,6 +19,7 @@ from src.services.integrity import analyze
 from src.services.overview import student_pending
 from src.services.report_flow import send_report
 from src.services.roles import can_manage
+from src.services.texts import fmt_dt
 from src.services.submission_flow import (SubmitError, attempt_expired, check_access, max_attempts_of, submit,
                                           time_limit_min)
 from src.services.test_flow import DEFAULT_OPTIONS, announce_homework, create_test, finish_test, run_broadcast
@@ -353,6 +354,40 @@ async def test_report(tid: str, actor: Actor = Depends(teacher_actor)) -> dict:
     async with bot_session() as bot:
         n = await send_report(bot, t, actor.uid)
     return {"ok": True, "participants": n}
+
+
+class NotifyParentsBody(BaseModel):
+    note: str = Field("", max_length=500)
+
+
+@router.post("/tests/{tid}/notify-parents")
+async def notify_parents_of_missing(tid: str, body: NotifyParentsBody, actor: Actor = Depends(teacher_actor)) -> dict:
+    """Guruh testini hali topshirmagan o'quvchilarning ota-onalariga ustoz nomidan eslatma (soatiga 1 marta)."""
+    from datetime import timedelta
+    from src.services import parents as par
+    t = await _managed_test(tid, actor)
+    if not t.get("group_id"):
+        raise HTTPException(400, "Bu ochiq test — guruh o'quvchilari yo'q.")
+    last = t.get("parents_pinged_at")
+    if last and repo.now() - last < timedelta(hours=1):
+        raise HTTPException(429, "Ota-onalarga eslatma soatiga 1 marta yuboriladi.")
+    group, subs = await asyncio.gather(repo.get_group(t["group_id"]), repo.list_test_submissions(tid))
+    solved = {int(s["student_id"]) for s in subs}
+    missing = [int(u) for u in (group.get("members") or {}) if int(u) not in solved and int(u) != t["owner_id"]]
+    students = await repo.get_users(missing)
+    teacher = actor.user.get("full_name") or "Ustoz"
+    sent = with_parents = 0
+    async with bot_session() as bot:
+        for sid, st in students.items():
+            if not st.get("parent_ids"):
+                continue
+            with_parents += 1
+            dl = f" (muddat: {fmt_dt(t['deadline'])})" if t.get("deadline") else ""
+            text = f"«{t['title']}» uyga vazifasi hali bajarilmagan{dl}." + (f"\n{body.note.strip()}" if body.note.strip() else "")
+            ok, _ = await par.message_parents(bot, st, teacher, text)
+            sent += ok
+    await repo.update_test(tid, {"parents_pinged_at": repo.now()})
+    return {"missing": len(missing), "with_parents": with_parents, "sent": sent, "no_parents": len(missing) - with_parents}
 
 
 @router.patch("/tests/{tid}")

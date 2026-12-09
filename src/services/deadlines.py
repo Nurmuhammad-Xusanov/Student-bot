@@ -99,6 +99,12 @@ async def process_missed_deadlines(*, min_interval_s: float = 120, force: bool =
                 sent += await send_safe(bot, uid, text, reply_markup=kb)
                 await asyncio.sleep(BROADCAST_DELAY)
             if missing:
+                from src.services import parents
+                try:
+                    await parents.notify_children(bot, [u for u, _ in missing], "missed",
+                                                  lambda sid, s: parents.t_missed(s.get("full_name") or "", t, group, late_ok))
+                except Exception:  # noqa: BLE001
+                    log.exception("parent missed notify failed")
                 teacher = await repo.get_user(t["owner_id"])
                 if teacher and (teacher.get("settings") or {}).get("notify", True):
                     await send_safe(bot, t["owner_id"], teacher_summary(

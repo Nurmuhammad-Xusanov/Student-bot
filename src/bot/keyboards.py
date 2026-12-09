@@ -20,6 +20,7 @@ BTN_JOURNAL = "📊 Guruh jurnali"
 BTN_SEARCH = "🔍 O'quvchi qidirish"
 BTN_ADMIN = "🛡 Admin panel"
 BTN_HELP = "ℹ️ Yordam"
+BTN_CHILDREN = "👪 Farzandlarim"
 
 
 class GroupCb(CallbackData, prefix="g"):
@@ -56,6 +57,8 @@ def main_menu(role: str) -> ReplyKeyboardMarkup:
                 [BTN_SOLVE, BTN_SETTINGS, BTN_HELP]]
         if role == SUPER_ADMIN:
             rows.append([BTN_ADMIN])
+    elif role == "parent":
+        rows = [[BTN_CHILDREN], [BTN_SETTINGS, BTN_HELP]]
     else:
         rows = [[BTN_SOLVE, BTN_RESULTS], [BTN_SETTINGS, BTN_HELP]]
     return ReplyKeyboardMarkup(keyboard=[[KeyboardButton(text=t) for t in r] for r in rows], resize_keyboard=True,
@@ -104,4 +107,4 @@ def test_panel_kb(test: dict) -> InlineKeyboardMarkup:
 
 
 MENU_BUTTONS = {BTN_SOLVE, BTN_RESULTS, BTN_SETTINGS, BTN_CREATE, BTN_IMPORT, BTN_GROUPS, BTN_TESTS, BTN_JOURNAL,
-                BTN_SEARCH, BTN_ADMIN, BTN_HELP}
+                BTN_SEARCH, BTN_ADMIN, BTN_HELP, BTN_CHILDREN}

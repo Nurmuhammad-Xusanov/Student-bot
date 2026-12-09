@@ -1,25 +1,33 @@
 """Guruhlar, guruh jurnali (matritsa) va eksport, 🔍 O'quvchi profili."""
 from __future__ import annotations
 
+import asyncio
 import re
 
 from aiogram.types import BufferedInputFile
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from src.bot.loader import bot_session
 from src.config import get_settings
 from src.core.export import to_csv, to_xlsx
 from src.db import repo
 from src.services import matrix as mx
+from src.services import parents as par
+from src.core.ratelimit import DistributedLimiter
 from src.services.roles import can_manage
 from src.web.auth import Actor, teacher_actor
 
 router = APIRouter(prefix="/api")
+PMSG = DistributedLimiter("pmsg", capacity=30, per_seconds=3600)   # ustozning ota-onaga xabarlari: soatiga 30 ta
 
 
 class GroupCreate(BaseModel):
     name: str
+
+
+class ParentMessage(BaseModel):
+    text: str = Field(min_length=1, max_length=1000)
 
 
 async def _managed_group(gid: str, actor: Actor) -> dict:
@@ -107,3 +115,57 @@ async def student_test(student_id: int, tid: str, actor: Actor = Depends(teacher
         raise HTTPException(403, str(e))
     except mx.NotFound as e:
         raise HTTPException(404, str(e))
+
+
+# ───────────────────────────── ota-onalar (ustoz uchun) ─────────────────────────────
+
+async def _visible(sid: int, actor: Actor) -> dict:
+    try:
+        return await mx.visible_student(actor.uid, actor.role, sid)
+    except mx.Forbidden as e:
+        raise HTTPException(403, str(e))
+    except mx.NotFound as e:
+        raise HTTPException(404, str(e))
+
+
+def _parents_payload(st: dict, parents: dict, code: str) -> dict:
+    return {"link": par.link_for(code), "max": par.MAX_PARENTS,
+            "parents": [{"id": pid, "name": p.get("full_name") or "", "username": p.get("tg_username")}
+                        for pid, p in parents.items()]}
+
+
+@router.get("/students/{sid}/parents")
+async def student_parents(sid: int, actor: Actor = Depends(teacher_actor)) -> dict:
+    st = await _visible(sid, actor)
+    code, parents = await asyncio.gather(repo.ensure_parent_code(sid), repo.get_users(st.get("parent_ids") or []))
+    return _parents_payload(st, parents, code)
+
+
+@router.post("/students/{sid}/parents/link")
+async def regenerate_parent_link(sid: int, actor: Actor = Depends(teacher_actor)) -> dict:
+    """Yangi havola (eskisi ishlamay qoladi; allaqachon ulangan ota-onalarga tegilmaydi)."""
+    st = await _visible(sid, actor)
+    code = await repo.ensure_parent_code(sid, force=True)
+    return _parents_payload(st, await repo.get_users(st.get("parent_ids") or []), code)
+
+
+@router.delete("/students/{sid}/parents/{pid}")
+async def remove_parent(sid: int, pid: int, actor: Actor = Depends(teacher_actor)) -> dict:
+    st = await _visible(sid, actor)
+    if pid not in [int(x) for x in (st.get("parent_ids") or [])]:
+        raise HTTPException(404, "Bu ota-ona biriktirilmagan.")
+    await repo.unlink_parent(sid, pid)
+    return {"ok": True}
+
+
+@router.post("/students/{sid}/parents/message")
+async def message_student_parents(sid: int, body: ParentMessage, actor: Actor = Depends(teacher_actor)) -> dict:
+    """Ustoz o'quvchining ota-onalariga bot orqali to'g'ridan-to'g'ri yozadi."""
+    st = await _visible(sid, actor)
+    if not st.get("parent_ids"):
+        raise HTTPException(400, "Bu o'quvchiga ota-ona biriktirilmagan.")
+    if not await PMSG.hit(str(actor.uid)):
+        raise HTTPException(429, "Soatiga 30 tadan ortiq xabar yuborib bo'lmaydi. Birozdan keyin urinib ko'ring.")
+    async with bot_session() as bot:
+        sent, total = await par.message_parents(bot, st, actor.user.get("full_name") or "Ustoz", body.text.strip())
+    return {"sent": sent, "total": total}

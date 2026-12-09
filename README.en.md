@@ -17,6 +17,7 @@ The user interface and bot messages are in Uzbek (Latin) only.
 - **Missed deadline:** students who did not submit get a firm warning, the teacher gets the list (once per test).
 - **PDF report:** ranking, distribution, top three and the full results table (test panel → “📄 PDF hisobot”).
 - **Branding:** Ibratli Study colours (burgundy, lime green, gold).
+- **Parents:** the teacher gives a student a parent link (up to 4 parents); parents get messages when homework is assigned, missed, solved and when rankings are final (configurable), see their child's results in the app; teachers can message them via the bot and nudge the parents of students who did not submit.
 - **Integrity checks:** app exits during a test are recorded, text copying is disabled; pairs with identical wrong answers and implausibly fast solving are flagged to the teacher (test panel → “Nazorat”).
 - **Finishing a test:** results and keys are broadcast to the group automatically.
 - **Group journal** (matrix) + CSV/Excel export; **student inspector** (a teacher sees only their own groups and tests).
