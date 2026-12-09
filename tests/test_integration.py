@@ -775,3 +775,50 @@ def test_delete_group_and_kick_member(env, api):
     assert gid not in run(repo.get_user(b))["group_ids"]
     assert gid not in [x["id"] for x in api("GET", "/api/groups", TEACHER).json()["groups"]]
     assert api("DELETE", f"/api/groups/{gid}", TEACHER).status_code == 404       # allaqachon o'chirilgan
+
+
+def test_duplicate_name_warning_and_full_export(env, api):
+    """Bir xil ismli ikkinchi akkaunt qo'shilsa — ustozga ogohlantirish; Excel/CSV to'liq ma'lumotli."""
+    import io
+    from datetime import timedelta
+    from openpyxl import load_workbook
+    from src.core.export import to_csv, to_xlsx
+    from src.core.test_draft import from_quick_key
+    from src.db import repo
+    from src.services import matrix as mx
+    from src.services.test_flow import create_test
+    _, _, s = env
+    run = asyncio.run
+    g = run(repo.create_group(TEACHER, "Takror ism guruhi"))
+    a, b, c = 121, 122, 123
+    register(env, a, "Takror Ismli")
+    register(env, b, "Boshqa Oquvchi")
+    feed(env, msg_update(a, f"/start grp_{g['invite_code']}"))
+    s.clear()
+    feed(env, msg_update(b, f"/start grp_{g['invite_code']}"))
+    assert "bir xil ismli" not in s.alltext(TEACHER)                      # ismlar har xil — ogohlantirish yo'q
+    register(env, c, "takror   ismli")                                   # registr va bo'shliq e'tiborsiz
+    feed(env, msg_update(c, f"/start grp_{g['invite_code']}"))
+    t = s.alltext(TEACHER)
+    assert "bir xil ismli" in t and str(a) in t and str(c) in t
+    # To'liq eksport: boshlanish yozuvi bilan topshirilgan (sarflangan vaqt) + 2 urinish
+    test = run(create_test(from_quick_key("Eksport testi", {1: "a", 2: "b"}), owner_id=TEACHER, group_id=g["id"],
+                           options={"max_attempts": 2}))
+    web_submit(api, test["code"], a, {"answers": {"1": "a"}})
+    web_submit(api, test["code"], a, {"answers": {"1": "a", "2": "b"}})
+    m = run(mx.build_matrix(run(repo.get_group(g["id"]))))
+    cell = next(st for st in m["students"] if st["id"] == a)["cells"][test["id"]]
+    assert cell["attempts"] == 2 and cell["duration_s"] is not None and cell["attempt_percents"] == [50.0, 100.0]
+    wb = load_workbook(io.BytesIO(to_xlsx(m)))
+    assert wb.sheetnames == ["Jurnal", "Natijalar"]
+    det = [[c.value for c in row] for row in wb["Natijalar"].iter_rows()]
+    head = det[0]
+    for col in ("Ball", "Foiz %", "Topshirilgan sana", "Topshirilgan vaqt", "Sarflangan vaqt", "Sarflangan (daqiqa)", "Urinishlar"):
+        assert col in head
+    row = next(r for r in det[1:] if r[1] == "Takror Ismli" and r[2] == "Eksport testi")
+    d = dict(zip(head, row))
+    assert d["Ball"] == 2 and d["Foiz %"] == 100.0 and d["Urinishlar"] == "2/2" and d["Topshirilgan sana"] and d["Sarflangan vaqt"] != "—"
+    miss = next(r for r in det[1:] if r[1] == "Boshqa Oquvchi" and r[2] == "Eksport testi")
+    assert dict(zip(head, miss))["Holat"] in ("Bajarilmagan", "Kutilmoqda")
+    csv_text = to_csv(m).decode("utf-8-sig")
+    assert csv_text.splitlines()[0].startswith("№;O'quvchi;Test;Kod") and "Eksport testi" in csv_text

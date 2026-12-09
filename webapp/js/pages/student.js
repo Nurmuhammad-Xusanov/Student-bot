@@ -3,6 +3,11 @@ import { api, esc, fmtDate, fmtNum, haptic, pageHeader, renderMath } from '../co
 import { animateRings, avatar, badge, icon, iconBox, pctTone, ring } from '../ui.js';
 import { pctBox } from './results.js';
 
+const durFmt = (sec) => {
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), r = sec % 60;
+  return h ? `${h} soat ${m} daq` : m ? `${m} daq ${r} s` : `${r} s`;
+};
+
 export default async function student(view, sid, tid) {
   return tid ? detail(view, sid, tid) : profile(view, sid);
 }
@@ -42,7 +47,7 @@ async function profile(view, sid) {
       <button class="card flex w-full items-center gap-3.5 p-3.5 text-left" data-go="student/${sid}/${x.test_id}">
         ${pctBox(x.percent, 50)}
         <span class="min-w-0 flex-1"><span class="block truncate text-[15px] font-semibold">${esc(x.title)}</span>
-          <span class="mt-0.5 block text-xs text-muted"><span class="mono">#${x.code}</span> · ${fmtDate(x.submitted_at)}${x.late ? ' · ' + 'kechikkan' : ''}</span></span>
+          <span class="mt-0.5 block text-xs text-muted"><span class="mono">#${x.code}</span> · ${fmtDate(x.submitted_at)}${x.late ? ' · ' + 'kechikkan' : ''}${x.attempts > 1 ? ` · ${x.attempts} urinish` : ''}${x.duration_s != null ? ` · ${durFmt(x.duration_s)}` : ''}</span></span>
         <span class="mono text-sm font-bold">${fmtNum(x.score)}/${x.total}</span><span class="text-muted">${icon('chevron-right', 18)}</span>
       </button>`).join('')}</div>` : '<div class="card p-6 text-center text-sm text-muted">Hali test ishlamagan.</div>'}`;
 }
