@@ -270,7 +270,16 @@ def regenerate_invite(gid: str) -> str:
 
 @aio
 def archive_group(gid: str) -> None:
-    db().collection(GROUPS).document(gid).update({"is_archived": True})
+    """Guruhni o'chirish (yumshoq): ro'yxatdan va a'zolarning profilidan yo'qoladi, havola ishlamaydi.
+    Testlar va natijalar saqlanib qoladi."""
+    client = db()
+    ref = client.collection(GROUPS).document(gid)
+    members = [int(u) for u in ((ref.get().to_dict() or {}).get("members") or {})]
+    batch = client.batch()
+    batch.update(ref, {"is_archived": True, "archived_at": now(), "invite_code": _rand(12)})
+    for uid in members:
+        batch.update(client.collection(USERS).document(str(uid)), {"group_ids": ArrayRemove([gid])})
+    batch.commit()
 
 
 # ───────────────────────────── tests ─────────────────────────────

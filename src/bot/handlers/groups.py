@@ -43,7 +43,7 @@ def _card(g: dict) -> tuple[str, InlineKeyboardMarkup]:
     b = InlineKeyboardBuilder()
     b.button(text="👥 A'zolar", callback_data=GroupCb(action="mem", gid=g["id"]))
     b.button(text="🔄 Havolani yangilash", callback_data=GroupCb(action="relink", gid=g["id"]))
-    b.button(text="🗑 Arxivlash", callback_data=GroupCb(action="arch", gid=g["id"]))
+    b.button(text="🗑 Guruhni o'chirish", callback_data=GroupCb(action="arch", gid=g["id"]))
     b.button(text="⬅️ Orqaga", callback_data=GroupCb(action="list"))
     b.adjust(2, 2)
     b.row(webapp_button("📊 Guruh jurnali", f"dashboard/{g['id']}"))
@@ -126,10 +126,10 @@ async def cb_relink(cq: CallbackQuery, callback_data: GroupCb, role: str) -> Non
 async def cb_arch(cq: CallbackQuery, callback_data: GroupCb, role: str) -> None:
     if g := await _owned_group(cq, callback_data.gid, role):
         b = InlineKeyboardBuilder()
-        b.button(text="🗑 Ha, arxivlash", callback_data=GroupCb(action="arch_ok", gid=g["id"]))
+        b.button(text="🗑 Ha, o'chirish", callback_data=GroupCb(action="arch_ok", gid=g["id"]))
         b.button(text="⬅️ Yo'q", callback_data=GroupCb(action="view", gid=g["id"]))
-        await cq.message.edit_text(f"❓ <b>{esc(g['name'])}</b> guruhini arxivlaysizmi?\n"
-                                   "Natijalar saqlanib qoladi, lekin guruh ro'yxatdan yo'qoladi va havola ishlamaydi.",
+        await cq.message.edit_text(f"❓ <b>{esc(g['name'])}</b> guruhini o'chirasizmi?\n"
+                                   "A'zolar guruhdan chiqariladi, havola ishlamay qoladi. Testlar va natijalar saqlanib qoladi.",
                                    reply_markup=b.as_markup())
         await cq.answer()
 
@@ -139,7 +139,7 @@ async def cb_arch_ok(cq: CallbackQuery, callback_data: GroupCb, role: str) -> No
     if g := await _owned_group(cq, callback_data.gid, role):
         await repo.archive_group(g["id"])
         text, kb = await _list_view(cq.from_user.id)
-        await cq.message.edit_text("✅ Guruh arxivlandi.\n\n" + text, reply_markup=kb)
+        await cq.message.edit_text("✅ Guruh o'chirildi.\n\n" + text, reply_markup=kb)
         await cq.answer()
 
 
