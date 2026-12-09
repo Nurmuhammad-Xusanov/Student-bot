@@ -89,6 +89,7 @@ cd .. && FIRESTORE_EMULATOR_HOST=127.0.0.1:8085 .venv/bin/uvicorn scripts.dev_se
 - **Ikonkalar:** Lucide (ISC), `js/icons.js` da inline SVG. Yangi ikonka kerak bo'lsa: `scripts/build_icons.mjs` dagi ro'yxatga qo'shib
   (`npm i lucide-static@0.469.0` qilingan papkada) `node scripts/build_icons.mjs <loyiha>` ni ishga tushiring.
 - **UI komponentlar:** `js/ui.js` (skeleton, halqa, konfetti, avatar, bo'sh holat illyustratsiyalari, taymer), `js/otp.js` (6 xonali kod kiritish).
+- **Tailwind** brauzerda emas, oldindan yig'ilgan `webapp/css/tw.css` (16 KB). Yangi klass qo'shsangiz qayta yig'ing: sozlama `tailwind.config.cjs` ichida (buyruq shu faylning boshida).
 - Teginish maydonlari ≥ 46 px; `prefers-reduced-motion` hurmat qilinadi.
 
 ## Ishga tushirish ro'yxati (launch)

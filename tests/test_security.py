@@ -119,7 +119,7 @@ def test_distributed_limiter_shared_counter_and_fallback(monkeypatch):
         return [{"result": store[k]}]
 
     # Ikki "instansiya" bitta hisobni ulashadi
-    a = DistributedLimiter("t", 3, 60, transport=transport); b = DistributedLimiter("t", 3, 60, transport=transport)
+    a = DistributedLimiter("t", 3, 60, transport=transport, local_free=0); b = DistributedLimiter("t", 3, 60, transport=transport, local_free=0)
     res = [asyncio.run(x.hit("u1", now=1000)) for x in (a, b, a, b, a)]
     assert res == [True, True, True, False, False]
     assert asyncio.run(a.hit("u1", now=1061))  # yangi oyna
@@ -263,3 +263,22 @@ def test_telegram_session_retries_connect_errors():
     except TelegramNetworkError:
         pass
     assert calls["n"] == sess.RETRIES
+
+
+def test_limiter_skips_redis_for_light_traffic(monkeypatch):
+    """Yengil trafikda Redis'ga murojaat yo'q (tezlik); limitga yaqinlashganda — taqsimlangan hisob."""
+    from src.core.ratelimit import DistributedLimiter
+    import src.config as cfg
+    monkeypatch.setattr(cfg, "get_settings", lambda: _settings(redis_url="https://r.example", redis_token="tok"))
+    calls = {"n": 0}
+
+    def transport(url, token, cmds):
+        calls["n"] += 1
+        return [{"result": calls["n"]}]
+
+    d = DistributedLimiter("lf", 10, 60, transport=transport)          # limitning 40% igacha (3 ta so'rov) lokal
+    res = [asyncio.run(d.hit("u")) for _ in range(3)]
+    assert res == [True] * 3 and calls["n"] == 0                       # tarmoq chaqiruvi bo'lmadi
+    for _ in range(4):
+        asyncio.run(d.hit("u"))
+    assert calls["n"] >= 1                                              # ulushdan oshdi — Redis'ga murojaat

@@ -80,8 +80,10 @@ class DistributedLimiter:
     Fixed-window: kalit = nom + foydalanuvchi + vaqt oynasi raqami; INCR + EXPIRE bitta pipeline'da.
     """
 
-    def __init__(self, name: str, capacity: int, per_seconds: int, transport=None) -> None:
-        self.name, self.capacity, self.per_seconds = name, capacity, per_seconds
+    def __init__(self, name: str, capacity: int, per_seconds: int, transport=None, local_free: float = 0.4) -> None:
+        # local_free: limitning shu ulushigacha (oddiy foydalanuvchi) Redis'ga bormasdan, lokal hisob bilan ruxsat beriladi.
+        # Faol/shubhali trafik (ulushdan oshsa) — taqsimlangan hisob. Tezlik uchun: har so'rovda tarmoq chaqiruvi bo'lmaydi.
+        self.name, self.capacity, self.per_seconds, self.local_free = name, capacity, per_seconds, local_free
         self.local = RateLimiter(capacity=capacity, per_seconds=per_seconds)
         self._transport = transport  # testlar uchun: callable(url, token, commands) -> list
 
@@ -101,15 +103,20 @@ class DistributedLimiter:
         s = get_settings()
         if not (s.redis_url and s.redis_token):
             return self.local.hit(key)
+        if not self.local.hit(key, now):
+            return False                       # bu instansiyaning o'zida limitdan oshdi — Redis'siz rad etamiz
+        b = self.local._buckets.get(key)
+        if self.local_free > 0 and b is not None and b.tokens > self.capacity * (1 - self.local_free):
+            return True                        # yengil trafik: tarmoq chaqiruvisiz ruxsat
         window = int((time.time() if now is None else now) // self.per_seconds)
         rkey = f"rl:{self.name}:{key}:{window}"
         try:
             res = await asyncio.to_thread(self._call, s.redis_url, s.redis_token,
                                           [["EVAL", _INCR_LUA, 1, rkey, self.per_seconds * 2]])
             return int(res[0]["result"]) <= self.capacity
-        except Exception as e:  # noqa: BLE001 — Redis ishlamasa: lokal cheklov (fail-open emas, lokal)
+        except Exception as e:  # noqa: BLE001 — Redis ishlamasa: lokal cheklov (yuqorida allaqachon hisoblangan)
             _log_fallback(e)
-            return self.local.hit(key)
+            return True
 
     def retry_after(self, key: str) -> int:
         return max(1, int(self.per_seconds - (time.time() % self.per_seconds)))
