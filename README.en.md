@@ -17,7 +17,7 @@ The user interface and bot messages are in Uzbek (Latin) only.
 - **Missed deadline:** students who did not submit get a firm warning, the teacher gets the list (once per test).
 - **PDF report:** ranking, distribution, top three and the full results table (test panel → “📄 PDF hisobot”).
 - **Branding:** Ibratli Study colours (burgundy, lime green, gold).
-- **Integrity checks:** app exits during a test are recorded, text copying is disabled, a watermark with the student's name is shown; pairs with identical wrong answers and implausibly fast solving are flagged to the teacher (test panel → “Nazorat”).
+- **Integrity checks:** app exits during a test are recorded, text copying is disabled; pairs with identical wrong answers and implausibly fast solving are flagged to the teacher (test panel → “Nazorat”).
 - **Finishing a test:** results and keys are broadcast to the group automatically.
 - **Group journal** (matrix) + CSV/Excel export; **student inspector** (a teacher sees only their own groups and tests).
 - **Super-admin:** a section listing every user with full details (Mini App → Foydalanuvchilar / Users).

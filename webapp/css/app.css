@@ -213,4 +213,3 @@ select.input { appearance: none; background-image: none; }
 .no-copy, .no-copy * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .no-copy input, .no-copy textarea { -webkit-user-select: text; user-select: text; }
 html.guard-hide #app { visibility: hidden; }
-.guard-wm { position: fixed; inset: 0; pointer-events: none; z-index: 30; background-repeat: repeat; }
