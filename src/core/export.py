@@ -95,21 +95,34 @@ def to_csv(matrix: dict) -> bytes:
 
 def to_xlsx(matrix: dict) -> bytes:
     from openpyxl import Workbook  # lazy: faqat Excel eksportda kerak (sovuq ishga tushish tezroq bo'lsin)
-    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
     from openpyxl.utils import get_column_letter
 
     head_fill = PatternFill("solid", fgColor="5A0A10")      # Ibratli Study: to'q bordo
     green, lime, red, grey, gold = (PatternFill("solid", fgColor=x) for x in ("D9F2C2", "EEF7DC", "F8D3D6", "ECE7E1", "FBE9B0"))
 
+    thin = Side(style="thin", color="D8CCBE")
+    border = Border(left=thin, right=thin, top=thin, bottom=thin)
+
     def style(ws, head_len: int, widths: dict[int, int], freeze: str) -> None:
+        """Hamma katak o'z qutisi ichida markazda; chegaralar, yetarli kenglik, sarlavha o'ralishi."""
+        center = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        for row in ws.iter_rows():
+            for c in row:
+                c.alignment = center
+                c.border = border
         for c in ws[1]:
             c.font = Font(bold=True, color="FFFFFF")
             c.fill = head_fill
-            c.alignment = Alignment(wrap_text=True, vertical="center", horizontal="center")
-        ws.row_dimensions[1].height = 34
+        ws.row_dimensions[1].height = 48
+        for r in range(2, ws.max_row + 1):
+            ws.row_dimensions[r].height = 24
         for i in range(1, head_len + 1):
-            ws.column_dimensions[get_column_letter(i)].width = widths.get(i, 16)
+            ws.column_dimensions[get_column_letter(i)].width = widths.get(i, 18)
         ws.freeze_panes = freeze
+        ws.page_setup.orientation = "landscape"      # chop etganda ham barcha ustunlar bitta sahifaga sig'sin
+        ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
+        ws.sheet_properties.pageSetUpPr.fitToPage = True
         ws.auto_filter.ref = ws.dimensions
 
     wb = Workbook()
@@ -125,7 +138,7 @@ def to_xlsx(matrix: dict) -> bytes:
             v = str(c.value or "")
             if v:
                 c.fill = red if v == "Bajarilmagan" else grey if v == "Kutilmoqda" else green
-    style(ws, len(head), {1: 5, 2: 28, 3: 12, 4: 13, 5: 11, 6: 12, 7: 20, 8: 18, **{i: 24 for i in range(9, len(head) + 1)}}, "C2")
+    style(ws, len(head), {1: 7, 2: 30, 3: 16, 4: 17, 5: 14, 6: 17, 7: 24, 8: 22, **{i: 30 for i in range(9, len(head) + 1)}}, "C2")
 
     # 2) Natijalar (batafsil)
     wd = wb.create_sheet("Natijalar")
@@ -138,7 +151,7 @@ def to_xlsx(matrix: dict) -> bytes:
         row[5].fill = fill
         if isinstance(row[8].value, (int, float)):
             row[8].fill = green if row[8].value >= 60 else lime if row[8].value >= 40 else red
-    style(wd, len(DETAIL_HEAD), {1: 5, 2: 28, 3: 28, 4: 11, 5: 15, 6: 22, 7: 8, 8: 8, 9: 9, 10: 15, 11: 15, 12: 18, 13: 14, 14: 11, 15: 20, 16: 11, 17: 12, 18: 17}, "C2")
+    style(wd, len(DETAIL_HEAD), {1: 7, 2: 30, 3: 30, 4: 13, 5: 18, 6: 26, 7: 10, 8: 10, 9: 11, 10: 18, 11: 18, 12: 20, 13: 18, 14: 13, 15: 24, 16: 13, 17: 14, 18: 20}, "C2")
 
     buf = io.BytesIO()
     wb.save(buf)
