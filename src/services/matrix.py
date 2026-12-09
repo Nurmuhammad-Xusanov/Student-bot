@@ -49,14 +49,32 @@ def _cell(sub: dict) -> dict:
             "source": sub.get("source")}
 
 
+_CACHE: dict[str, tuple[float, int, dict]] = {}
+CACHE_TTL_S = 20
+
+
 async def build_matrix(group: dict) -> dict:
+    """Jurnal 20 soniya keshlanadi; natija/a'zo o'zgarganda (shu nusxada) darhol eskiradi — har ochilishda minglab o'qish bo'lmasin."""
+    import time
+    hit = _CACHE.get(group["id"])
+    if hit and time.monotonic() - hit[0] < CACHE_TTL_S and hit[1] == repo.GEN[0] and hit[2]["_members"] == len(group.get("members") or {}):
+        return {k: v for k, v in hit[2].items() if k != "_members"}
+    out = await _build_matrix(group)
+    if len(_CACHE) > 100:
+        _CACHE.clear()
+    _CACHE[group["id"]] = (time.monotonic(), repo.GEN[0], {**out, "_members": len(group.get("members") or {})})
+    return out
+
+
+async def _build_matrix(group: dict) -> dict:
     """Ustunlar: avval guruhga berilgan uyga vazifalar, keyin guruh a'zolari yechgan ustozning boshqa testlari
     (ochiq testlar va h.k.). Boshqa testlarni yechmaganlik "bajarilmagan" hisoblanmaydi."""
     hw_ids = group.get("test_ids") or []
     member_ids = {int(u) for u in (group.get("members") or {})}
-    hw_by_id, group_subs, owner_subs = await asyncio.gather(
-        repo.get_tests(hw_ids), repo.list_group_submissions(group["id"]),
-        repo.list_owner_submissions(group["owner_id"]))
+    # Faqat shu guruh a'zolarining natijalari o'qiladi (ustozning BARCHA natijalari emas) — o'qishlar keskin kam
+    hw_by_id, owner_subs = await asyncio.gather(
+        repo.get_tests(hw_ids), repo.list_member_submissions(group["owner_id"], sorted(member_ids)))
+    group_subs = [s for s in owner_subs if s["test_id"] in set(hw_ids)]
     homework = [hw_by_id[t] for t in hw_ids if t in hw_by_id]
     hw_set = {t["id"] for t in homework}
 

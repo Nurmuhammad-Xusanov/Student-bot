@@ -13,15 +13,17 @@ async def student_pending(uid: int) -> tuple[list[dict], bool]:
     if not gids:
         return [], False
     groups = await repo.get_groups(gids)
-    tids = [t for g in groups.values() if not g.get("is_archived") for t in (g.get("test_ids") or [])]
-    if not tids:
+    live = [g["id"] for g in groups.values() if not g.get("is_archived")]
+    if not live:
         return [], bool(groups)
-    tests, subs = await asyncio.gather(repo.get_tests(tids), repo.list_student_submissions(uid, limit=300))
-    solved = {s["test_id"] for s in subs}
+    tests = await repo.list_active_group_tests(live)          # faqat faol testlar o'qiladi
+    if not tests:
+        return [], True
+    solved = await repo.solved_test_ids(uid, [t["id"] for t in tests])   # faqat shu testlar bo'yicha natija hujjatlari
     now = repo.now()
     pending = []
-    for t in tests.values():
-        if t["status"] != "active" or t["id"] in solved:
+    for t in tests:
+        if t["id"] in solved:
             continue
         dl = t.get("deadline")
         if dl and dl < now and not t.get("accept_late"):
