@@ -76,6 +76,21 @@ def test_card(test: dict, group: dict | None) -> str:
     return "\n".join(lines)
 
 
+def new_homework(test: dict, group: dict) -> str:
+    qt = test["question_types"]
+    dl = f"🕒 Muddat: <b>{fmt_dt(test['deadline'])}</b>" if test.get("deadline") else "🕒 Muddat: belgilanmagan"
+    return "\n".join([
+        "📚 <b>Yangi uyga vazifa!</b>",
+        "<blockquote>"
+        f"📝 {esc(test['title'])}\n"
+        f"👥 {esc(group['name'])}\n"
+        f"❓ {len(qt)} savol\n{dl}\n"
+        f"🔢 Kod: <code>{test['code']}</code>"
+        "</blockquote>",
+        "Pastdagi tugma orqali hoziroq yeching 👇",
+    ])
+
+
 def student_result(test: dict, sub: dict) -> str:
     lines = [
         "✅ <b>Javobingiz qabul qilindi</b>",

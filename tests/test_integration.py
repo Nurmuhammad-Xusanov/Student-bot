@@ -545,3 +545,29 @@ def test_super_admin_users_section(env, api):
     sd = api("GET", f"/api/admin/users/{STUDENT}", ADMIN).json()
     assert sd["joined_groups"] and sd["solved"]["count"] >= 1 and sd["can_profile"]
     assert api("GET", "/api/admin/users/999999", ADMIN).status_code == 404
+
+
+def test_homework_announcement_and_pending(env, api):
+    """Ustoz guruhga vazifa bersa — a'zolarga xabar boradi; ilovada 'uyga vazifalar' ro'yxatida chiqadi."""
+    from src.db import repo
+    _, _, s = env
+    run = asyncio.run
+    g = run(repo.create_group(TEACHER, "Xabar guruhi"))
+    sid = 71
+    register(env, sid, "Xabar O'quvchi")
+    run(repo.add_member(g["id"], sid, "Xabar O'quvchi"))
+    s.clear()
+    feed(env, msg_update(TEACHER, "Xabarnoma+abc"))
+    btns = dict(buttons(s, TEACHER))
+    feed(env, cb_update(TEACHER, btns["🏫 Xabar guruhi (uyga vazifa)"]))
+    test = run(repo.list_owner_tests(TEACHER))[0]
+    got = s.alltext(sid)
+    assert "Yangi uyga vazifa" in got and "Xabarnoma" in got and str(test["code"]) in got
+    assert "Guruh o'quvchilariga xabar yuborildi: <b>1/1</b>" in s.alltext(TEACHER)
+    # Ilovada: yechilmagan vazifa ro'yxatda
+    p = api("GET", "/api/my/pending", sid).json()
+    assert p["has_group"] and [t["code"] for t in p["pending"]] == [test["code"]]
+    assert p["pending"][0]["group"] == "Xabar guruhi"
+    # Yechgach — ro'yxatdan chiqadi
+    feed(env, msg_update(sid, f"{test['code']}*abc"))
+    assert api("GET", "/api/my/pending", sid).json()["pending"] == []

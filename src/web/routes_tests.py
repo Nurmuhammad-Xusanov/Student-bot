@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from datetime import datetime, timezone
 from typing import Any
 
@@ -14,11 +15,13 @@ from src.config import get_settings
 from src.core.test_draft import AI_PROMPT, DraftError, TestDraft, from_manual, parse_test_json
 from src.db import repo
 from src.services import matrix as mx
+from src.services.overview import student_pending
 from src.services.roles import can_manage
 from src.services.submission_flow import SubmitError, check_access, submit
-from src.services.test_flow import DEFAULT_OPTIONS, create_test, finish_test, run_broadcast
+from src.services.test_flow import DEFAULT_OPTIONS, announce_homework, create_test, finish_test, run_broadcast
 from src.web.auth import Actor, current_actor, teacher_actor
 
+log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api")
 
 
@@ -113,7 +116,14 @@ async def _create(draft: TestDraft, body: CreateCommon, actor: Actor) -> dict:
     group = await _check_group(body.group_id, actor)
     t = await create_test(draft, owner_id=actor.uid, group_id=group["id"] if group else None,
                           deadline=_check_deadline(body.deadline), options=body.options.model_dump())
-    return {"test": _test_out(t)}
+    notified = {"sent": 0, "total": 0}
+    if group:
+        try:
+            async with bot_session() as bot:
+                notified = await announce_homework(bot, t, group)
+        except Exception:  # noqa: BLE001 — xabar yuborilmasa ham test yaratilgan bo'ladi
+            log.exception("homework announce failed")
+    return {"test": _test_out(t), "notified": notified}
 
 
 # ───────────────────────────── profil ─────────────────────────────
@@ -135,6 +145,17 @@ def review_status(t: dict) -> tuple[bool, str]:
     if not t.get("reveal_key", True):
         return False, "Ustoz bu test uchun to'g'ri javoblarni yopgan."
     return True, ""
+
+
+@router.get("/my/pending")
+async def my_pending(actor: Actor = Depends(current_actor)) -> dict:
+    """O'quvchiga berilgan, hali yechilmagan uyga vazifalar (guruh testlari)."""
+    pending, has_group = await student_pending(actor.uid)
+    groups = await repo.get_groups({t.get("group_id") for t in pending if t.get("group_id")})
+    return {"has_group": has_group, "pending": [
+        {"id": t["id"], "code": t["code"], "title": t["title"], "deadline": t.get("deadline"),
+         "questions": t.get("question_count"), "group": (groups.get(t.get("group_id")) or {}).get("name"),
+         "late": bool(t.get("deadline") and t["deadline"] < repo.now())} for t in pending]}
 
 
 @router.get("/my/results")
