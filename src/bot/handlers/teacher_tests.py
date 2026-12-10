@@ -262,7 +262,10 @@ def parse_deadline(text: str, now_local: datetime) -> datetime | None:
         raise ValueError
     d, mo, y, h, mi = m.groups()
     year = int(y) + (2000 if y and len(y) == 2 else 0) if y else now_local.year
-    return datetime(year, int(mo), int(d), int(h) if h else 23, int(mi) if mi else 59, tzinfo=now_local.tzinfo)
+    dt = datetime(year, int(mo), int(d), int(h) if h else 23, int(mi) if mi else 59, tzinfo=now_local.tzinfo)
+    if not y and dt <= now_local:   # yil yozilmagan va sana bu yilda o'tib ketgan — keyingi yil deb olamiz
+        dt = dt.replace(year=dt.year + 1)
+    return dt
 
 
 @router.callback_query(TestCb.filter(F.action == "dl"))
@@ -297,7 +300,7 @@ async def deadline_input(msg: Message, state: FSMContext, role: str) -> None:
             await msg.answer("❗️ Bu vaqt allaqachon o'tib ketgan. Kelajakdagi vaqtni yozing:")
             return
     await state.clear()
-    await repo.update_test(t["id"], {"deadline": dl})
+    await repo.update_test(t["id"], {"deadline": dl, "missed_notified": False})   # yangi muddat o'tganda ogohlantirish qayta ishlaydi
     t["deadline"] = dl
     await msg.answer("✅ Tugash vaqti " + (f"belgilandi: <b>{texts.fmt_dt(dl)}</b>" if dl else "olib tashlandi."))
     await msg.answer(await _card_text(t), reply_markup=test_panel_kb(t))

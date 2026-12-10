@@ -9,6 +9,7 @@ from typing import AsyncIterator
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
+from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError
 from aiogram.types import ErrorEvent
 
 from src.bot.fsm_storage import FirestoreStorage
@@ -33,8 +34,29 @@ def _build_dispatcher() -> Dispatcher:
     return dp
 
 
+BENIGN = ("message is not modified", "query is too old", "message to edit not found", "message can't be edited",
+          "message to delete not found")
+
+
+def is_benign(exc: BaseException | None) -> bool:
+    """Zararsiz Telegram xatolari: bir xil matnni qayta tahrirlash, eskirgan tugma, botni bloklagan foydalanuvchi.
+    Bular uchun «Kutilmagan xatolik» xabari va admin ogohlantirishi kerak emas."""
+    if isinstance(exc, TelegramForbiddenError):
+        return True
+    return isinstance(exc, TelegramBadRequest) and any(b in str(exc).lower() for b in BENIGN)
+
+
 async def _on_error(event: ErrorEvent, bot: Bot) -> bool:
     """Handler xatosi: logga yozish va foydalanuvchiga jim qolmasdan xabar berish."""
+    if is_benign(event.exception):
+        log.info("update %s: benign telegram error: %s", event.update.update_id, event.exception)
+        cq = event.update.callback_query
+        if cq:
+            try:
+                await cq.answer()
+            except Exception:  # noqa: BLE001
+                pass
+        return True
     log.error("update %s failed", event.update.update_id, exc_info=event.exception)
     await alert_admin(bot, "bot handler", event.exception)
     text = "⚠️ Kutilmagan xatolik yuz berdi. Birozdan keyin qayta urinib ko'ring."

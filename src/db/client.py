@@ -35,6 +35,7 @@ _db: Client | None = None
 _creds = None            # token keshi saqlansin: klient qayta yaratilganda yangi token so'ramaymiz
 _last_use = (0.0, 0.0)   # (wall-clock, monotonic): zamonaviy "uxlatish" soatni to'xtatishi ham, o'tkazib yuborishi ham mumkin
 _lock = threading.Lock()
+_inflight = 0            # hozir bajarilayotgan @aio amallari soni (uzoq amal ulanishi o'rtasida yopib yuborilmasin)
 
 
 def _idle_gap(now_wall: float, now_mono: float) -> float:
@@ -53,7 +54,7 @@ def db() -> Client:
     global _db, _creds, _last_use
     with _lock:
         now = (time.time(), time.monotonic())
-        if _db is not None and _idle_gap(*now) > IDLE_RESET_S:
+        if _db is not None and _idle_gap(*now) > IDLE_RESET_S and _inflight <= 1:   # 1 — shu chaqiruvning o'zi
             old, _db = _db, None
             _close(old)
         _last_use = now
@@ -79,7 +80,15 @@ def aio(fn: Callable[..., T]) -> Callable[..., "asyncio.Future[T]"]:
 
     @functools.wraps(fn)
     async def wrapper(*args: Any, **kwargs: Any) -> T:
-        return await asyncio.to_thread(fn, *args, **kwargs)
+        global _inflight, _last_use
+        with _lock:
+            _inflight += 1
+        try:
+            return await asyncio.to_thread(fn, *args, **kwargs)
+        finally:
+            with _lock:
+                _inflight -= 1
+                _last_use = (time.time(), time.monotonic())   # uzoq amal tugagach "bo'sh turish" qaytadan sanaladi
 
     return wrapper
 

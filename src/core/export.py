@@ -13,6 +13,14 @@ DETAIL_HEAD = ["№", "O'quvchi", "Test", "Kod", "Turi", "Holat", "Ball", "Jami"
                "Kechikkan", "Manba", "Muddat", "Ilovadan chiqish (marta)", "Tashqarida (soniya)"]
 
 
+def safe(v):
+    """CSV/Excel formula injection'dan himoya: «=», «+», «-», «@» bilan boshlanadigan matn formula bo'lib ketmasin
+    (o'quvchi ismi yoki test sarlavhasi shunday boshlanishi mumkin)."""
+    if isinstance(v, str) and v and v[0] in "=+-@\t\r":
+        return "'" + v
+    return v
+
+
 def _dt(iso: str | None) -> datetime | None:
     return datetime.fromisoformat(iso).astimezone(get_settings().tz) if iso else None
 
@@ -90,7 +98,7 @@ def to_csv(matrix: dict) -> bytes:
     buf = io.StringIO()
     w = csv.writer(buf, delimiter=";")  # Excel (UZ/RU lokal) ";" ni ustun ajratuvchi sifatida kutadi
     w.writerow(DETAIL_HEAD)
-    w.writerows(detail_rows(matrix))
+    w.writerows([[safe(c) for c in row] for row in detail_rows(matrix)])
     return ("\ufeff" + buf.getvalue()).encode("utf-8")  # BOM — Excel UTF-8 ni to'g'ri o'qishi uchun
 
 
@@ -131,9 +139,9 @@ def to_xlsx(matrix: dict) -> bytes:
     ws = wb.active
     ws.title = "Jurnal"
     head, rows = summary_rows(matrix)
-    ws.append(head)
+    ws.append([safe(c) for c in head])
     for r in rows:
-        ws.append(r)
+        ws.append([safe(c) for c in r])
     for row in ws.iter_rows(min_row=2, min_col=9):
         for c in row:
             v = str(c.value or "")
@@ -145,7 +153,7 @@ def to_xlsx(matrix: dict) -> bytes:
     wd = wb.create_sheet("Natijalar")
     wd.append(DETAIL_HEAD)
     for r in detail_rows(matrix):
-        wd.append(r)
+        wd.append([safe(c) for c in r])
     for row in wd.iter_rows(min_row=2):
         st = str(row[5].value or "")
         fill = red if st.startswith("Bajarilmagan") else grey if st.startswith("Kutilmoqda") else gold if "kechikkan" in st else (green if (row[8].value or 0) >= 60 else lime)

@@ -36,7 +36,16 @@ def qblock(lines: list[str], per: int = 15, expandable: bool = False) -> list[st
     """Ro'yxatni <blockquote> bloklariga o'raydi. HAR BIR blok bitta bo'linmas "qator" — chunk() uni o'rtasidan
     kesmaydi, shuning uchun ochilgan teg har doim yopiladi (aks holda Telegram xabarni rad etadi)."""
     tag = "<blockquote expandable>" if expandable else "<blockquote>"
-    return [f"{tag}{chr(10).join(lines[k:k + per])}</blockquote>" for k in range(0, len(lines), per)]
+    out, cur, size = [], [], 0
+    for line in lines:
+        if cur and (len(cur) >= per or size + len(line) + 1 > TG_LIMIT - 200):
+            out.append(f"{tag}{chr(10).join(cur)}</blockquote>")
+            cur, size = [], 0
+        cur.append(line[:TG_LIMIT - 300])   # bitta qator ham limitdan oshmasin
+        size += len(line) + 1
+    if cur:
+        out.append(f"{tag}{chr(10).join(cur)}</blockquote>")
+    return out
 
 
 def score_str(sub: dict) -> str:

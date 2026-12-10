@@ -90,7 +90,8 @@ async def _build_matrix(group: dict) -> dict:
     students = []
     for uid_s, m in (group.get("members") or {}).items():
         uid = int(uid_s)
-        cells, done, percents, missing = {}, 0, [], 0
+        joined = m.get("joined_at")
+        cells, done, percents, missing, skipped = {}, 0, [], 0, 0
         for t in homework:
             s = by_key.get((uid, t["id"]))
             if s:
@@ -99,6 +100,9 @@ async def _build_matrix(group: dict) -> dict:
                 percents.append(s["percent"])
             elif _is_open(t, now):
                 cells[t["id"]] = {"status": "pending"}
+            elif joined and t.get("deadline") and t["deadline"] < joined:
+                cells[t["id"]] = {"status": "na"}      # muddati guruhga qo'shilishidan OLDIN tugagan — bajarilmagan emas
+                skipped += 1
             else:
                 cells[t["id"]] = {"status": "missing"}
                 missing += 1
@@ -107,7 +111,7 @@ async def _build_matrix(group: dict) -> dict:
             cells[t["id"]] = _cell(s) if s else {"status": "na"}
             if s:
                 percents.append(s["percent"])
-        students.append({"id": uid, "name": m.get("name") or "Nomsiz", "done": done, "assigned": len(homework),
+        students.append({"id": uid, "name": m.get("name") or "Nomsiz", "done": done, "assigned": len(homework) - skipped,
                          "missing": missing, "solved": len(percents), "avg": _avg(percents), "cells": cells})
     students.sort(key=lambda s: s["name"].lower())
 
@@ -149,7 +153,7 @@ async def _visible_scope(viewer: int, role: str, student: dict) -> tuple[list[di
     uid = int(student["id"])
     groups_by_id, subs = await asyncio.gather(
         repo.get_groups(student.get("group_ids") or []), repo.list_student_submissions(uid))
-    groups = list(groups_by_id.values())
+    groups = [g for g in groups_by_id.values() if not g.get("is_archived")]
     if role != SUPER_ADMIN:
         groups = [g for g in groups if g["owner_id"] == viewer]
         subs = [s for s in subs if s["owner_id"] == viewer]
@@ -177,17 +181,26 @@ async def student_profile(viewer: int, role: str, student_id: int) -> dict:
     hw_tests = await repo.get_tests(hw_ids)
     solved_ids = {s["test_id"] for s in subs}
     now = repo.now()
-    missing, pending = [], []
-    for t in hw_tests.values():
-        if t["id"] in solved_ids:
-            continue
-        (pending if _is_open(t, now) else missing).append(_test_brief(t))
+    missing, pending, skipped, seen = [], [], 0, set()
+    for g in groups:
+        joined = ((g.get("members") or {}).get(str(student_id)) or {}).get("joined_at")
+        for tid in g.get("test_ids") or []:
+            t = hw_tests.get(tid)
+            if not t or tid in solved_ids or tid in seen:
+                continue
+            seen.add(tid)
+            if _is_open(t, now):
+                pending.append(_test_brief(t))
+            elif joined and t.get("deadline") and t["deadline"] < joined:
+                skipped += 1      # muddati guruhga qo'shilishidan oldin tugagan
+            else:
+                missing.append(_test_brief(t))
 
     return {
         "student": {"id": student_id, "name": student["full_name"], "username": student.get("tg_username"),
                     "groups": [{"id": g["id"], "name": g["name"]} for g in groups]},
         "stats": {"solved": len(subs), "avg": _avg([s["percent"] for s in subs]),
-                  "homework_total": len(hw_tests), "homework_missing": len(missing),
+                  "homework_total": len(hw_tests) - skipped, "homework_missing": len(missing),
                   "homework_pending": len(pending)},
         "submissions": [{"test_id": s["test_id"], "code": s["test_code"], "title": s["test_title"],
                          "group_id": s.get("group_id"), **_cell(s)} for s in subs],

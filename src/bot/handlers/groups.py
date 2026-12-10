@@ -154,7 +154,10 @@ def _members_view(g: dict) -> tuple[str, InlineKeyboardMarkup]:
     b.adjust(2)
     if members:
         lines += ["", "O'quvchini guruhdan chiqarish uchun 🚫 tugmasini bosing."]
-    return "\n".join(lines)[:4000], b.as_markup()
+    text = "\n".join(lines)
+    if len(text) > 4000:   # teg/entity o'rtasidan kesib yubormaslik uchun oxirgi to'liq qatorda to'xtaymiz
+        text = text[:text.rfind("\n", 0, 3980)] + "\n…"
+    return text, b.as_markup()
 
 
 @router.callback_query(GroupCb.filter(F.action == "mem"))

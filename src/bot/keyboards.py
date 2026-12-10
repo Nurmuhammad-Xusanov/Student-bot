@@ -50,7 +50,7 @@ class SetCb(CallbackData, prefix="s"):
 
 
 def main_menu(role: str) -> ReplyKeyboardMarkup:
-    from src.bot.copy import PLACEHOLDER_STUDENT, PLACEHOLDER_TEACHER
+    from src.bot.copy import PLACEHOLDER_PARENT, PLACEHOLDER_STUDENT, PLACEHOLDER_TEACHER
     rows: list[list[str]]
     if is_teacher(role):
         rows = [[BTN_CREATE, BTN_IMPORT], [BTN_GROUPS, BTN_TESTS], [BTN_JOURNAL, BTN_SEARCH],
@@ -62,7 +62,7 @@ def main_menu(role: str) -> ReplyKeyboardMarkup:
     else:
         rows = [[BTN_SOLVE, BTN_RESULTS], [BTN_SETTINGS, BTN_HELP]]
     return ReplyKeyboardMarkup(keyboard=[[KeyboardButton(text=t) for t in r] for r in rows], resize_keyboard=True,
-                               input_field_placeholder=PLACEHOLDER_TEACHER if is_teacher(role) else PLACEHOLDER_STUDENT)
+                               input_field_placeholder=PLACEHOLDER_TEACHER if is_teacher(role) else PLACEHOLDER_PARENT if role == "parent" else PLACEHOLDER_STUDENT)
 
 
 def webapp_button(text: str, route: str = "") -> InlineKeyboardButton:

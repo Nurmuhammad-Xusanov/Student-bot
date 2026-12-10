@@ -5,6 +5,7 @@ Qaytariladigan hujjatlar oddiy `dict`, `id` maydoni qo'shilgan holda.
 """
 from __future__ import annotations
 
+import re
 import secrets
 import string
 from datetime import datetime, timedelta, timezone
@@ -181,6 +182,8 @@ def create_invite(created_by: int, days: int | None = None) -> str:
 @aio
 def redeem_invite(token: str, uid: int) -> tuple[str, datetime | None]:
     """('ok' | 'missing' | 'used' | 'expired', ustozlik tugash vaqti). Bitta token faqat bir marta ishlaydi."""
+    if not re.fullmatch(r"[A-Za-z0-9_-]{8,64}", token or ""):
+        return "missing", None   # Firestore hujjat nomi bo'lib bo'lmaydigan (bo'sh, "/" li) qiymatlar — havola noto'g'ri
     client = db()
     inv_ref = client.collection(INVITES).document(token)
     user_ref = client.collection(USERS).document(str(uid))
@@ -300,11 +303,12 @@ def archive_group(gid: str) -> None:
     client = db()
     ref = client.collection(GROUPS).document(gid)
     members = [int(u) for u in ((ref.get().to_dict() or {}).get("members") or {})]
-    batch = client.batch()
-    batch.update(ref, {"is_archived": True, "archived_at": now(), "invite_code": _rand(12)})
-    for uid in members:
-        batch.update(client.collection(USERS).document(str(uid)), {"group_ids": ArrayRemove([gid])})
-    batch.commit()
+    ref.update({"is_archived": True, "archived_at": now(), "invite_code": _rand(12)})
+    for i in range(0, len(members), 400):   # Firestore: bitta paketda ko'pi bilan 500 ta yozuv
+        batch = client.batch()
+        for uid in members[i:i + 400]:
+            batch.update(client.collection(USERS).document(str(uid)), {"group_ids": ArrayRemove([gid])})
+        batch.commit()
 
 
 # ───────────────────────────── tests ─────────────────────────────
@@ -488,7 +492,7 @@ _BEST_FIELDS = ("answers", "wrong", "correct", "total", "percent", "submitted_at
 
 
 @aio
-def create_submission(sub: dict, max_attempts: int = 1) -> dict:
+def create_submission(sub: dict, max_attempts: int = 1, expected_no: int | None = None) -> dict:
     """Atomik. Birinchi urinish — yangi hujjat; keyingilari (max_attempts gacha) — eng yaxshi natija saqlanadi,
     barcha urinishlar `history`da. Limit tugagan bo'lsa — DuplicateSubmission.
     Qaytaradi: shu urinishning o'z natijasi + attempt_no / best_percent (ranking esa eng yaxshisini ko'radi)."""
@@ -500,12 +504,15 @@ def create_submission(sub: dict, max_attempts: int = 1) -> dict:
     def run(tx) -> dict:
         snap = ref.get(transaction=tx)
         if not snap.exists:
+            if expected_no not in (None, 1):
+                raise DuplicateSubmission()
             tx.create(ref, {**sub, "attempts_used": 1, "history": [_hist(sub, 1)]})
             tx.update(test_ref, {"stats.submissions": Increment(1), "stats.sum_percent": Increment(sub["percent"])})
             return {**sub, "id": ref.id, "attempt_no": 1, "best_percent": sub["percent"]}
         cur = snap.to_dict()
         used = int(cur.get("attempts_used", 1))
-        if used >= max_attempts:
+        if used >= max_attempts or (expected_no is not None and expected_no != used + 1):
+            # limit tugagan yoki shu «Boshlash» allaqachon topshirilgan (qo'sh bosish) — qayta hisoblamaymiz
             raise DuplicateSubmission()
         upd: dict[str, Any] = {"attempts_used": used + 1,
                                "history": (cur.get("history") or [_hist(cur, 1)]) + [_hist(sub, used + 1)]}

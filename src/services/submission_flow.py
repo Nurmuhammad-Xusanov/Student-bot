@@ -76,7 +76,7 @@ async def submit(bot: Bot, *, uid: int, user: dict, role: str, code: int, raw_an
                                              repo.get_attempt(test["id"], uid))
     used = int(existing.get("attempts_used", 1)) if existing else 0
     if used >= max_attempts:
-        raise SubmitError(f"Siz bu testni allaqachon yechgansiz. " + (
+        raise SubmitError("Siz bu testni allaqachon yechgansiz. " + (
             f"Ruxsat etilgan {max_attempts} ta urinishning hammasi ishlatilgan." if max_attempts > 1
             else "Har bir testga faqat 1 marta javob berish mumkin."), "duplicate")
     if attempt and int(attempt.get("no", 1)) <= used:
@@ -114,7 +114,7 @@ async def submit(bot: Bot, *, uid: int, user: dict, role: str, code: int, raw_an
         "away_s": int((away or {}).get("seconds") or 0),
     }
     try:
-        sub = await repo.create_submission(sub, max_attempts)
+        sub = await repo.create_submission(sub, max_attempts, int(attempt["no"]) if attempt else None)
     except repo.DuplicateSubmission:
         raise SubmitError("Siz bu testni allaqachon yechgansiz. Urinishlar limiti tugagan.", "duplicate")
     sub["max_attempts"] = max_attempts

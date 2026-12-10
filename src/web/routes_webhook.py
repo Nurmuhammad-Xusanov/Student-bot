@@ -5,7 +5,7 @@ import hmac
 import logging
 import sys
 
-from aiogram.types import BotCommand, MenuButtonWebApp, Update, WebAppInfo
+from aiogram.types import Update
 from fastapi import APIRouter, Header, HTTPException, Request
 
 from src.bot.fsm_storage import fsm_scope
@@ -132,10 +132,18 @@ async def cron_close_expired(authorization: str = Header(default="")) -> dict:
         for t in await repo.list_expired_active(repo.now()):
             if t.get("accept_late"):
                 continue  # kechikkanlar qabul qilinadi — ustoz o'zi yakunlaydi
-            await finish_test(bot, t)
-            finished.append(t["code"])
+            try:   # bitta test xatosi qolganlarini yakunlashga to'sqinlik qilmasin
+                await finish_test(bot, t)
+                finished.append(t["code"])
+            except Exception as e:  # noqa: BLE001
+                log.exception("auto-finish %s failed", t.get("id"))
+                await alert_admin(bot, f"testni avto-yakunlash #{t.get('code')}", e)
         for t in await repo.list_partial_broadcasts():
-            await run_broadcast(bot, t)
-            resumed.append(t["code"])
+            try:
+                await run_broadcast(bot, t)
+                resumed.append(t["code"])
+            except Exception as e:  # noqa: BLE001
+                log.exception("resume broadcast %s failed", t.get("id"))
+                await alert_admin(bot, f"xabarni davom ettirish #{t.get('code')}", e)
     return {"ok": True, "finished": finished, "resumed": resumed, "missed": missed,
             "backup": {k: v for k, v in backup.items() if k != "counts"}}
