@@ -19,8 +19,8 @@ from src.config import get_settings
 from src.db import repo
 from src.db.client import aio, db
 
-COLLECTIONS = ("users", "groups", "tests", "submissions", "teacher_invites", "meta")
-TEST_SUBCOLLECTIONS = ("private", "content")
+COLLECTIONS = ("users", "groups", "tests", "submissions", "teacher_invites", "meta", "test_codes")
+TEST_SUBCOLLECTIONS = ("private", "content", "attempts")
 TG_FILE_LIMIT = 49 * 1024 * 1024
 
 

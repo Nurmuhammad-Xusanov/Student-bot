@@ -123,4 +123,5 @@ def fallback(role: str) -> str:
 
 
 PLACEHOLDER_STUDENT = "Test kodini yuboring yoki menyudan tanlang"
+PLACEHOLDER_PARENT = "Menyudan tanlang"
 PLACEHOLDER_TEACHER = "Menyudan tanlang yoki Nom+abcd yozing"

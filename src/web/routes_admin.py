@@ -6,8 +6,7 @@ import asyncio
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from src.db import repo
-from src.services import matrix as mx
-from src.services.roles import SUPER_ADMIN, STUDENT, TEACHER, effective_role
+from src.services.roles import effective_role
 from src.web.auth import Actor, super_actor
 
 router = APIRouter(prefix="/api/admin")

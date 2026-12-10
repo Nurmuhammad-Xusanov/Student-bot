@@ -130,7 +130,7 @@ async def handle_payload(msg: Message, bot: Bot, payload: str, user: dict, role:
         await _redeem_teacher(msg, payload[6:], role)
     elif payload.startswith("par_"):
         await _link_parent(msg, payload[4:], user)
-    elif payload.startswith("t_") and payload[2:].isdigit():
+    elif payload.startswith("t_") and payload[2:].isdigit() and len(payload) <= 11:
         await show_test_intro(msg, int(payload[2:]), uid, user, role)
     else:
         await msg.answer("🏠 <b>Bosh menyu</b>", reply_markup=main_menu(role))

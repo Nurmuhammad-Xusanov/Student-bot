@@ -1013,3 +1013,256 @@ def test_parents_flow(env, api):
     assert "ota-onalikdan chiqdingiz" in s.alltext(p2)
     u2 = run(repo.get_user(p2))
     assert u2["children"] == [] and p2 not in run(repo.get_user(child)).get("parent_ids", []) and effective_role(p2, u2) == "student"
+
+
+def test_fuzz_bot_inputs(env, api, caplog):
+    """Qo'pol/g'alati kiritishlar: hech bir handler istisno otmasligi kerak («Kutilmagan xatolik» chiqmasin)."""
+    import logging
+    from src.db import repo
+    from src.core.test_draft import from_quick_key
+    from src.services.test_flow import create_test
+    _, bot, s = env
+    run = asyncio.run
+    caplog.set_level(logging.ERROR)
+    # Real test va guruh (callback'larga haqiqiy ID'lar ham berish uchun)
+    g = run(repo.create_group(TEACHER, "Fuzz guruhi"))
+    t = run(create_test(from_quick_key("Fuzz testi", {1: "a", 2: "b", 3: "c"}), owner_id=TEACHER, group_id=g["id"]))
+    run(repo.add_member(g["id"], STUDENT, "Fuzz O'quvchi"))
+    pr = 151
+    register(env, pr, "Fuzz Ota")
+    run(repo.link_parent(STUDENT, pr))
+    users = {"admin": ADMIN, "teacher": TEACHER, "teacher2": TEACHER2, "student": STUDENT, "outsider": OUTSIDER, "parent": pr, "stranger": 999999}
+    texts_in = ["/start", "/start grp_", "/start grp_zzzz", "/start teach_", "/start teach_xxx", "/start t_", "/start t_999999999999",
+                "/start t_1", "/start par_", "/start par_zz", "/start " + "a" * 500, "/start %s" % g["invite_code"], "/help", "/settings",
+                "/admin", "/gen_teacher", "/backup", "/unknowncommand", "⚡ Test tuzish", "📥 JSON import", "🏫 Guruhlarim", "📋 Testlarim",
+                "📊 Guruh jurnali", "🔍 O'quvchi qidirish", "📝 Test yechish", "📈 Natijalarim", "⚙️ Sozlamalar", "ℹ️ Yordam", "🛡 Admin panel",
+                "👪 Farzandlarim", "123456", "123456*", "123456*abcd", "0*a", "99999999*zzz", f"{t['code']}", f"{t['code']}*", f"{t['code']}*abc",
+                f"{t['code']}*9z", f"{t['code']}*1a2b3c4d5e", f"{t['code']} * a b c", "Test+", "+abc", "Test+abc", "Test+1a3c", "A" * 200 + "+abcd",
+                "x+y+z", "{", "[", "```json\n{}\n```", '{"title": 1}', '{"title": "x", "questions": [{}]}', "[1,2,3]", "5", "ß", "😀" * 50,
+                "\u0000", "x" * 5000, "<b>", "&lt;", "null", "-1", "1e999", "0", "  ", "\n\n"]
+    for name, uid in users.items():
+        for tx in texts_in:
+            feed(env, msg_update(uid, tx))
+        # hujjatlar
+        for doc in ({"file_id": "f", "file_unique_id": "u", "file_name": "x.json", "mime_type": "application/json", "file_size": 10},
+                    {"file_id": "f", "file_unique_id": "u", "file_size": 5 * 1024 * 1024}, {"file_id": "f", "file_unique_id": "u", "file_name": "a.txt"}):
+            feed(env, msg_update(uid, document=doc))
+    cbs = []
+    gids = ["-", "g_nonexistent", g["id"]]
+    for a in ("view", "kick", "kick_ok", "arch", "arch_ok", "mem", "relink", "new", "list", "bogus"):
+        for gid in gids:
+            cbs.append(f"g:{a}:{gid}:0"); cbs.append(f"g:{a}:{gid}:{STUDENT}")
+    for a in ("view", "tg_notify", "tg_reveal_key", "tg_show_mistakes", "tg_accept_late", "tg_bogus", "rank", "pdf", "mist", "key", "dl", "bonus",
+              "bonus_s", "fin", "fin_ok", "bc", "prompt", "bogus"):
+        for tid in ("t_nonexistent", t["id"], "abc", "full"):
+            cbs.append(f"t:{a}:{tid}:0"); cbs.append(f"t:{a}:{tid}:{STUDENT}")
+    cbs += ["as:-", "as:x", f"as:{g['id']}", "as:g_zzz"]
+    for a in ("refresh", "genmenu", "gen", "demote", "forever", "add", "add_ok", "bogus"):
+        for uid2, days in ((0, 0), (TEACHER2, 7), (999, 0)):
+            cbs.append(f"a:{a}:{uid2}:{days}")
+    cbs += [f"s:{a}" for a in ("name", "notify", "pk_missed", "pk_bogus", "pleave", "pleave_ok", "pleave_no", "bogus")]
+    cbs += ["", "t:", "g:", "zzz", "t:view", "t:view:t_x:notint", "g:view:g:notint"]
+    for name, uid in users.items():
+        for d in cbs:
+            feed(env, cb_update(uid, d))
+    # FSM holatlarida g'alati matnlar
+    inputs = ["abc", "31.02.2026 25:61", "0", "-5", "x" * 500, "25.12.2099 18:00", "1,5", "1e9", "  ", "😀", "/start", "📋 Testlarim"]
+    for state_cb, owner in ((f"t:dl:{t['id']}:0", TEACHER), (f"t:bonus_s:{t['id']}:{STUDENT}", TEACHER), ("g:new:-:0", TEACHER), ("a:add:0:0", ADMIN), ("s:name", STUDENT)):
+        for tx in inputs:
+            feed(env, cb_update(owner, state_cb))
+            feed(env, msg_update(owner, tx))
+    # Ro'yxatdan o'tish ismi
+    for tx in ("1", "<b>x</b>", "ab", "x" * 100, "Ali", "😀😀😀", "Ali Valiyev@"):
+        feed(env, msg_update(777001, "/start")); feed(env, msg_update(777001, tx))
+    bad = [c for c in s.calls if "Kutilmagan xatolik" in str(c.get("text") or "")]
+    errs = [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
+    uniq = sorted({(r.getMessage(), str(r.exc_info[1])[:160] if r.exc_info else "") for r in caplog.records if r.levelno >= logging.ERROR})
+    assert not bad and not errs, (len(bad), uniq)
+
+
+def test_fuzz_api_routes(env):
+    """Har bir /api marshrutiga g'alati yo'l parametrlari va tanalar: 5xx (kutilmagan xato) bo'lmasligi kerak."""
+    import itertools
+    from fastapi.routing import APIRoute
+    from fastapi.testclient import TestClient
+    from src.db import repo
+    from src.core.test_draft import from_quick_key
+    from src.main import app
+    from src.services.test_flow import create_test
+    from src.web import limits
+    run = asyncio.run
+    c = TestClient(app, raise_server_exceptions=False)
+    g = run(repo.create_group(TEACHER, "API fuzz guruhi"))
+    t = run(create_test(from_quick_key("API fuzz", {1: "a", 2: "b"}), owner_id=TEACHER, group_id=g["id"]))
+    pr = 161
+    register(env, pr, "API Fuzz Ota")
+    run(repo.link_parent(STUDENT, pr))
+    ints = [0, -5, 10 ** 30, STUDENT, TEACHER, t["code"]]
+    strs = ["x", "t_nonexistent", "a b", "..", "é", "%00", "<b>", t["id"], g["id"], "9" * 40]
+    bodies = [None, {}, [], "str", {"text": "x" * 2000}, {"answers": {"1": "a" * 500, "zz": 5, "99999": "b"}}, {"answers": {}},
+              {"title": "x"}, {"json": "{"}, {"json": {"questions": "no"}}, {"delta": 1e308}, {"delta": "NaN"}, {"name": ""}, {"note": "n" * 600},
+              {"max_attempts": 99}, {"deadline": "yesterday"}, {"group_id": "g_x", "title": "t", "questions": [{}]}, {"away": {"count": -1}}]
+    skip = ("/api/webhook", "/api/cron/", "/api/set-webhook", "/api/health", "/api/warm")
+    bad = []
+    for r in app.routes:
+        if not isinstance(r, APIRoute) or r.path.startswith(skip):
+            continue
+        params = re.findall(r"\{(\w+)\}", r.path)
+        pools = []
+        for p in params:
+            is_int = any(x in p for x in ("code", "sid", "uid", "pid", "student_id")) and p not in ("sid_str",)
+            ann = {pp.name: pp for pp in r.dependant.path_params}.get(p)
+            is_int = ann is not None and getattr(ann.field_info, "annotation", None) is int or (ann is not None and ann.type_ is int)
+            pools.append(ints if is_int else strs)
+        for combo in itertools.islice(itertools.product(*pools), 8):
+            path = r.path
+            for p, v in zip(params, combo):
+                path = path.replace("{%s}" % p, str(v))
+            for method in r.methods - {"HEAD", "OPTIONS"}:
+                for uid in (TEACHER, STUDENT, pr):
+                    for body in (bodies if method in ("POST", "PUT", "PATCH", "DELETE") else [None]):
+                        limits.UNAUTH.local._buckets.clear(); limits.HEAVY.local._buckets.clear(); limits.GENERAL.local._buckets.clear()
+                        kw = {"json": body} if body is not None else {}
+                        resp = c.request(method, path, headers={"X-Telegram-Init-Data": init_data(uid)}, **kw)
+                        if resp.status_code >= 500:
+                            bad.append((method, path, uid, str(body)[:60], resp.status_code))
+    assert not bad, (len(bad), sorted(set((b[0], re.sub(r"[0-9a-z_]{10,}", "ID", b[1]), b[4]) for b in bad))[:12])
+
+
+def test_bug_regressions(env, api, monkeypatch):
+    """Bug-hunt'da topilgan xatolar: qaytib kelmasligi uchun."""
+    import gzip, json as _json
+    from datetime import datetime, timedelta, timezone
+    from zoneinfo import ZoneInfo
+    from fastapi.testclient import TestClient
+    from src.bot.handlers.teacher_tests import parse_deadline
+    from src.core.test_draft import from_quick_key
+    from src.db import repo
+    from src.db.client import db
+    from src.main import app
+    from src.services import backup, matrix as mx, texts
+    from src.services.test_flow import create_test
+    from src.web import routes_webhook
+    _, _, s = env
+    run = asyncio.run
+    g = run(repo.create_group(TEACHER, "Bug guruhi"))
+    stu = 171
+    register(env, stu, "Bug Oquvchi")
+    run(repo.add_member(g["id"], stu, "Bug Oquvchi"))
+
+    # 1) Bir «Boshlash» ikki marta topshirilsa — qayta urinish «yeb qo'yilmaydi»
+    t = run(create_test(from_quick_key("Qo'sh bosish", {1: "a", 2: "b"}), owner_id=TEACHER, group_id=g["id"], options={"max_attempts": 3}))
+    assert web_submit(api, t["code"], stu, {"answers": {"1": "a", "2": "b"}}).status_code == 200
+    stored = run(repo.get_submission(repo.submission_id(t["id"], stu)))
+    again = {k: v for k, v in stored.items() if k not in ("id", "attempts_used", "history")}
+    with pytest.raises(repo.DuplicateSubmission):
+        run(repo.create_submission(again, 3, expected_no=1))                  # 1-«Boshlash» allaqachon ishlatilgan
+    assert run(repo.get_submission(repo.submission_id(t["id"], stu)))["attempts_used"] == 1
+
+    # 2) Botdagi muddat o'zgarishi «muddat o'tdi» belgisini tozalaydi; yilsiz sana o'tgan bo'lsa — keyingi yil
+    run(repo.update_test(t["id"], {"missed_notified": True}))
+    feed(env, cb_update(TEACHER, f"t:dl:{t['id']}:0")); feed(env, msg_update(TEACHER, "25.12.2099 18:00"))
+    assert run(repo.get_test(t["id"]))["missed_notified"] is False
+    now = datetime(2026, 12, 10, 12, 0, tzinfo=ZoneInfo("Asia/Tashkent"))
+    assert parse_deadline("01.01 10:00", now).year == 2027 and parse_deadline("15.12 10:00", now).year == 2026
+
+    # 3) Uzun qatorlar: bitta blok Telegram limitidan oshmaydi
+    rows = ["x" * 1500 for _ in range(10)]
+    assert all(len(b) < 4096 for b in texts.qblock(rows, per=25, expandable=True))
+    assert all(len(c) < 4096 for c in texts.chunk(texts.qblock(rows, per=25)))
+    assert sum(b.count("x") for b in texts.qblock(rows, per=25)) == 15000     # hech narsa yo'qolmaydi
+
+    # 4) Guruhga muddatdan KEYIN qo'shilgan o'quvchi — «bajarilmagan» emas
+    old = run(create_test(from_quick_key("Eski vazifa", {1: "a"}), owner_id=TEACHER, group_id=g["id"], deadline=repo.now() + timedelta(days=1)))
+    run(repo.update_test(old["id"], {"deadline": repo.now() - timedelta(days=2)}))
+    from google.cloud.firestore_v1.field_path import FieldPath
+    db().collection("groups").document(g["id"]).update({FieldPath("members", str(stu), "joined_at").to_api_repr(): repo.now() - timedelta(days=10)})
+    late_member = 172
+    register(env, late_member, "Kech Qoshilgan Bola")
+    run(repo.add_member(g["id"], late_member, "Kech Qoshilgan Bola"))
+    m = run(mx.build_matrix(run(repo.get_group(g["id"]))))
+    row = next(x for x in m["students"] if x["id"] == late_member)
+    assert row["cells"][old["id"]]["status"] == "na" and row["missing"] == 0 and row["assigned"] == len(m["tests"]) - 1
+    prof = run(mx.student_profile(TEACHER, "teacher", late_member))
+    assert prof["stats"]["homework_missing"] == 0 and all(x["id"] != old["id"] for x in prof["missing"])
+    assert next(x for x in m["students"] if x["id"] == stu)["cells"][old["id"]]["status"] == "missing"   # eski a'zo — bajarmagan
+
+    # 5) Zaxira nusxada test kodlari va urinishlar ham bor
+    blob, counts = run(backup.dump())
+    data = _json.loads(gzip.decompress(blob))
+    assert "test_codes" in data["collections"] and counts["test_codes"] >= 1
+    assert any(k.endswith("/attempts") for k in data["subcollections"])
+
+    # 6) Cron: bitta testni yakunlashdagi xato qolganlariga to'sqinlik qilmaydi
+    exp = []
+    for title in ("Cron A", "Cron B"):
+        x = run(create_test(from_quick_key(title, {1: "a"}), owner_id=TEACHER, group_id=g["id"], deadline=repo.now() + timedelta(days=1)))
+        run(repo.update_test(x["id"], {"deadline": repo.now() - timedelta(hours=3), "missed_notified": True}))
+        exp.append(x)
+    real_finish = routes_webhook.finish_test
+    calls = {"n": 0}
+
+    async def flaky_finish(bot, test):
+        if test["id"] == exp[0]["id"]:
+            calls["n"] += 1
+            raise RuntimeError("sinov xatosi")
+        return await real_finish(bot, test)
+    monkeypatch.setattr(routes_webhook, "finish_test", flaky_finish)
+    resp = TestClient(app).get("/api/cron/close-expired", headers={"Authorization": "Bearer cron"})
+    assert resp.status_code == 200 and calls["n"] == 1
+    assert exp[1]["code"] in resp.json()["finished"] and exp[0]["code"] not in resp.json()["finished"]
+    assert run(repo.get_test(exp[1]["id"]))["status"] == "finished"
+
+    # 7) Katta guruhni o'chirish (500 yozuv chegarasi)
+    big = run(repo.create_group(TEACHER, "Katta guruh"))
+    ids = list(range(500000, 500450))
+    batch = db().batch()
+    for uid in ids:
+        batch.set(db().collection("users").document(str(uid)), {"tg_id": uid, "full_name": f"U{uid}", "group_ids": [big["id"]], "role": "student"})
+    batch.set(db().collection("groups").document(big["id"]), {"members": {str(u): {"name": f"U{u}"} for u in ids}, "member_count": 450}, merge=True)
+    batch.commit()
+    run(repo.archive_group(big["id"]))
+    assert run(repo.get_group(big["id"]))["is_archived"] is True
+    assert run(repo.get_user(ids[-1]))["group_ids"] == []
+
+
+def test_benign_telegram_errors_are_silent(env, monkeypatch):
+    """«message is not modified» kabi zararsiz xatolar foydalanuvchiga «Kutilmagan xatolik» ko'rsatmasligi kerak."""
+    from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError, TelegramNetworkError
+    from aiogram.methods import EditMessageText
+    from src.bot.loader import is_benign
+    m = EditMessageText(text="x")
+    assert is_benign(TelegramBadRequest(method=m, message="Bad Request: message is not modified: specified new message content..."))
+    assert is_benign(TelegramBadRequest(method=m, message="Bad Request: query is too old and response timeout expired"))
+    assert is_benign(TelegramForbiddenError(method=m, message="Forbidden: bot was blocked by the user"))
+    assert not is_benign(TelegramBadRequest(method=m, message="Bad Request: can't parse entities"))
+    assert not is_benign(TelegramNetworkError(method=m, message="x")) and not is_benign(RuntimeError("x"))
+    # Haqiqiy oqim: handler «not modified» otsa — jim yutiladi
+    _, bot, s = env
+    import src.bot.handlers.admin as adm
+
+    async def boom(*a, **k):
+        raise TelegramBadRequest(method=m, message="Bad Request: message is not modified")
+    monkeypatch.setattr(adm, "_panel", boom)
+    s.clear(); feed(env, msg_update(ADMIN, "/admin"))
+    assert "Kutilmagan xatolik" not in s.alltext(ADMIN)
+    feed(env, cb_update(ADMIN, "a:refresh:0:0"))
+    assert not [c for c in s.calls if "Kutilmagan" in str(c.get("text") or "")]
+
+
+def test_export_formula_injection_is_neutralised(env):
+    """O'quvchi ismi/test sarlavhasi «=...» bilan boshlansa — Excel/CSV'da formula bo'lib ishlamasligi kerak."""
+    import io
+    from openpyxl import load_workbook
+    from src.core.export import to_csv, to_xlsx
+    m = {"group": {"name": "G"}, "tests": [{"id": "t", "code": 1, "title": "=1+1", "total": 3, "homework": True, "deadline": None, "max_attempts": 1}],
+         "students": [{"id": 1, "name": "=cmd|' /C calc'!A0", "done": 0, "assigned": 1, "missing": 1, "avg": None, "cells": {"t": {"status": "missing"}}},
+                      {"id": 2, "name": "+SUM(1)", "done": 0, "assigned": 1, "missing": 1, "avg": None, "cells": {"t": {"status": "missing"}}},
+                      {"id": 3, "name": "@x", "done": 0, "assigned": 1, "missing": 1, "avg": None, "cells": {"t": {"status": "missing"}}}]}
+    rows = [line.split(";")[1] for line in to_csv(m).decode("utf-8-sig").splitlines()[1:]]
+    assert rows == ["'=cmd|' /C calc'!A0", "'+SUM(1)", "'@x"]
+    wb = load_workbook(io.BytesIO(to_xlsx(m)))
+    for ws in wb.worksheets:
+        for row in ws.iter_rows():
+            for c in row:
+                assert c.data_type != "f", (ws.title, c.coordinate, c.value)

@@ -4,9 +4,9 @@ from __future__ import annotations
 import asyncio
 import logging
 from datetime import datetime, timezone
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Path
 from pydantic import BaseModel, Field
 
 from src.bot.loader import bot_session
@@ -207,7 +207,7 @@ def _attempt_out(attempt: dict | None) -> dict | None:
 
 
 @router.get("/tests/by-code/{code}")
-async def test_for_solving(code: int, actor: Actor = Depends(current_actor)) -> dict:
+async def test_for_solving(code: Annotated[int, Path(ge=1, le=999_999_999)], actor: Actor = Depends(current_actor)) -> dict:
     t = await repo.get_test_by_code(code)
     if not t:
         raise HTTPException(404, f"{code} kodli test topilmadi.")
@@ -246,7 +246,7 @@ async def test_for_solving(code: int, actor: Actor = Depends(current_actor)) -> 
 
 
 @router.post("/tests/by-code/{code}/start")
-async def start_test(code: int, actor: Actor = Depends(current_actor)) -> dict:
+async def start_test(code: Annotated[int, Path(ge=1, le=999_999_999)], actor: Actor = Depends(current_actor)) -> dict:
     """Testni boshlash: shu daqiqadan vaqt sanaladi (qayta chaqirilsa taymer o'sha joydan davom etadi)."""
     t = await repo.get_test_by_code(code)
     if not t:
@@ -277,7 +277,7 @@ def _own_submission(t: dict, sub: dict) -> dict:
 
 
 @router.post("/tests/by-code/{code}/submit")
-async def submit_answers(code: int, body: SubmitBody, actor: Actor = Depends(current_actor)) -> dict:
+async def submit_answers(code: Annotated[int, Path(ge=1, le=999_999_999)], body: SubmitBody, actor: Actor = Depends(current_actor)) -> dict:
     async with bot_session() as bot:
         try:
             t, sub = await submit(bot, uid=actor.uid, user=actor.user, role=actor.role, code=code,
@@ -374,11 +374,12 @@ async def notify_parents_of_missing(tid: str, body: NotifyParentsBody, actor: Ac
     group, subs = await asyncio.gather(repo.get_group(t["group_id"]), repo.list_test_submissions(tid))
     solved = {int(s["student_id"]) for s in subs}
     missing = [int(u) for u in (group.get("members") or {}) if int(u) not in solved and int(u) != t["owner_id"]]
+    await repo.update_test(tid, {"parents_pinged_at": repo.now()})   # avval belgilaymiz: parallel bosish takrorlamasin
     students = await repo.get_users(missing)
     teacher = actor.user.get("full_name") or "Ustoz"
     sent = with_parents = 0
     async with bot_session() as bot:
-        for sid, st in students.items():
+        for st in students.values():
             if not st.get("parent_ids"):
                 continue
             with_parents += 1
@@ -386,7 +387,6 @@ async def notify_parents_of_missing(tid: str, body: NotifyParentsBody, actor: Ac
             text = f"«{t['title']}» uyga vazifasi hali bajarilmagan{dl}." + (f"\n{body.note.strip()}" if body.note.strip() else "")
             ok, _ = await par.message_parents(bot, st, teacher, text)
             sent += ok
-    await repo.update_test(tid, {"parents_pinged_at": repo.now()})
     return {"missing": len(missing), "with_parents": with_parents, "sent": sent, "no_parents": len(missing) - with_parents}
 
 

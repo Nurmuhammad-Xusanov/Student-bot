@@ -64,11 +64,13 @@ async def process_missed_deadlines(*, min_interval_s: float = 120, force: bool =
     # Birinchi marta 3 kunlik oyna; keyin faqat shundan beri o'tgan muddatlar (bir xil testlarni qayta-qayta o'qimaslik uchun)
     since = _swept_until - timedelta(minutes=5) if _swept_until and not force else None
     found = await repo.list_deadline_passed(now, WINDOW_DAYS, since=since)
+    prev_swept = _swept_until
     _swept_until = now
     due = [t for t in found
            if t.get("group_id") and t.get("status") == "active" and not t.get("missed_notified")]
     if not due:
         return {"tests": 0, "warned": 0}
+    unfinished = False
 
     from src.bot.loader import bot_session  # kech import: tsiklik bog'liqlikdan qochish
     stats = {"tests": 0, "warned": 0}
@@ -76,6 +78,7 @@ async def process_missed_deadlines(*, min_interval_s: float = 120, force: bool =
     async with bot_session() as bot:
         for t in due:
             if time.monotonic() - start > BUDGET_S:
+                unfinished = True
                 break
             if not await repo.claim_missed_notice(t["id"]):   # boshqa nusxa allaqachon oldi
                 continue
@@ -102,7 +105,7 @@ async def process_missed_deadlines(*, min_interval_s: float = 120, force: bool =
                 from src.services import parents
                 try:
                     await parents.notify_children(bot, [u for u, _ in missing], "missed",
-                                                  lambda sid, s: parents.t_missed(s.get("full_name") or "", t, group, late_ok))
+                                                  lambda sid, s, t=t, group=group, late_ok=late_ok: parents.t_missed(s.get("full_name") or "", t, group, late_ok))
                 except Exception:  # noqa: BLE001
                     log.exception("parent missed notify failed")
                 teacher = await repo.get_user(t["owner_id"])
@@ -113,4 +116,6 @@ async def process_missed_deadlines(*, min_interval_s: float = 120, force: bool =
             stats["tests"] += 1
             stats["warned"] += sent
             log.info("missed-deadline %s: warned %s/%s", t["id"], sent, len(missing))
+    if unfinished:
+        _swept_until = prev_swept   # hammasi ulgurilmadi — keyingi safar shu oraliqdan davom etamiz
     return stats

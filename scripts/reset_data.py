@@ -55,7 +55,7 @@ def main() -> None:
         client.collection("users").document(uid).delete()
     # Qoladigan foydalanuvchilar guruhlarsiz qoladi
     for uid in keep:
-        client.collection("users").document(uid).update({"group_ids": []})
+        client.collection("users").document(uid).update({"group_ids": [], "parent_ids": [], "children": []})
     print("\n✅ Tozalandi.")
 
 
