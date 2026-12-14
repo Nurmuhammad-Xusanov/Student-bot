@@ -213,3 +213,57 @@ select.input { appearance: none; background-image: none; }
 .no-copy, .no-copy * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .no-copy input, .no-copy textarea { -webkit-user-select: text; user-select: text; }
 html.guard-hide #app { visibility: hidden; }
+
+/* ═══════════ Imtihon ko'rinishi (test yechish): bordo sahifa, logo, oltin taymer, bitta savol ═══════════
+   Mavzudan qat'i nazar har doim bordo; suv belgisi yo'q. */
+html.exam-on { --bg: 58 3 6; --card: 86 10 15; --card2: 101 18 24; --fg: 247 236 224; --muted: 217 191 174; --accent: 143 212 58; --onaccent: 31 58 5;
+  --line: rgba(255, 255, 255, .14); --line-strong: rgba(255, 255, 255, .24); --line-top: rgba(255, 255, 255, .14); color-scheme: dark; }
+html.exam-on body { background: radial-gradient(900px 380px at 50% -120px, #6a0b12, rgb(58 3 6) 70%) no-repeat rgb(58 3 6); }
+.exam { --gold: 230 185 58; --gold2: 244 211 107; font-family: 'Plus Jakarta Sans', -apple-system, Roboto, sans-serif; }
+.exam .ex-top { display: flex; align-items: center; gap: 1rem; padding: .25rem 0 1.1rem; }
+.exam .ex-top img { width: 72px; height: 72px; border-radius: 16px; flex: none; box-shadow: 0 0 0 1px rgba(255, 255, 255, .16), 0 10px 26px -10px rgba(0, 0, 0, .7); }
+.exam .ex-eyebrow { font-size: .72rem; letter-spacing: .16em; font-weight: 800; color: rgb(var(--gold)); }
+.exam .ex-title { font-family: Georgia, 'Times New Roman', serif; font-weight: 700; font-size: clamp(1.15rem, 5vw, 1.55rem); line-height: 1.2; margin: .15rem 0 .2rem; text-wrap: balance; }
+.exam .ex-sub { margin: 0; font-size: .85rem; color: rgb(var(--muted)); }
+.exam .ex-h2 { font-family: Georgia, serif; font-size: 1.3rem; font-weight: 700; color: rgb(var(--gold2)); margin: 0; }
+.exam .ex-card { background: rgb(var(--card)); border: 1px solid var(--line); border-radius: 18px; padding: 1.2rem; }
+.exam .ex-start { display: grid; gap: 1rem; }
+.exam .ex-list { margin: 0; padding: 0; list-style: none; display: grid; gap: .8rem; color: rgb(var(--muted)); font-size: .9rem; line-height: 1.5; }
+.exam .ex-list li { display: flex; gap: .7rem; } .exam .ex-list .ic { margin-top: .15rem; color: rgb(var(--gold)); }
+.exam .ex-list b { color: rgb(var(--fg)); }
+.exam .ex-btn { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 48px; padding: .6rem 1.2rem; border-radius: 12px; border: 0;
+  background: rgb(var(--accent)); color: rgb(var(--onaccent)); font-weight: 800; font-size: 1rem; transition: transform .12s, filter .12s; }
+.exam .ex-btn:hover { filter: brightness(1.08); } .exam .ex-btn:active { transform: scale(.97); }
+.exam .ex-btn:disabled { opacity: .4; }
+.exam .ex-btn-sm { min-height: 38px; padding: .3rem .8rem; font-size: .85rem; flex: none; }
+.exam .ex-ghost { background: transparent; color: rgb(var(--fg)); box-shadow: inset 0 0 0 1.5px var(--line-strong); }
+/* yopishqoq oltin taymer paneli */
+.exam .ex-bar { position: sticky; top: 0; z-index: 30; margin: 0 -1rem 1rem; padding: .6rem 1rem; display: flex; align-items: center; gap: .7rem;
+  background: #4d0409; border-bottom: 1px solid var(--line); border-top: 1px solid var(--line); }
+.exam .ex-timer { display: inline-flex; align-items: center; gap: .4rem; font-weight: 800; font-size: 1.3rem; letter-spacing: .02em; color: rgb(var(--gold2)); flex: none; }
+.exam .ex-timer.b-warn { color: #ffb36b; } .exam .ex-timer.b-bad { color: #ff8a5c; animation: exPulse 1s ease-in-out infinite; }
+@keyframes exPulse { 50% { opacity: .55; } }
+.exam .ex-prog { flex: 1; min-width: 0; } .exam .ex-prog small { display: block; font-size: .78rem; color: rgb(var(--muted)); font-variant-numeric: tabular-nums; }
+.exam .ex-track { height: 6px; border-radius: 6px; background: rgb(var(--card2)); overflow: hidden; margin-top: 4px; }
+.exam .ex-track i { display: block; height: 100%; width: 0; background: rgb(var(--gold)); transition: width .25s; }
+.exam .ex-note { font-size: .8rem; line-height: 1.5; color: rgb(var(--muted)); margin-bottom: .9rem; } .exam .ex-note b { color: rgb(var(--fg)); }
+/* savol kartasi */
+.exam .ex-q { background: rgb(var(--card)); border: 1px solid var(--line); border-radius: 16px; padding: 1rem 1.1rem; }
+.exam .ex-q[hidden] { display: none; }
+.exam .ex-num { display: inline-grid; place-items: center; min-width: 34px; height: 34px; padding: 0 .5rem; border-radius: 10px; background: rgb(var(--gold)); color: #3a0306; font-weight: 800; }
+.exam .qtext { font-size: 1.02rem; }
+.exam .opt { background: rgba(255, 255, 255, .06); border: 1.5px solid rgba(255, 255, 255, .28); border-radius: 12px; color: rgb(var(--fg)); }
+.exam .opt .letter { background: rgba(255, 255, 255, .12); color: rgb(var(--fg)); }
+.exam .opt.on { background: rgb(var(--gold)); border-color: rgb(var(--gold)); color: #3a0306; }
+.exam .opt.on .letter { background: #3a0306; color: rgb(var(--gold2)); }
+.exam .chip { background: rgba(255, 255, 255, .06); border: 1.5px solid rgba(255, 255, 255, .28); color: rgb(var(--fg)); border-radius: 12px; min-width: 48px; height: 48px; font-weight: 800; }
+.exam .chip.on { background: rgb(var(--gold)); border-color: rgb(var(--gold)); color: #3a0306; }
+.exam .input { background: rgb(58 3 6); border: 1.5px solid var(--line-strong); color: rgb(var(--fg)); border-radius: 12px; }
+.exam .qrow .mono { color: rgb(var(--gold2)); }
+/* navigatsiya */
+.exam .ex-nav { display: flex; gap: .7rem; margin: 1rem 0 .4rem; } .exam .ex-nav .ex-btn { flex: 1; }
+.exam .ex-dots { display: flex; flex-wrap: wrap; gap: .4rem; margin: .6rem 0 1rem; }
+.exam .ex-dots .qn { min-width: 40px; height: 36px; border-radius: 9px; background: rgb(var(--card)); border: 1px solid var(--line); color: rgb(var(--fg)); font-weight: 700; }
+.exam .ex-dots .qn.done { background: #3d5f12; border-color: rgb(var(--accent)); color: #fff; }
+.exam .ex-dots .qn.cur { outline: 2px solid rgb(var(--gold)); outline-offset: 1px; box-shadow: none; }
+.exam .pop-overlay, html.exam-on .dialog, html.exam-on [role=dialog] { color: rgb(var(--fg)); }

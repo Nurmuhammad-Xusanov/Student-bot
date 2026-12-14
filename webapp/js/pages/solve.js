@@ -8,6 +8,16 @@ import { bindOtp, otpHtml } from '../otp.js';
 import { closeMathKb, openMathKb, renderPreview } from '../mathkb.js';
 import { startGuard } from '../guard.js';
 
+// ───────────── imtihon ko'rinishi: bordo sahifa, logo, oltin taymer, har safar bitta savol ─────────────
+function examOn(view) {
+  document.documentElement.classList.add('exam-on');
+  view.classList.add('exam');
+  onLeave(() => { document.documentElement.classList.remove('exam-on'); view.classList.remove('exam'); });
+}
+const examHead = (test, sub) => `<header class="ex-top"><img src="img/ibratli.webp" alt="" width="72" height="72">
+  <div class="min-w-0"><div class="ex-eyebrow">IBRATLI STUDY</div><h1 class="ex-title">${esc(test.title)}</h1>
+  <p class="ex-sub">${sub}</p></div></header>`;
+
 export default async function solve(view, code) {
   if (!code) return codeForm(view);
   let data;
@@ -34,20 +44,21 @@ export default async function solve(view, code) {
 function startScreen(view, test, access, retake) {
   const min = test.time_limit_min;
   const dur = min % 60 === 0 ? `${min / 60} soat` : `${min} daqiqa`;
-  view.innerHTML = pageHeader(esc(test.title), `Kod: <span class="mono">${test.code}</span>`) + `
-    <div class="card p-5">
-      <div class="mb-4 flex items-center gap-3">${iconBox('timer', 'amber', 22)}
-        <div><div class="text-[15px] font-bold">Tayyormisiz?</div><div class="text-xs text-muted">${test.question_count} ta savol · ${dur} vaqt</div></div></div>
-      <ul class="space-y-2.5 text-sm text-muted">
-        <li class="flex gap-2.5">${icon('timer', 18)}<span>«Boshlash»ni bosgan zahoti <b class="text-fg">${dur}</b> sanaladi va to'xtatib bo'lmaydi — ilovadan chiqib ketsangiz ham ketaveradi.</span></li>
-        <li class="flex gap-2.5">${icon('send', 18)}<span>Vaqt tugasa, belgilangan javoblaringiz <b class="text-fg">avtomatik yuboriladi</b>.</span></li>
-        <li class="flex gap-2.5">${icon('info', 18)}<span>${test.max_attempts > 1
-          ? `Urinishlar: <b class="text-fg">${(retake?.used || 0) + 1}/${test.max_attempts}</b> — eng yaxshi natijangiz hisobga olinadi.`
-          : 'Har bir testga faqat <b class="text-fg">1 marta</b> javob berish mumkin.'}</span></li>
-        ${test.deadline ? `<li class="flex gap-2.5">${icon('alarm-clock', 18)}<span>Test muddati: <b class="text-fg">${fmtDate(test.deadline)}</b>${access.late ? ' · ' + badge('Kechikkan', 'warn') : ''}</span></li>` : ''}
+  examOn(view);
+  view.innerHTML = examHead(test, `${test.question_count} ta savol · ${dur} · kod <span class="mono">${test.code}</span>`) + `
+    <section class="ex-card ex-start">
+      <h2 class="ex-h2">Topshiriqqa tayyorlaning</h2>
+      <ul class="ex-list">
+        <li>${icon('timer', 18)}<span>«Boshlash»ni bosgan zahoti <b>${dur}</b> sanaladi va to'xtatib bo'lmaydi — ilovadan chiqib ketsangiz ham ketaveradi.</span></li>
+        <li>${icon('send', 18)}<span>Vaqt tugasa, belgilangan javoblaringiz <b>avtomatik yuboriladi</b>.</span></li>
+        <li>${icon('info', 18)}<span>${test.max_attempts > 1
+          ? `Urinishlar: <b>${(retake?.used || 0) + 1}/${test.max_attempts}</b> — eng yaxshi natijangiz hisobga olinadi.`
+          : 'Har bir testga faqat <b>1 marta</b> javob berish mumkin.'}</span></li>
+        <li>${icon('eye', 18)}<span>Sahifadan chiqsangiz, savollar yopiladi va bu natijada ko'rsatiladi.</span></li>
+        ${test.deadline ? `<li>${icon('alarm-clock', 18)}<span>Test muddati: <b>${fmtDate(test.deadline)}</b>${access.late ? ' · ' + badge('Kechikkan', 'warn') : ''}</span></li>` : ''}
       </ul>
-      <button class="btn btn-primary mt-5 w-full" id="begin">${icon('play', 18)} Boshlash</button>
-    </div>`;
+      <button class="ex-btn" id="begin">${icon('play', 18)} Boshlash</button>
+    </section>`;
   const b = $('#begin', view);
   b.onclick = async () => {
     b.disabled = true;
@@ -112,8 +123,8 @@ function renderSheet(view, test, questions, access, attempt) {
     const q = byNum[n] || {};
     const isChoice = qt[n - 1] === 'c';
     const opts = q.options || {};
-    return `<div class="card qcard scroll-mt-36 p-4" id="q-${n}">
-      <div class="mb-3 flex items-center gap-2"><span class="mono grid h-8 min-w-8 place-items-center rounded-xl bg-fg/5 px-2 text-sm font-bold">${n}</span>
+    return `<div class="ex-q qcard" id="q-${n}">
+      <div class="mb-3 flex items-center gap-2"><span class="ex-num mono">${n}</span>
         ${isChoice ? '' : badge('Ochiq savol', 'accent', 'square-pen')}</div>
       ${q.text ? `<div class="qtext mb-4 text-[15px] math">${esc(q.text)}</div>` : ''}
       ${isChoice
@@ -132,54 +143,54 @@ function renderSheet(view, test, questions, access, attempt) {
 
   const nums = Array.from({ length: total }, (_, i) => i + 1);
   const hasDeadline = Boolean(test.deadline);
-  view.innerHTML = pageHeader(esc(test.title), `Kod: <span class="mono">${test.code}</span> · ${total} ta savol`) + `
-    <div class="qnav">
-      <div class="mb-2 flex items-center justify-between gap-3">
-        <div class="flex min-w-0 flex-1 items-center gap-2.5"><span class="mono text-[15px] font-bold" id="prog">0/${total}</span>
-          <div class="bar max-w-[120px] flex-1"><i id="progbar" style="width:0%;background:rgb(var(--accent))"></i></div></div>
-        ${hasDeadline || attempt ? `<span class="badge b-muted mono !text-[13px]" id="timer">${icon('timer', 14)}<span data-t>--:--:--</span></span>` : ''}
-      </div>
-      <div class="qnav-row" id="qnav">${nums.map((n) => `<button class="qn" data-n="${n}" aria-label="${n}-savol">${n}</button>`).join('')}</div>
+  const paged = Boolean(test.has_text);   // matnli test — har safar bitta savol; faqat javob varaqasi — ro'yxat
+  examOn(view);
+  view.innerHTML = examHead(test, `${total} ta savol · kod <span class="mono">${test.code}</span>`) + `
+    <div class="ex-bar">
+      ${hasDeadline || attempt ? `<div class="ex-timer mono" id="timer">${icon('timer', 20)}<span data-t>--:--:--</span></div>` : ''}
+      <div class="ex-prog"><small id="prog">Javob berilgan: 0 / ${total}</small><div class="ex-track"><i id="progbar"></i></div></div>
+      <button class="ex-btn ex-btn-sm" id="finish" type="button">Yakunlash</button>
     </div>
-    <div class="card mb-4 flex items-start gap-3 p-3.5 text-[13px] leading-snug">
-      <span class="mt-0.5 text-amber-500">${icon('info', 18)}</span>
-      <div class="text-muted">${attempt ? `Vaqt: <b class="text-fg">${test.time_limit_min} daqiqa</b> — tugasa javoblar avtomatik yuboriladi. ` : ''}${hasDeadline ? `Tugash vaqti: <b class="text-fg">${fmtDate(test.deadline)}</b>${access.late ? ' · ' + badge('Kechikkan', 'warn') : ''}. ` : ''}${test.max_attempts > 1 ? 'Urinishlar soni: <b class="text-fg">' + test.max_attempts + ' tagacha</b>.' : 'Har bir testga faqat <b class="text-fg">1 marta</b> javob berish mumkin.'}</div>
-    </div>
-    ${test.has_text
-      ? `<div class="space-y-3">${nums.map(questionCard).join('')}</div>`
-      : `<div class="card divide-y divide-line px-3.5">${nums.map(sheetRow).join('')}</div>`}`;
+    <div class="ex-note">${attempt ? `Vaqt: <b>${test.time_limit_min} daqiqa</b> — tugasa javoblar avtomatik yuboriladi. ` : ''}${hasDeadline ? `Tugash vaqti: <b>${fmtDate(test.deadline)}</b>${access.late ? ' · ' + badge('Kechikkan', 'warn') : ''}. ` : ''}${test.max_attempts > 1 ? 'Urinishlar soni: <b>' + test.max_attempts + ' tagacha</b>.' : 'Har bir testga faqat <b>1 marta</b> javob berish mumkin.'}</div>
+    ${paged
+      ? `<div id="qpages">${nums.map(questionCard).join('')}</div>
+         <div class="ex-nav"><button class="ex-btn ex-ghost" id="prevQ" type="button">${icon('arrow-left', 18)} Oldingi</button><button class="ex-btn ex-ghost" id="nextQ" type="button">Keyingi ${icon('arrow-right', 18)}</button></div>
+         <div class="ex-dots" id="qnav">${nums.map((n) => `<button class="qn" data-n="${n}" aria-label="${n}-savol">${n}</button>`).join('')}</div>`
+      : `<div class="ex-card divide-y divide-line px-3.5">${nums.map(sheetRow).join('')}</div>
+         <div class="ex-dots" id="qnav" hidden>${nums.map((n) => `<button class="qn" data-n="${n}">${n}</button>`).join('')}</div>`}`;
 
   renderMath(view);
   $$('[data-open]', view).forEach((el) => { if (isMath) renderPreview(el, answers[el.dataset.open] || '', 'Javobni kiriting'); });
 
   // ── navigator holati ──
   const chips = Object.fromEntries($$('.qn', view).map((c) => [c.dataset.n, c]));
+  let curN = 1;
   const syncNav = () => {
     nums.forEach((n) => chips[n].classList.toggle('done', has(n)));
     const a = answered();
-    $('#prog', view).textContent = `${a}/${total}`;
+    $('#prog', view).textContent = `Javob berilgan: ${a} / ${total}`;
     $('#progbar', view).style.width = `${(a / total) * 100}%`;
     updateMainButton(btnText(), a === 0);
   };
-  syncNav();
-  $('#qnav', view).addEventListener('click', (e) => {
-    const c = e.target.closest('.qn');
-    if (!c) return;
-    document.getElementById(`q-${c.dataset.n}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  });
-  // Ko'rinib turgan savol navigatorda ajralib turadi
-  let curN = null;
-  const io = new IntersectionObserver((entries) => {
-    entries.forEach((en) => {
-      if (!en.isIntersecting) return;
-      const n = en.target.id.slice(2);
-      if (n === curN) return;
-      chips[curN]?.classList.remove('cur'); curN = n; chips[n].classList.add('cur');
-      chips[n].scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+  const goQ = (n, scroll = true) => {
+    curN = Math.max(1, Math.min(total, n));
+    nums.forEach((k) => {
+      chips[k].classList.toggle('cur', k === curN);
+      if (paged) document.getElementById(`q-${k}`).hidden = k !== curN;
     });
-  }, { rootMargin: '-150px 0px -62% 0px', threshold: 0 });
-  nums.forEach((n) => { const el = document.getElementById(`q-${n}`); if (el) io.observe(el); });
-  onLeave(() => io.disconnect());
+    if (paged) {
+      $('#prevQ', view).disabled = curN === 1;
+      $('#nextQ', view).innerHTML = curN === total ? `Yakunlash ${icon('check', 18)}` : `Keyingi ${icon('arrow-right', 18)}`;
+    }
+    if (scroll) window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+  syncNav();
+  if (paged) {
+    goQ(1, false);
+    $('#qnav', view).addEventListener('click', (e) => { const c = e.target.closest('.qn'); if (c) goQ(Number(c.dataset.n)); });
+    $('#prevQ', view).onclick = () => goQ(curN - 1);
+    $('#nextQ', view).onclick = () => (curN === total ? finishBtn() : goQ(curN + 1));
+  }
 
   // ── yuborish (qo'lda yoki vaqt tugaganda avtomatik) ──
   // Halollik himoyasi: ilovadan chiqishni sanash, nusxalashga to'siq, suv belgisi (faqat vaqtli urinish davomida)
@@ -249,7 +260,7 @@ function renderSheet(view, test, questions, access, attempt) {
   });
   onLeave(closeMathKb);
 
-  mainButton(view, btnText(), async () => {
+  async function finishBtn() {
     closeMathKb();
     const missing = total - answered();
     const ok = await confirmDialog(missing
@@ -257,7 +268,9 @@ function renderSheet(view, test, questions, access, attempt) {
       : "Javoblarni yuborasizmi? Qayta yuborib bo'lmaydi.");
     if (!ok) return;
     await send(false);
-  }, { disabled: answered() === 0 });
+  }
+  $('#finish', view).onclick = finishBtn;
+  mainButton(view, btnText(), finishBtn, { disabled: answered() === 0 });
 }
 
 // ───────────── natija ekrani ─────────────
