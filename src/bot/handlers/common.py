@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import asyncio
 from html import escape as esc
 
 from aiogram.types import Message
 
 from src.bot.keyboards import webapp_kb
 from src.db import repo
-from src.services.submission_flow import check_access, max_attempts_of
+from src.services.submission_flow import attempt_state, check_access, max_attempts_of
 from src.services.texts import fmt_dt
 
 
@@ -16,9 +17,14 @@ async def show_test_intro(msg: Message, code: int, uid: int, user: dict, role: s
     if not test:
         await msg.answer(f"❌ <code>{code}</code> kodli test topilmadi.")
         return
-    sub = await repo.get_submission(repo.submission_id(test["id"], uid))
+    sub, cur = await asyncio.gather(repo.get_submission(repo.submission_id(test["id"], uid)), repo.get_attempt(test["id"], uid))
     mx = max_attempts_of(test)
-    used = int(sub.get("attempts_used", 1)) if sub else 0
+    used, consumed, _expired, _cur = attempt_state(sub, cur)
+    if not sub and consumed >= mx:
+        await msg.answer("⛔️ Boshlangan urinishning vaqti tugagan va javob yuborilmagan — barcha urinishlar ishlatilgan. "
+                         "Ustozingizga murojaat qiling.")
+        return
+    used = consumed
     if sub and used >= mx:
         await msg.answer(f"ℹ️ Siz <b>{esc(test['title'])}</b> testini allaqachon yechgansiz: "
                          f"{sub['correct']}/{sub['total']} — {sub['percent']:g}%"

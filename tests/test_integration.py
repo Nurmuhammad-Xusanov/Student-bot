@@ -623,15 +623,48 @@ def test_per_student_one_hour_timer(env, api):
     assert r.status_code == 400 and "Vaqt tugadi" in r.json()["detail"]
     feed(env, msg_update(ids[1], f"{code}*ab"))
     assert "Vaqt tugadi" in s.last(ids[1])                                   # botdan ham aylanib o'tib bo'lmaydi
-    # Qulflanib qolmaydi: «Boshlash»ni qayta bossa yangi taymer beriladi (urinish sarflanmaydi)
+    # 1 urinishli testda vaqti tugagan «Boshlash» urinishni sarflaydi — qayta boshlab bo'lmaydi, lekin sababi aytiladi
     g2 = api("GET", f"/api/tests/by-code/{code}", ids[1]).json()
-    assert g2["access"]["ok"] and g2["needs_start"] and g2["expired_before"] and g2["questions"] == []
-    st = api("POST", f"/api/tests/by-code/{code}/start", ids[1])
-    assert st.status_code == 200 and st.json()["attempt"]["started_at"] != a1["started_at"]
-    assert api("POST", f"/api/tests/by-code/{code}/submit", ids[1], json={"answers": {"1": "a"}}).status_code == 200
+    assert not g2["access"]["ok"] and g2["access"]["code"] == "attempts_used"
+    assert api("POST", f"/api/tests/by-code/{code}/start", ids[1]).status_code == 409
     # Vaqtida yuborgan — qabul, startedAt saqlanadi
     ok = api("POST", f"/api/tests/by-code/{code}/submit", ids[0], json={"answers": {"1": "a", "2": "b"}})
     assert ok.status_code == 200 and run(repo.get_submission(repo.submission_id(t["id"], ids[0])))["started_at"] is not None
+
+
+def test_expired_start_consumes_one_attempt(env, api):
+    """2 urinishli test: 1-«Boshlash» vaqti tugab topshirilmasa — 1 urinish sarflangan, 2-urinish beriladi;
+    u ham tugasa — hammasi sarflangan; natija 2-urinish raqami bilan yoziladi."""
+    from datetime import timedelta
+    from src.core.test_draft import from_quick_key
+    from src.db import repo
+    from src.db.client import db
+    from src.services.test_flow import create_test
+    _, _, s = env
+    run = asyncio.run
+    t = run(create_test(from_quick_key("Ikki urinish", {1: "a", 2: "b", 3: "c", 4: "d"}), owner_id=ADMIN, group_id=None,
+                        options={"max_attempts": 2}))
+    code, tid, uid = t["code"], t["id"], 7101
+    register(env, uid, "Vaqtsiz")
+    ref = db().collection("tests").document(tid).collection("attempts").document(str(uid))
+
+    def expire():
+        old = repo.now() - timedelta(hours=2)
+        ref.update({"started_at": old, "expires_at": old + timedelta(minutes=60)})
+
+    assert api("POST", f"/api/tests/by-code/{code}/start", uid).json()["attempt"]
+    expire()
+    g = api("GET", f"/api/tests/by-code/{code}", uid).json()
+    assert g["access"]["ok"] and g["needs_start"] and g["expired_before"] and g["retake"]["used"] == 1
+    assert api("POST", f"/api/tests/by-code/{code}/submit", uid, json={"answers": {"1": "a"}}).status_code == 400
+    res = api("GET", f"/api/tests/{tid}/results", ADMIN).json()
+    assert [(u["name"], u["no"], u["expired"]) for u in res["unfinished"]] == [("Vaqtsiz", 1, True)]
+    a2 = api("POST", f"/api/tests/by-code/{code}/start", uid).json()["attempt"]
+    assert ref.get().to_dict()["no"] == 2 and a2
+    ok = api("POST", f"/api/tests/by-code/{code}/submit", uid, json={"answers": {"1": "a", "2": "b"}})
+    assert ok.status_code == 200 and ok.json()["submission"]["attempt_no"] == 2 and ok.json()["submission"]["attempts_left"] == 0
+    assert api("POST", f"/api/tests/by-code/{code}/start", uid).status_code == 409
+    assert api("GET", f"/api/tests/{tid}/results", ADMIN).json()["unfinished"] == []
 
 
 def test_ai_prompts(env, api):

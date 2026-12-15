@@ -180,6 +180,15 @@ async def student_profile(viewer: int, role: str, student_id: int) -> dict:
     hw_ids = [t for g in groups for t in (g.get("test_ids") or [])]
     hw_tests = await repo.get_tests(hw_ids)
     solved_ids = {s["test_id"] for s in subs}
+    open_ids = [tid for tid in dict.fromkeys(hw_ids) if tid in hw_tests and tid not in solved_ids]
+    atts = dict(zip(open_ids, await asyncio.gather(*(repo.get_attempt(tid, student_id) for tid in open_ids))))
+    from src.services.submission_flow import attempt_state
+
+    def started(tid: str) -> dict | None:
+        a = atts.get(tid)
+        if not a:
+            return None
+        return {"no": int(a.get("no", 1)), "at": a["started_at"].isoformat(), "expired": attempt_state(None, {**a, "no": 1})[2]}
     now = repo.now()
     missing, pending, skipped, seen = [], [], 0, set()
     for g in groups:
@@ -190,11 +199,11 @@ async def student_profile(viewer: int, role: str, student_id: int) -> dict:
                 continue
             seen.add(tid)
             if _is_open(t, now):
-                pending.append(_test_brief(t))
+                pending.append({**_test_brief(t), "started": started(tid)})
             elif joined and t.get("deadline") and t["deadline"] < joined:
                 skipped += 1      # muddati guruhga qo'shilishidan oldin tugagan
             else:
-                missing.append(_test_brief(t))
+                missing.append({**_test_brief(t), "started": started(tid)})
 
     return {
         "student": {"id": student_id, "name": student["full_name"], "username": student.get("tg_username"),

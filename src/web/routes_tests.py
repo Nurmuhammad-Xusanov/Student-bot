@@ -20,7 +20,7 @@ from src.services.overview import student_pending
 from src.services.report_flow import send_report
 from src.services.roles import can_manage
 from src.services.texts import fmt_dt
-from src.services.submission_flow import (SubmitError, attempt_expired, check_access, max_attempts_of, submit,
+from src.services.submission_flow import (SubmitError, attempt_state, check_access, max_attempts_of, submit,
                                           time_limit_min)
 from src.services.test_flow import DEFAULT_OPTIONS, announce_homework, create_test, finish_test, run_broadcast
 from src.web.auth import Actor, current_actor, teacher_actor
@@ -215,14 +215,9 @@ async def test_for_solving(code: Annotated[int, Path(ge=1, le=999_999_999)], act
                                         repo.get_attempt(t["id"], actor.uid))
     access = check_access(t, actor.uid, actor.user, actor.role)
     mx = max_attempts_of(t)
-    used = int(sub.get("attempts_used", 1)) if sub else 0
-    can_solve = access.ok and used < mx
-    # Oldingi urinishga tegishli «Boshlash» yozuvi hisobga olinmaydi
-    if attempt and int(attempt.get("no", 1)) <= used:
-        attempt = None
-    # Boshlangan, lekin topshirilmay vaqti o'tib ketgan urinish o'quvchini abadiy qulflab qo'ymaydi:
-    # «Boshlash»ni qayta bosib, yangi taymer bilan davom ettirishi mumkin (urinish soni sarflanmaydi)
-    expired = can_solve and attempt_expired(attempt, grace=True)
+    # Boshlangan, lekin vaqti tugab topshirilmagan urinish ham SARFLANGAN hisoblanadi (qolgan urinishi bo'lsa — qayta boshlaydi)
+    used, consumed, expired, attempt = attempt_state(sub, attempt)
+    can_solve = access.ok and consumed < mx
     if expired:
         attempt = None
     # Savol matnlari faqat testni BOSHLAGAN va vaqti tugamagan o'quvchiga (taymer «Boshlash» bosilganda ketadi)
@@ -234,12 +229,16 @@ async def test_for_solving(code: Annotated[int, Path(ge=1, le=999_999_999)], act
         "access": {"ok": can_solve, "reason": access.reason, "code": access.code, "late": access.is_late},
         "attempt": _attempt_out(attempt) if can_solve else None,
         "needs_start": can_solve and not attempt,
-        "expired_before": bool(expired),
+        "expired_before": bool(expired and can_solve),
         "submission": None,
-        "retake": {"allowed": bool(sub) and can_solve, "used": used, "max": mx},
+        "retake": {"allowed": bool(sub) and can_solve, "used": consumed, "max": mx},
     }
+    if access.ok and consumed >= mx and not sub:
+        out["access"].update(ok=False, code="attempts_used", reason=(
+            "Boshlangan urinish(lar)ning vaqti tugagan va javob yuborilmagan — barcha urinishlar ishlatilgan. "
+            "Ustozingizga murojaat qiling."))
     if sub:
-        if used >= mx:
+        if consumed >= mx:
             out["access"].update(ok=False, code="duplicate", reason="Siz bu testni allaqachon yechgansiz.")
         out["submission"] = _own_submission(t, sub)
         out["review"] = review_status(t)[0]
@@ -252,15 +251,18 @@ async def start_test(code: Annotated[int, Path(ge=1, le=999_999_999)], actor: Ac
     t = await repo.get_test_by_code(code)
     if not t:
         raise HTTPException(404, f"{code} kodli test topilmadi.")
-    sub = await repo.get_submission(repo.submission_id(t["id"], actor.uid))
-    used = int(sub.get("attempts_used", 1)) if sub else 0
-    if used >= max_attempts_of(t):
-        raise HTTPException(409, "Siz bu testni allaqachon yechgansiz." if used <= 1 else
-                            "Ruxsat etilgan urinishlarning hammasi ishlatilgan.")
+    sub, cur = await asyncio.gather(repo.get_submission(repo.submission_id(t["id"], actor.uid)),
+                                    repo.get_attempt(t["id"], actor.uid))
+    used, consumed, expired, cur = attempt_state(sub, cur)
+    if consumed >= max_attempts_of(t):
+        raise HTTPException(409, "Siz bu testni allaqachon yechgansiz." if used else
+                            "Boshlangan urinishning vaqti tugagan — barcha urinishlar ishlatilgan. Ustozingizga murojaat qiling.")
     access = check_access(t, actor.uid, actor.user, actor.role)
     if not access.ok:
         raise HTTPException(400, access.reason)
-    attempt = await repo.start_attempt(t["id"], actor.uid, time_limit_min(t), used + 1)
+    # joriy (tugamagan) «Boshlash» davom etadi; vaqti tugagani sarflangan hisoblanadi va keyingi raqam bilan yangi taymer beriladi
+    no = int(cur["no"]) if cur and not expired else consumed + 1
+    attempt = await repo.start_attempt(t["id"], actor.uid, time_limit_min(t), no)
     content = await repo.get_content(t["id"], t.get("content_parts", 0))
     return {"attempt": _attempt_out(attempt), "questions": content}
 
@@ -322,9 +324,10 @@ async def my_tests(actor: Actor = Depends(teacher_actor)) -> dict:
 @router.get("/tests/{tid}/results")
 async def test_results(tid: str, actor: Actor = Depends(teacher_actor)) -> dict:
     t = await _managed_test(tid, actor)
-    subs, key, content, group = await asyncio.gather(
+    subs, key, content, group, attempts = await asyncio.gather(
         repo.list_test_submissions(tid), repo.get_key(tid), repo.get_content(tid, t.get("content_parts", 0)),
-        repo.get_group(t["group_id"]) if t.get("group_id") else asyncio.sleep(0, None))
+        repo.get_group(t["group_id"]) if t.get("group_id") else asyncio.sleep(0, None),
+        repo.list_test_attempts(tid))
     total = t["question_count"]
     miss = [0] * (total + 1)
     for s in subs:
@@ -340,8 +343,15 @@ async def test_results(tid: str, actor: Actor = Depends(teacher_actor)) -> dict:
         solved = {s["student_id"] for s in subs}
         not_solved = sorted((m.get("name") or "" for u, m in (group.get("members") or {}).items()
                              if int(u) not in solved), key=str.lower)
+    # «Boshlash»ni bosgan, lekin natija yubormaganlar (vaqti tugagan urinish sarflangan hisoblanadi)
+    by_sid = {s["student_id"]: int(s.get("attempts_used", 1)) for s in subs}
+    stuck = [a for a in attempts if int(a.get("no", 1)) > by_sid.get(a["student_id"], 0)]
+    names = {uid: u.get("full_name") for uid, u in (await repo.get_users([a["student_id"] for a in stuck])).items()}
+    unfinished = sorted(({"student_id": a["student_id"], "name": names.get(a["student_id"]) or "Nomsiz",
+                          "no": int(a.get("no", 1)), "started_at": a["started_at"],
+                          "expired": attempt_state(None, {**a, "no": 1})[2]} for a in stuck), key=lambda x: x["started_at"])
     return {"test": {**_test_out(t), "group_name": group["name"] if group else None},
-            "ranking": ranking, "not_solved": not_solved, "key": key, "questions": content,
+            "ranking": ranking, "not_solved": not_solved, "unfinished": unfinished, "key": key, "questions": content,
             "integrity": analyze(t, subs),
             "question_stats": [{"num": q, "wrong": miss[q], "total": len(subs)} for q in range(1, total + 1)]}
 
