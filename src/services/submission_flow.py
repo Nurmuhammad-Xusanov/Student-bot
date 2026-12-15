@@ -32,6 +32,17 @@ def attempt_expired(attempt: dict | None, *, grace: bool = False) -> bool:
     return repo.now() > attempt["expires_at"] + (timedelta(seconds=GRACE_S) if grace else timedelta())
 
 
+def attempt_state(sub: dict | None, attempt: dict | None) -> tuple[int, int, bool, dict | None]:
+    """(topshirilgan, sarflangan, oxirgi «Boshlash» vaqti tugaganmi, joriy «Boshlash» yozuvi).
+    Boshlangan, lekin vaqti tugab topshirilmagan urinish ham SARFLANGAN hisoblanadi."""
+    used = int(sub.get("attempts_used", 1)) if sub else 0
+    if attempt and int(attempt.get("no", 1)) <= used:
+        attempt = None   # bu «Boshlash» oldingi urinishga tegishli (allaqachon topshirilgan)
+    expired = attempt_expired(attempt, grace=True)
+    consumed = max(used, int(attempt["no"]) if expired else 0)
+    return used, consumed, expired, attempt
+
+
 class SubmitError(Exception):
     def __init__(self, message: str, code: str = "error"):
         super().__init__(message)
@@ -74,18 +85,17 @@ async def submit(bot: Bot, *, uid: int, user: dict, role: str, code: int, raw_an
     max_attempts = max_attempts_of(test)
     existing, attempt = await asyncio.gather(repo.get_submission(repo.submission_id(test["id"], uid)),
                                              repo.get_attempt(test["id"], uid))
-    used = int(existing.get("attempts_used", 1)) if existing else 0
+    used, consumed, expired, attempt = attempt_state(existing, attempt)
     if used >= max_attempts:
         raise SubmitError("Siz bu testni allaqachon yechgansiz. " + (
             f"Ruxsat etilgan {max_attempts} ta urinishning hammasi ishlatilgan." if max_attempts > 1
             else "Har bir testga faqat 1 marta javob berish mumkin."), "duplicate")
-    if attempt and int(attempt.get("no", 1)) <= used:
-        attempt = None   # bu «Boshlash» oldingi urinishga tegishli (allaqachon topshirilgan)
     if source == "webapp" and not attempt:
         raise SubmitError("Avval testni boshlang (⏱ vaqt shundan hisoblanadi).", "not_started")
-    if attempt_expired(attempt, grace=True):
-        raise SubmitError(f"Vaqt tugadi: testga {time_limit_min(test)} daqiqa berilgan edi. "
-                          "Mini App'da testni qayta oching va «Boshlash»ni bosing.", "time_up")
+    if expired:
+        raise SubmitError(f"Vaqt tugadi: testga {time_limit_min(test)} daqiqa berilgan edi. " + (
+            "Barcha urinishlar ishlatilgan — ustozingizga murojaat qiling." if consumed >= max_attempts
+            else "Mini App'da testni qayta oching va «Boshlash»ni bosing."), "time_up")
 
     answers = clean_answers(raw_answers, test["question_types"], test["options_count"])
     if not answers:
@@ -115,7 +125,7 @@ async def submit(bot: Bot, *, uid: int, user: dict, role: str, code: int, raw_an
         "away_s": int((away or {}).get("seconds") or 0),
     }
     try:
-        sub = await repo.create_submission(sub, max_attempts, int(attempt["no"]) if attempt else None)
+        sub = await repo.create_submission(sub, max_attempts, int(attempt["no"]) if attempt else consumed + 1)
     except repo.DuplicateSubmission:
         raise SubmitError("Siz bu testni allaqachon yechgansiz. Urinishlar limiti tugagan.", "duplicate")
     sub["max_attempts"] = max_attempts

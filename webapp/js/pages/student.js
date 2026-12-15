@@ -38,10 +38,10 @@ async function profile(view, sid) {
 
     ${p.missing.length ? `<div class="card mb-3 border-bad/30 p-4"><div class="mb-2 flex items-center gap-2 text-sm font-bold text-bad">${icon('circle-x', 18)} Bajarilmagan uyga vazifalar</div>
       ${p.missing.map((t) => `<div class="flex items-center justify-between gap-3 border-t border-line py-2 text-sm first:border-0"><span class="truncate"><span class="mono text-xs text-muted">#${t.code}</span> ${esc(t.title)}</span>
-        <span class="shrink-0 text-xs text-muted">${t.deadline ? fmtDate(t.deadline) : ''}</span></div>`).join('')}</div>` : ''}
+        <span class="shrink-0 text-right text-xs text-muted">${t.started ? `<b class="${t.started.expired ? 'text-bad' : 'text-ok'}">${t.started.no}-urinish ${t.started.expired ? 'vaqti tugagan' : 'davom etmoqda'}</b><br>` : ''}${t.deadline ? fmtDate(t.deadline) : ''}</span></div>`).join('')}</div>` : ''}
     ${p.pending.length ? `<div class="card mb-3 p-4"><div class="mb-2 flex items-center gap-2 text-sm font-bold text-muted">${icon('hourglass', 18)} Kutilmoqda</div>
       ${p.pending.map((t) => `<div class="flex items-center justify-between gap-3 border-t border-line py-2 text-sm first:border-0"><span class="truncate"><span class="mono text-xs text-muted">#${t.code}</span> ${esc(t.title)}</span>
-        <span class="shrink-0 text-xs text-muted">${t.deadline ? fmtDate(t.deadline) : ''}</span></div>`).join('')}</div>` : ''}
+        <span class="shrink-0 text-right text-xs text-muted">${t.started ? `<b class="${t.started.expired ? 'text-bad' : 'text-ok'}">${t.started.no}-urinish ${t.started.expired ? 'vaqti tugagan' : 'davom etmoqda'}</b><br>` : ''}${t.deadline ? fmtDate(t.deadline) : ''}</span></div>`).join('')}</div>` : ''}
 
     <div class="mb-2.5 mt-5 text-xs font-semibold uppercase tracking-wider text-muted">Ishlagan testlari</div>
     ${p.submissions.length ? `<div class="space-y-2.5">${p.submissions.map((x) => `

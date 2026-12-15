@@ -504,25 +504,27 @@ def create_submission(sub: dict, max_attempts: int = 1, expected_no: int | None 
     def run(tx) -> dict:
         snap = ref.get(transaction=tx)
         if not snap.exists:
-            if expected_no not in (None, 1):
+            no = expected_no or 1   # oldingi «Boshlash» vaqti tugab topshirilmagan bo'lsa, raqam 1 dan katta bo'lishi mumkin
+            if no > max_attempts:
                 raise DuplicateSubmission()
-            tx.create(ref, {**sub, "attempts_used": 1, "history": [_hist(sub, 1)]})
+            tx.create(ref, {**sub, "attempts_used": no, "history": [_hist(sub, no)]})
             tx.update(test_ref, {"stats.submissions": Increment(1), "stats.sum_percent": Increment(sub["percent"])})
-            return {**sub, "id": ref.id, "attempt_no": 1, "best_percent": sub["percent"]}
+            return {**sub, "id": ref.id, "attempt_no": no, "best_percent": sub["percent"]}
         cur = snap.to_dict()
         used = int(cur.get("attempts_used", 1))
-        if used >= max_attempts or (expected_no is not None and expected_no != used + 1):
+        no = expected_no or used + 1
+        if no <= used or no > max_attempts:
             # limit tugagan yoki shu «Boshlash» allaqachon topshirilgan (qo'sh bosish) — qayta hisoblamaymiz
             raise DuplicateSubmission()
-        upd: dict[str, Any] = {"attempts_used": used + 1,
-                               "history": (cur.get("history") or [_hist(cur, 1)]) + [_hist(sub, used + 1)]}
+        upd: dict[str, Any] = {"attempts_used": no,
+                               "history": (cur.get("history") or [_hist(cur, 1)]) + [_hist(sub, no)]}
         best = cur["percent"]
         if sub["percent"] > cur["percent"]:
             upd.update({k: sub.get(k) for k in _BEST_FIELDS})
             tx.update(test_ref, {"stats.sum_percent": Increment(sub["percent"] - cur["percent"])})
             best = sub["percent"]
         tx.update(ref, upd)
-        return {**sub, "id": ref.id, "attempt_no": used + 1, "best_percent": best}
+        return {**sub, "id": ref.id, "attempt_no": no, "best_percent": best}
 
     res = run(client.transaction())
     bump()
@@ -553,11 +555,8 @@ def start_attempt(tid: str, uid: int, limit_min: int, no: int = 1) -> dict:
         return data
     except AlreadyExists:
         cur = ref.get().to_dict()
-        if int(cur.get("no", 1)) == no and cur["expires_at"] + timedelta(seconds=45) >= started:
-            return cur
-        # boshqa urinishniki yoki topshirilmay vaqti o'tib ketgan «Boshlash» — yangi taymer; qayta boshlashlar sanaladi
         if int(cur.get("no", 1)) == no:
-            data["restarts"] = int(cur.get("restarts", 0)) + 1
+            return cur
         ref.set(data)
         return data
 
@@ -594,6 +593,12 @@ def list_member_submissions(owner_id: int, member_ids: list[int]) -> list[dict]:
              .where(filter=_where("student_id", "in", ids[i:i + 30])))
         out.extend(_d(s) for s in q.stream())
     return out
+
+
+@aio
+def list_test_attempts(tid: str) -> list[dict]:
+    """Testni boshlagan barcha o'quvchilarning «Boshlash» yozuvlari (topshirmaganlar ham)."""
+    return [{**s.to_dict(), "student_id": int(s.id)} for s in db().collection(TESTS).document(tid).collection("attempts").stream()]
 
 
 @aio

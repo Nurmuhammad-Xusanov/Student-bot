@@ -77,7 +77,7 @@ export default async function panel(view, tid) {
   };
 
   const rankTab = () => {
-    if (!data.ranking.length) return `<div class="card p-8 text-center text-sm text-muted">${icon('hourglass', 26)}<div class="mt-2">Hali hech kim yechmagan.</div></div>${notSolved()}`;
+    if (!data.ranking.length) return `<div class="card p-8 text-center text-sm text-muted">${icon('hourglass', 26)}<div class="mt-2">Hali hech kim yechmagan.</div></div>${unfinished()}${notSolved()}`;
     return `${summary()}<div class="space-y-2.5">${data.ranking.map((r) => {
       const open = st.open === r.sid, tone = tv(r.percent);
       return `<div class="card overflow-hidden">
@@ -105,8 +105,13 @@ export default async function panel(view, tid) {
           <button class="btn btn-ghost w-full" data-go="student/${r.student_id}/${t.id}">${icon('list-checks', 18)} Batafsil javoblari</button>
         </div>` : ''}
       </div>`;
-    }).join('')}</div>${notSolved()}`;
+    }).join('')}</div>${unfinished()}${notSolved()}`;
   };
+
+  const unfinished = () => ((data.unfinished || []).length ? `<div class="card mt-3 border-warn/40 p-4">
+      <div class="mb-2.5 flex items-center gap-2 text-sm font-bold text-warn">${icon('timer-off', 18)} Boshlagan, lekin topshirmagan (${data.unfinished.length})</div>
+      ${data.unfinished.map((u) => `<div class="flex items-center justify-between gap-3 border-t border-line py-2 text-sm first:border-0"><span class="truncate font-semibold">${esc(u.name)}</span>
+        <span class="shrink-0 text-xs text-muted">${u.no}-urinish · ${fmtDate(u.started_at)} · ${u.expired ? '<b class="text-bad">vaqti tugagan (sarflangan)</b>' : "<b class='text-ok'>davom etmoqda</b>"}</span></div>`).join('')}</div>` : '');
 
   const notSolved = () => (data.not_solved.length ? `<div class="card mt-3 border-bad/30 p-4">
       <div class="mb-2.5 flex items-center gap-2 text-sm font-bold text-bad">${icon('circle-x', 18)} Bajarilmagan (${data.not_solved.length})</div>
