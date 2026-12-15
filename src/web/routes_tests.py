@@ -220,9 +220,11 @@ async def test_for_solving(code: Annotated[int, Path(ge=1, le=999_999_999)], act
     # Oldingi urinishga tegishli «Boshlash» yozuvi hisobga olinmaydi
     if attempt and int(attempt.get("no", 1)) <= used:
         attempt = None
-    time_up = can_solve and attempt_expired(attempt, grace=True)
-    if time_up:
-        can_solve = False
+    # Boshlangan, lekin topshirilmay vaqti o'tib ketgan urinish o'quvchini abadiy qulflab qo'ymaydi:
+    # «Boshlash»ni qayta bosib, yangi taymer bilan davom ettirishi mumkin (urinish soni sarflanmaydi)
+    expired = can_solve and attempt_expired(attempt, grace=True)
+    if expired:
+        attempt = None
     # Savol matnlari faqat testni BOSHLAGAN va vaqti tugamagan o'quvchiga (taymer «Boshlash» bosilganda ketadi)
     content = (await repo.get_content(t["id"], t.get("content_parts", 0))) if can_solve and attempt else []
     test_out = {k: v for k, v in _test_out(t).items() if k not in ("stats", "broadcast", "notify")}
@@ -232,11 +234,10 @@ async def test_for_solving(code: Annotated[int, Path(ge=1, le=999_999_999)], act
         "access": {"ok": can_solve, "reason": access.reason, "code": access.code, "late": access.is_late},
         "attempt": _attempt_out(attempt) if can_solve else None,
         "needs_start": can_solve and not attempt,
+        "expired_before": bool(expired),
         "submission": None,
         "retake": {"allowed": bool(sub) and can_solve, "used": used, "max": mx},
     }
-    if time_up:
-        out["access"].update(code="time_up", reason=f"Vaqt tugadi: testga {time_limit_min(t)} daqiqa berilgan edi.")
     if sub:
         if used >= mx:
             out["access"].update(ok=False, code="duplicate", reason="Siz bu testni allaqachon yechgansiz.")
@@ -260,8 +261,6 @@ async def start_test(code: Annotated[int, Path(ge=1, le=999_999_999)], actor: Ac
     if not access.ok:
         raise HTTPException(400, access.reason)
     attempt = await repo.start_attempt(t["id"], actor.uid, time_limit_min(t), used + 1)
-    if attempt_expired(attempt, grace=True):
-        raise HTTPException(400, f"Vaqt tugadi: testga {time_limit_min(t)} daqiqa berilgan edi.")
     content = await repo.get_content(t["id"], t.get("content_parts", 0))
     return {"attempt": _attempt_out(attempt), "questions": content}
 

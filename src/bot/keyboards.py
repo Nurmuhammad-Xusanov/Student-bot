@@ -58,7 +58,7 @@ def main_menu(role: str) -> ReplyKeyboardMarkup:
         if role == SUPER_ADMIN:
             rows.append([BTN_ADMIN])
     elif role == "parent":
-        rows = [[BTN_CHILDREN], [BTN_SETTINGS, BTN_HELP]]
+        rows = [[BTN_CHILDREN, BTN_SOLVE], [BTN_SETTINGS, BTN_HELP]]
     else:
         rows = [[BTN_SOLVE, BTN_RESULTS], [BTN_SETTINGS, BTN_HELP]]
     return ReplyKeyboardMarkup(keyboard=[[KeyboardButton(text=t) for t in r] for r in rows], resize_keyboard=True,

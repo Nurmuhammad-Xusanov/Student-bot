@@ -36,18 +36,19 @@ export default async function solve(view, code) {
     });
     return;
   }
-  if (data.needs_start) return startScreen(view, test, access, retake);
+  if (data.needs_start) return startScreen(view, test, access, retake, data.expired_before);
   renderSheet(view, test, questions, access, attempt);
 }
 
 // ───────────── boshlashdan oldingi ekran: vaqt «Boshlash» bosilganda ketadi ─────────────
-function startScreen(view, test, access, retake) {
+function startScreen(view, test, access, retake, expiredBefore = false) {
   const min = test.time_limit_min;
   const dur = min % 60 === 0 ? `${min / 60} soat` : `${min} daqiqa`;
   examOn(view);
   view.innerHTML = examHead(test, `${test.question_count} ta savol · ${dur} · kod <span class="mono">${test.code}</span>`) + `
     <section class="ex-card ex-start">
       <h2 class="ex-h2">Topshiriqqa tayyorlaning</h2>
+      ${expiredBefore ? `<div class="ex-note !mb-0">${icon('alarm-clock', 16)} Oldingi safar testni boshlagansiz, lekin vaqt tugab, javoblar yuborilmagan. «Boshlash»ni bossangiz, vaqt <b>yangidan</b> sanaladi.</div>` : ''}
       <ul class="ex-list">
         <li>${icon('timer', 18)}<span>«Boshlash»ni bosgan zahoti <b>${dur}</b> sanaladi va to'xtatib bo'lmaydi — ilovadan chiqib ketsangiz ham ketaveradi.</span></li>
         <li>${icon('send', 18)}<span>Vaqt tugasa, belgilangan javoblaringiz <b>avtomatik yuboriladi</b>.</span></li>

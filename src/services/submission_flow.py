@@ -84,7 +84,8 @@ async def submit(bot: Bot, *, uid: int, user: dict, role: str, code: int, raw_an
     if source == "webapp" and not attempt:
         raise SubmitError("Avval testni boshlang (⏱ vaqt shundan hisoblanadi).", "not_started")
     if attempt_expired(attempt, grace=True):
-        raise SubmitError(f"Vaqt tugadi: testga {time_limit_min(test)} daqiqa berilgan edi.", "time_up")
+        raise SubmitError(f"Vaqt tugadi: testga {time_limit_min(test)} daqiqa berilgan edi. "
+                          "Mini App'da testni qayta oching va «Boshlash»ni bosing.", "time_up")
 
     answers = clean_answers(raw_answers, test["question_types"], test["options_count"])
     if not answers:
