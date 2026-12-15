@@ -59,8 +59,14 @@ async function parentHome(view, me) {
     <div class="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted">${icon('users-round', 14)} Farzandlarim</div>
     ${children.length ? `<div class="space-y-2.5">${children.map(card).join('')}</div>`
       : '<div class="card p-6 text-center text-sm text-muted">Farzand biriktirilmagan. Ustozdan ota-ona havolasini so\'rang.</div>'}
+    <div class="card mt-3 p-4">
+      <div class="mb-3 flex items-center gap-3">${iconBox('key-round', 'blue', 20)}
+        <div><div class="text-[15px] font-bold">Testga kirish</div><div class="text-xs text-muted">Ustoz bergan 6 xonali kodni kiriting</div></div></div>
+      ${otpHtml('home-otp')}
+    </div>
     <div class="card mt-3 flex items-start gap-3 p-3.5 text-[13px] leading-snug">${iconBox('bell', 'sky', 18, '!w-9 !h-9 !rounded-xl')}
       <span class="text-muted">Xabarlar (vazifa berilganda, bajarilmaganda, natija va reyting) <b class="text-fg">botga</b> keladi. Qaysilari kerakligini botdagi ⚙️ Sozlamalarda tanlang.</span></div>`, me);
+  bindOtp(view, (code) => go(`solve/${code}`));
 }
 
 // ───────────── O'QUVCHI ─────────────

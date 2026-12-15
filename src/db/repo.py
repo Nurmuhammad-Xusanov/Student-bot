@@ -553,8 +553,11 @@ def start_attempt(tid: str, uid: int, limit_min: int, no: int = 1) -> dict:
         return data
     except AlreadyExists:
         cur = ref.get().to_dict()
-        if int(cur.get("no", 1)) == no:
+        if int(cur.get("no", 1)) == no and cur["expires_at"] + timedelta(seconds=45) >= started:
             return cur
+        # boshqa urinishniki yoki topshirilmay vaqti o'tib ketgan «Boshlash» — yangi taymer; qayta boshlashlar sanaladi
+        if int(cur.get("no", 1)) == no:
+            data["restarts"] = int(cur.get("restarts", 0)) + 1
         ref.set(data)
         return data
 

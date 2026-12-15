@@ -621,10 +621,14 @@ def test_per_student_one_hour_timer(env, api):
     ref.update({"started_at": old, "expires_at": old + timedelta(minutes=60)})
     r = api("POST", f"/api/tests/by-code/{code}/submit", ids[1], json={"answers": {"1": "a"}})
     assert r.status_code == 400 and "Vaqt tugadi" in r.json()["detail"]
-    assert api("POST", f"/api/tests/by-code/{code}/start", ids[1]).status_code == 400
-    assert api("GET", f"/api/tests/by-code/{code}", ids[1]).json()["access"]["code"] == "time_up"
     feed(env, msg_update(ids[1], f"{code}*ab"))
     assert "Vaqt tugadi" in s.last(ids[1])                                   # botdan ham aylanib o'tib bo'lmaydi
+    # Qulflanib qolmaydi: «Boshlash»ni qayta bossa yangi taymer beriladi (urinish sarflanmaydi)
+    g2 = api("GET", f"/api/tests/by-code/{code}", ids[1]).json()
+    assert g2["access"]["ok"] and g2["needs_start"] and g2["expired_before"] and g2["questions"] == []
+    st = api("POST", f"/api/tests/by-code/{code}/start", ids[1])
+    assert st.status_code == 200 and st.json()["attempt"]["started_at"] != a1["started_at"]
+    assert api("POST", f"/api/tests/by-code/{code}/submit", ids[1], json={"answers": {"1": "a"}}).status_code == 200
     # Vaqtida yuborgan — qabul, startedAt saqlanadi
     ok = api("POST", f"/api/tests/by-code/{code}/submit", ids[0], json={"answers": {"1": "a", "2": "b"}})
     assert ok.status_code == 200 and run(repo.get_submission(repo.submission_id(t["id"], ids[0])))["started_at"] is not None
