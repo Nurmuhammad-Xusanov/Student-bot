@@ -31,6 +31,7 @@ def _view(user: dict, role: str) -> tuple[str, InlineKeyboardMarkup]:
         lines.append("\n🔔 Bildirishnomalar — o'quvchi test yechganda darhol xabar keladi. "
                      "Har bir test panelida alohida ham o'chirish mumkin.")
         b.button(text=f"🔔 Bildirishnomalar: {onoff(notify)}", callback_data=SetCb(action="notify"))
+        b.button(text="🤖 Claude bilan ulash", callback_data=SetCb(action="claude"))
     if role == "parent":
         lines.append("\n🔔 <b>Qaysi xabarlar kerak?</b> (ustozning o'z xabarlari doim keladi)")
         for k, label in KINDS.items():
@@ -46,6 +47,55 @@ async def cmd_settings(msg: Message, state: FSMContext, user: dict, role: str) -
     await state.clear()
     text, kb = _view(user, role)
     await msg.answer(text, reply_markup=kb)
+
+
+def _claude_text(url: str | None, connected: bool) -> tuple[str, InlineKeyboardMarkup]:
+    b = InlineKeyboardBuilder()
+    if url:
+        text = ("🤖 <b>Claude bilan ulandi</b>\n\nBu havola — sizning shaxsiy kalitingiz. <b>Hech kimga bermang</b>, "
+                "kimda bo'lsa, o'sha sizning nomingizdan test yuborishi mumkin.\n\n"
+                f"<code>{esc(url)}</code>\n\n"
+                "<b>Qanday ulanadi (Claude ilovasi, telefon yoki kompyuter):</b>\n"
+                "1. Sozlamalar → <b>Konnektorlar</b> (Connectors)\n"
+                "2. <b>Maxsus konnektor qo'shish</b> (Add custom connector)\n"
+                "3. Nomi: <i>Ibratli Study</i>, manzil: yuqoridagi havola → Saqlash\n\n"
+                "Keyin Claude'ga yozing, masalan: <i>«7-sinf uchun kasrlar bo'yicha 10 ta savoldan test tuz va 7-A guruhga yubor»</i>. "
+                "Claude yuborishdan oldin sizdan tasdiq so'raydi.\n\n"
+                "Havola faqat shu xabarda ko'rsatiladi — saqlab qo'ying.")
+    elif connected:
+        text = ("🤖 <b>Claude ulangan</b>\n\nHavola xavfsizlik uchun qayta ko'rsatilmaydi. Yangisini yaratsangiz, eskisi ishlamay qoladi "
+                "(Claude'dagi konnektorni yangilash kerak bo'ladi).")
+    else:
+        text = ("🤖 <b>Claude bilan ulash</b>\n\nClaude ilovasi orqali test tuzing va uni guruhga Telegram orqali yuboring.")
+    if connected or url:
+        b.button(text="🔄 Yangi havola", callback_data=SetCb(action="claude_new"))
+        b.button(text="⛔ O'chirish", callback_data=SetCb(action="claude_off"))
+    else:
+        b.button(text="🔗 Havola yaratish", callback_data=SetCb(action="claude_new"))
+    b.adjust(1)
+    return text, b.as_markup()
+
+
+@router.callback_query(SetCb.filter(F.action.in_({"claude", "claude_new", "claude_off"})))
+async def cb_claude(cq: CallbackQuery, callback_data: SetCb, user: dict, role: str) -> None:
+    if not is_teacher(role):
+        await cq.answer()
+        return
+    uid = cq.from_user.id
+    act = callback_data.action
+    if act == "claude_off":
+        await repo.set_mcp_token(uid, False)
+        text, kb = _claude_text(None, False)
+        await cq.message.answer("⛔ Claude ulanishi o'chirildi.\n\n" + text, reply_markup=kb)
+    elif act == "claude_new":
+        token = await repo.set_mcp_token(uid, True)
+        from src.config import get_settings
+        text, kb = _claude_text(f"{get_settings().public_url.rstrip('/')}/api/mcp/{token}", True)
+        await cq.message.answer(text, reply_markup=kb)
+    else:
+        text, kb = _claude_text(None, bool(user.get("mcp_hash")))
+        await cq.message.answer(text, reply_markup=kb)
+    await cq.answer()
 
 
 @router.callback_query(SetCb.filter(F.action == "notify"))

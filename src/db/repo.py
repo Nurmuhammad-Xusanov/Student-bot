@@ -713,6 +713,27 @@ def ensure_parent_code(uid: int, force: bool = False) -> str:
 
 
 @aio
+def set_mcp_token(uid: int, enable: bool = True) -> str | None:
+    """Claude (MCP) ulanishi uchun maxfiy kalit: bazada faqat xesh. Yangisi eskisini bekor qiladi; enable=False — o'chiradi."""
+    import hashlib
+    import secrets
+    ref = db().collection(USERS).document(str(uid))
+    if not enable:
+        ref.update({"mcp_hash": None})
+        return None
+    token = secrets.token_urlsafe(32)
+    ref.update({"mcp_hash": hashlib.sha256(token.encode()).hexdigest(), "mcp_created": now()})
+    return token
+
+
+@aio
+def get_user_by_mcp_hash(h: str) -> dict | None:
+    for s in db().collection(USERS).where(filter=_where("mcp_hash", "==", h)).limit(1).stream():
+        return _d(s)
+    return None
+
+
+@aio
 def get_user_by_parent_code(code: str) -> dict | None:
     for s in db().collection(USERS).where(filter=_where("parent_code", "==", code)).limit(1).stream():
         return _d(s)
