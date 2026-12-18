@@ -109,8 +109,7 @@ async function teacherHome(view, me) {
   const sk = '<span class="skel inline-block h-6 w-9 rounded-lg align-middle"></span>';
   const [label] = ROLE[me.role] || ROLE.teacher;
   const stat = (id, text, tone, ic, to, extra = '') => `<button class="ib-stat tap text-left ${extra}" data-go="${to}"><span class="ib-ic ${tone}">${icon(ic, 22)}</span>
-    <span class="min-w-0 flex-1"><span class="mono block text-[22px] font-bold leading-tight tabular-nums" id="${id}">${sk}</span><span class="block text-[12.5px] text-muted">${text}</span></span>
-    <span class="text-muted">${icon('chevron-right', 18)}</span></button>`;
+    <span class="min-w-0 flex-1"><span class="mono block text-[22px] font-bold leading-tight tabular-nums" id="${id}">${sk}</span><span class="block text-[12.5px] text-muted">${text}</span></span></button>`;
   const li = (to, ic, title, sub, id = '') => `<button class="ib-li tap" data-go="${to}"><span class="ib-nb">${icon(ic, 22)}</span>
     <span class="min-w-0 flex-1 text-left"><span class="block text-[15.5px] font-bold">${title}</span><span class="block truncate text-[12.5px] text-muted" ${id ? `id="${id}"` : ''}>${sub}</span></span>
     <span class="text-muted">${icon('chevron-right', 20)}</span></button>`;
