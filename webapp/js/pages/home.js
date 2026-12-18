@@ -1,4 +1,4 @@
-import { api, esc, getMe, go, fmtDate, fmtNum } from '../core.js';
+import { api, esc, getMe, go, fmtDate, fmtNum, haptic, toast } from '../core.js';
 import { TONES, avatar, badge, icon, iconBox, initials, pctTone } from '../ui.js';
 import { bindOtp, otpHtml } from '../otp.js';
 
@@ -15,7 +15,8 @@ function header(me) {
           <span class="pt-0.5 text-sm text-muted">Assalomu alaykum,</span>
           <span class="inline-flex shrink-0 items-center gap-1 rounded-full border border-accent/30 bg-accent/15 px-2.5 py-1 text-xs font-semibold text-accent">${icon(ic, 12)}${label}</span>
         </div>
-        <h1 class="mt-0.5 break-words text-xl font-bold leading-tight tracking-tight text-fg">${esc(me.name)}</h1>
+        <div id="myName" class="mt-0.5"><div class="flex items-center gap-1.5"><h1 class="break-words text-xl font-bold leading-tight tracking-tight text-fg">${esc(me.name)}</h1>
+          <button class="ibtn !h-8 !w-8 shrink-0" data-myname="edit" aria-label="Ismni tahrirlash">${icon('pencil', 15)}</button></div></div>
       </div>
     </div>`;
 }
@@ -33,11 +34,37 @@ export default async function home(view) {
   return me.is_teacher ? teacherHome(view, me) : studentHome(view, me);
 }
 
+// Foydalanuvchi o'z ismini o'zi to'g'rilaydi (✏️ → joyida tahrirlash)
+function bindMyName(view, me) {
+  const box = view.querySelector('#myName');
+  if (!box) return;
+  const show = () => {
+    box.innerHTML = `<div class="flex items-center gap-1.5"><h1 class="break-words text-xl font-bold leading-tight tracking-tight text-fg">${esc(me.name)}</h1>
+      <button class="ibtn !h-8 !w-8 shrink-0" data-myname="edit" aria-label="Ismni tahrirlash">${icon('pencil', 15)}</button></div>`;
+  };
+  box.onclick = async (e) => {
+    const b = e.target.closest('[data-myname]'); if (!b) return;
+    if (b.dataset.myname === 'edit') {
+      box.innerHTML = `<div class="flex gap-2"><input class="input !min-h-[40px]" id="mn" maxlength="60" value="${esc(me.name)}" autocomplete="off">
+        <button class="btn btn-primary btn-sm shrink-0" data-myname="save">Saqlash</button></div>
+        <div class="mt-1 text-[11px] text-muted">Familiya va ism, masalan: Aliyev Vali</div>`;
+      box.querySelector('#mn').focus();
+      return;
+    }
+    b.disabled = true;
+    try {
+      const r = await api('PUT', '/me/name', { name: box.querySelector('#mn').value.trim() });
+      me.name = r.name; haptic('success'); toast('Ism yangilandi', 'ok'); show();
+    } catch (err) { b.disabled = false; haptic('error'); toast(err.message, 'bad'); }
+  };
+}
+
 // ───────────── OTA-ONA ─────────────
 export async function parentPage(view) { return parentHome(view, await getMe()); }
 
 async function parentHome(view, me) {
   view.innerHTML = wrap(`${header(me)}<div class="flex justify-center py-10"><div class="spinner"></div></div>`, me);
+  bindMyName(view, me);
   const { children } = await api('GET', '/parent/children').catch(() => ({ children: [] }));
   const card = (c) => `<button class="tap card flex w-full flex-col gap-3 p-3.5 text-left" data-go="child/${c.id}">
       <div class="flex items-center gap-3">${avatar(c.name, 46)}
@@ -60,6 +87,7 @@ async function parentHome(view, me) {
     </div>
     <div class="card mt-3 flex items-start gap-3 p-3.5 text-[13px] leading-snug">${iconBox('bell', 'sky', 18, '!w-9 !h-9 !rounded-xl')}
       <span class="text-muted">Xabarlar (vazifa berilganda, bajarilmaganda, natija va reyting) <b class="text-fg">botga</b> keladi. Qaysilari kerakligini botdagi ⚙️ Sozlamalarda tanlang.</span></div>`, me);
+  bindMyName(view, me);
   bindOtp(view, (code) => go(`solve/${code}`));
 }
 
@@ -100,6 +128,7 @@ async function studentHome(view, me) {
       ${iconBox('chart-column', 'emerald', 20)}<span class="min-w-0 flex-1"><span class="block text-[15px] font-semibold">Natijalarim</span><span class="block text-xs text-muted">Barcha yechgan testlar va tahlil</span></span>
       <span class="text-muted">${icon('chevron-right', 18)}</span></button></div>
     ${groupsChips(me)}`, me);
+  bindMyName(view, me);
   requestAnimationFrame(() => view.querySelectorAll('.bar > i[data-w]').forEach((el) => { el.style.width = `${el.dataset.w}%`; }));
   bindOtp(view, (code) => go(`solve/${code}`));
 }
