@@ -22,7 +22,7 @@ async function profile(view, sid) {
   view.innerHTML = pageHeader('O\'quvchi profili') + `
     <div class="card mb-3 flex items-center gap-4 p-4">
       ${avatar(p.student.name, 64)}
-      <div class="min-w-0 flex-1"><div class="truncate text-lg font-bold tracking-tight">${esc(p.student.name)}</div>
+      <div class="min-w-0 flex-1"><div id="nameBox"></div>
         <div class="text-sm text-muted">${p.student.username ? '@' + esc(p.student.username) : 'username yo\'q'}</div>
         ${p.student.groups.length ? `<div class="mt-2 flex flex-wrap gap-1.5">${p.student.groups.map((g) => badge(esc(g.name), 'muted', 'school')).join('')}</div>` : ''}</div>
     </div>
@@ -51,20 +51,49 @@ async function profile(view, sid) {
           <span class="mt-0.5 block text-xs text-muted"><span class="mono">#${x.code}</span> · ${fmtDate(x.submitted_at)}${x.late ? ' · ' + 'kechikkan' : ''}${x.attempts > 1 ? ` · ${x.attempts} urinish` : ''}${x.duration_s != null ? ` · ${durFmt(x.duration_s)}` : ''}</span></span>
         <span class="mono text-sm font-bold">${fmtNum(x.score)}/${x.total}</span><span class="text-muted">${icon('chevron-right', 18)}</span>
       </button>`).join('')}</div>` : '<div class="card p-6 text-center text-sm text-muted">Hali test ishlamagan.</div>'}`;
+  nameEditor(view.querySelector('#nameBox'), p.student.name, async (name) => { await api('PUT', `/students/${sid}/name`, { name }); p.student.name = name; });
   parentsCard(view, sid, p.student.name);
 }
 
 // ───────────── ota-onalar (ustoz uchun) ─────────────
+// Ism: ko'rinish + ✏️ tugmasi → joyida tahrirlash (Telegram ichida prompt() ishlamaydi)
+function nameEditor(box, initial, save) {
+  let cur = initial;
+  const show = () => {
+    box.innerHTML = `<div class="flex items-center gap-1.5"><span class="truncate text-lg font-bold tracking-tight">${esc(cur)}</span>
+      <button class="ibtn !h-8 !w-8 shrink-0" data-nm="edit" aria-label="Ismni tahrirlash">${icon('pencil', 15)}</button></div>`;
+  };
+  const edit = () => {
+    box.innerHTML = `<div class="flex gap-2"><input class="input !min-h-[40px]" id="nm" maxlength="60" value="${esc(cur)}" autocomplete="off">
+      <button class="btn btn-primary btn-sm shrink-0" data-nm="save">Saqlash</button></div>
+      <div class="mt-1 text-[11px] text-muted">Familiya va ism, masalan: Aliyev Vali</div>`;
+    box.querySelector('#nm').focus();
+  };
+  box.onclick = async (e) => {
+    const b = e.target.closest('[data-nm]'); if (!b) return;
+    if (b.dataset.nm === 'edit') { edit(); return; }
+    const name = box.querySelector('#nm').value.trim();
+    b.disabled = true;
+    try { await save(name); cur = name; haptic('success'); toast('Ism yangilandi', 'ok'); show(); }
+    catch (err) { b.disabled = false; haptic('error'); toast(err.message, 'bad'); }
+  };
+  show();
+}
+
 async function parentsCard(view, sid, name) {
   const mount = view.querySelector('#pcard');
   if (!mount) return;
   let d;
   try { d = await api('GET', `/students/${sid}/parents`); } catch { return; }
+  let editPid = null;
   const draw = () => {
     mount.innerHTML = `<div class="card mb-3 p-4">
       <div class="mb-1 flex items-center justify-between gap-2"><span class="flex items-center gap-2 text-[15px] font-bold">${icon('users-round', 18)} Ota-onalar</span>${badge(`${d.parents.length}/${d.max}`, d.parents.length ? 'ok' : 'muted')}</div>
-      ${d.parents.length ? `<div class="mt-2">${d.parents.map((p) => `<div class="flex items-center gap-3 border-t border-line py-2 first:border-0">
-          <span class="min-w-0 flex-1 truncate text-sm font-medium">${esc(p.name)}${p.username ? ` <span class="text-xs text-muted">@${esc(p.username)}</span>` : ''}</span>
+      ${d.parents.length ? `<div class="mt-2">${d.parents.map((p) => `<div class="flex items-center gap-2 border-t border-line py-2 first:border-0">
+          ${editPid === p.id ? `<input class="input !min-h-[38px] flex-1" id="pn" maxlength="60" value="${esc(p.name)}" autocomplete="off">
+            <button class="btn btn-primary btn-sm shrink-0" data-a="pnsave" data-pid="${p.id}">Saqlash</button>`
+          : `<span class="min-w-0 flex-1 truncate text-sm font-medium">${esc(p.name)}${p.username ? ` <span class="text-xs text-muted">@${esc(p.username)}</span>` : ''}</span>
+          <button class="ibtn !h-9 !w-9" data-a="pedit" data-pid="${p.id}" aria-label="Ismni tahrirlash">${icon('pencil', 15)}</button>`}
           <button class="ibtn !h-9 !w-9 !text-bad" data-a="prm" data-pid="${p.id}" data-pname="${esc(p.name)}" aria-label="Olib tashlash">${icon('user-x', 16)}</button></div>`).join('')}</div>`
         : `<div class="mt-1 text-xs leading-snug text-muted">Hali ota-ona biriktirilmagan. Havolani ota-onaga yuboring: u botni ochib, ismini yozadi va ulanadi.</div>`}
       <div class="mt-3 grid grid-cols-2 gap-2">
@@ -82,6 +111,12 @@ async function parentsCard(view, sid, name) {
     const a = e.target.closest('[data-a]'); if (!a) return;
     try {
       switch (a.dataset.a) {
+        case 'pedit': editPid = Number(a.dataset.pid); draw(); mount.querySelector('#pn')?.focus(); break;
+        case 'pnsave': {
+          const nm = mount.querySelector('#pn').value.trim();
+          await api('PUT', `/students/${sid}/parents/${a.dataset.pid}/name`, { name: nm });
+          editPid = null; d = await api('GET', `/students/${sid}/parents`); draw(); haptic('success'); toast('Ism yangilandi', 'ok'); break;
+        }
         case 'plink': await copyText(d.link); toast('Havola nusxalandi', 'ok'); break;
         case 'pshare': shareLink(d.link, `${name} — ota-ona havolasi: ota-onaga yuboring`); break;
         case 'pregen':

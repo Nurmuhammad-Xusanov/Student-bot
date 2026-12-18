@@ -746,6 +746,24 @@ def test_real_name_required(env, api):
     feed(env, msg_update(uid, "⚙️ Sozlamalar"))
 
 
+def test_teacher_renames_student_and_parent(env, api):
+    from src.db import repo
+    run = asyncio.run
+    g = run(repo.create_group(ADMIN, "Ism tuzatish"))
+    register(env, 7701, "Eski Ismli"); run(repo.add_member(g["id"], 7701, "Eski Ismli"))
+    register(env, 7702, "Ota Eskiismli"); run(repo.link_parent(7701, 7702))
+    r = api("PUT", "/api/students/7701/name", ADMIN, json={"name": "  Yangi   Ismli "})
+    assert r.status_code == 200 and r.json()["name"] == "Yangi Ismli"
+    assert run(repo.get_user(7701))["full_name"] == "Yangi Ismli"
+    assert run(repo.get_group(g["id"]))["members"]["7701"]["name"] == "Yangi Ismli"
+    assert api("PUT", "/api/students/7701/name", ADMIN, json={"name": "Nega yozish kerak"}).status_code == 422
+    assert api("PUT", "/api/students/7701/name", ADMIN, json={"name": "Ali"}).status_code == 422
+    assert api("PUT", "/api/students/7701/name", STUDENT, json={"name": "Yangi Ismli"}).status_code == 403
+    p = api("PUT", "/api/students/7701/parents/7702/name", ADMIN, json={"name": "Ota Yangiismli"})
+    assert p.status_code == 200 and run(repo.get_user(7702))["full_name"] == "Ota Yangiismli"
+    assert api("PUT", "/api/students/7701/parents/7799/name", ADMIN, json={"name": "Ota Yangiismli"}).status_code == 404
+
+
 def test_ai_prompts(env, api):
     from src.core.test_draft import AI_PROMPTS
     p = api("GET", "/api/me", ADMIN).json()["ai_prompts"]
