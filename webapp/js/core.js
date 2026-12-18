@@ -260,6 +260,7 @@ async function render() {
     if (view.isConnected) view.innerHTML = errorBox(e);
   }
   if (view.isConnected) fadeIn(view);
+  document.dispatchEvent(new CustomEvent('ib:route', { detail: name }));
 }
 
 export function pageHeader(title, subtitle = '', right = '') {

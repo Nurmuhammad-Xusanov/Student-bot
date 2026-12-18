@@ -1,4 +1,5 @@
-import { boot, getMe, go, route } from './core.js';
+import { boot, current, getMe, go, route } from './core.js';
+import { icon } from './ui.js';
 import create from './pages/create.js';
 import dashboard from './pages/dashboard.js';
 import home, { parentPage } from './pages/home.js';
@@ -19,6 +20,24 @@ const teacherOnly = (page) => async (view, ...args) => {
   const me = await getMe();
   return me.is_teacher ? page(view, ...args) : home(view);
 };
+
+// Pastki navigatsiya paneli (ustoz uchun, faqat asosiy bo'limlarda)
+const TABS = [['', 'Bosh sahifa', 'house'], ['dashboard', 'Guruhlar', 'school'], ['tests', 'Testlar', 'clipboard-list']];
+const tabbar = document.createElement('nav');
+tabbar.id = 'ibnav'; tabbar.className = 'ibnav hidden';
+document.body.appendChild(tabbar);
+document.addEventListener('ib:route', async (e) => {
+  const name = e.detail || '';
+  const me = await getMe().catch(() => null);
+  const show = Boolean(me?.is_teacher) && TABS.some((t) => t[0] === name);
+  tabbar.classList.toggle('hidden', !show);
+  document.body.classList.toggle('has-tabbar', show);
+  if (show) tabbar.innerHTML = TABS.map(([p, l, ic]) => `<button class="${p === name ? 'on' : ''}" data-tab="${p}">${icon(ic, 22)}<span>${l}</span></button>`).join('');
+});
+tabbar.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-tab]');
+  if (b && b.dataset.tab !== current().split('/')[0]) go(b.dataset.tab, { replace: true });
+});
 
 // route(nom, sahifa, skeleton turi) — yuklanayotganda shimmer skeleton shu turda ko'rinadi
 route('', home, 'home');
