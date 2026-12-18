@@ -104,7 +104,6 @@ function renderSheet(view, test, questions, access, attempt) {
   const storeKey = `ans_${test.code}`;
   let answers = {};
   try { answers = JSON.parse(localStorage.getItem(storeKey) || '{}'); } catch { answers = {}; }
-  const isMath = test.keyboard_type === 'math';
 
   const save = () => { try { localStorage.setItem(storeKey, JSON.stringify(answers)); } catch { /* */ } };
   const has = (n) => Boolean(String(answers[n] || '').trim());
@@ -116,9 +115,15 @@ function renderSheet(view, test, questions, access, attempt) {
     return LETTERS.slice(0, count).split('').map((L) =>
       `<button class="chip ${answers[n] === L.toLowerCase() ? 'on' : ''}" data-q="${n}" data-v="${L.toLowerCase()}">${L}</button>`).join('');
   };
-  const openInput = (n) => isMath
-    ? `<div class="input math-input flex min-h-[52px] items-center justify-center" data-open="${n}" role="button" tabindex="0"></div>`
-    : `<input class="input" data-open="${n}" value="${esc(answers[n] || '')}" placeholder="Javobni yozing" autocomplete="off" maxlength="100">`;
+  // Ochiq javob: odatda telefonning o'z klaviaturasi; chekkadagi «∑» tugmasi matematik klaviaturani yoqadi
+  // (yoqilganda maydon faqat o'qiladi va telefon klaviaturasi chiqmaydi)
+  const mathMode = {};
+  const openField = (n) => (mathMode[n]
+    ? `<div class="input math-input flex min-h-[52px] flex-1 items-center justify-center" data-open="${n}" role="button" tabindex="0"></div>`
+    : `<input class="input flex-1" data-open="${n}" value="${esc(answers[n] || '')}" placeholder="Javobni yozing" autocomplete="off" autocapitalize="off" maxlength="100">`);
+  const openInput = (n) => `<div class="oq flex items-center gap-2" data-oq="${n}">${openField(n)}
+    <button type="button" class="mk-toggle ${mathMode[n] ? 'on' : ''}" data-mtoggle="${n}" aria-label="Matematik klaviatura" title="Matematik klaviatura">${icon('sigma', 22)}</button></div>`;
+  const mountMath = (root) => $$('.math-input', root).forEach((el) => renderPreview(el, answers[el.dataset.open] || '', 'Javobni kiriting'));
 
   const questionCard = (n) => {
     const q = byNum[n] || {};
@@ -161,7 +166,7 @@ function renderSheet(view, test, questions, access, attempt) {
          <div class="ex-dots" id="qnav" hidden>${nums.map((n) => `<button class="qn" data-n="${n}">${n}</button>`).join('')}</div>`}`;
 
   renderMath(view);
-  $$('[data-open]', view).forEach((el) => { if (isMath) renderPreview(el, answers[el.dataset.open] || '', 'Javobni kiriting'); });
+  mountMath(view);
 
   // ── navigator holati ──
   const chips = Object.fromEntries($$('.qn', view).map((c) => [c.dataset.n, c]));
@@ -243,21 +248,36 @@ function renderSheet(view, test, questions, access, attempt) {
       haptic(); save(); syncNav();
       return;
     }
-    const m = e.target.closest('.math-input');
-    if (m) {
-      const n = m.dataset.open;
-      m.classList.add('!border-accent');
-      openMathKb({
-        value: answers[n] || '',
-        onChange: (v) => { answers[n] = v; renderPreview(m, v, 'Javobni kiriting'); save(); syncNav(); },
-        onClose: () => m.classList.remove('!border-accent'),
-      });
-      setTimeout(() => m.scrollIntoView({ block: 'center', behavior: 'smooth' }), 60);
+    const tg = e.target.closest('[data-mtoggle]');
+    if (tg) {   // telefon klaviaturasi ↔ matematik klaviatura
+      const n = tg.dataset.mtoggle, box = tg.closest('.oq');
+      mathMode[n] = !mathMode[n];
+      document.activeElement?.blur?.();
+      closeMathKb();
+      box.outerHTML = openInput(n);
+      const fresh = view.querySelector(`.oq[data-oq="${n}"]`);
+      mountMath(fresh);
+      haptic();
+      if (mathMode[n]) openMathKb2(fresh.querySelector('.math-input'), n);
+      else fresh.querySelector('input')?.focus();
+      return;
     }
+    const m = e.target.closest('.math-input');
+    if (m) openMathKb2(m, m.dataset.open);
   });
+  function openMathKb2(m, n) {
+    m.classList.add('!border-accent');
+    openMathKb({
+      value: answers[n] || '',
+      onChange: (v) => { answers[n] = v; renderPreview(m, v, 'Javobni kiriting'); save(); syncNav(); },
+      onClose: () => m.classList.remove('!border-accent'),
+    });
+    setTimeout(() => m.scrollIntoView({ block: 'center', behavior: 'smooth' }), 60);
+  }
+  view.addEventListener('focusin', (e) => { if (e.target.matches?.('input[data-open]')) closeMathKb(); });
   view.addEventListener('input', (e) => {
     const n = e.target.dataset?.open;
-    if (n && !isMath) { answers[n] = e.target.value; save(); syncNav(); }
+    if (n && e.target.tagName === 'INPUT') { answers[n] = e.target.value; save(); syncNav(); }
   });
   onLeave(closeMathKb);
 
