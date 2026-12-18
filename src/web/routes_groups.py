@@ -91,6 +91,14 @@ async def kick_member(gid: str, uid: int, actor: Actor = Depends(teacher_actor))
     return {"ok": True}
 
 
+@router.get("/groups/{gid}/parent-link")
+async def group_parent_link(gid: str, regenerate: bool = False, actor: Actor = Depends(teacher_actor)) -> dict:
+    """Butun guruh ota-onalari uchun bitta havola: ota-ona uni bosib, ro'yxatdan farzandini tanlaydi."""
+    g = await _managed_group(gid, actor)
+    code = await repo.ensure_group_parent_code(g["id"], force=regenerate)
+    return {"link": get_settings().bot_link(f"pg_{code}")}
+
+
 @router.get("/groups/{gid}/matrix")
 async def group_matrix(gid: str, actor: Actor = Depends(teacher_actor)) -> dict:
     return await mx.build_matrix(await _managed_group(gid, actor))

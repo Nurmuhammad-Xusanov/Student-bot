@@ -72,13 +72,28 @@ def grade(answers: dict[str, str], key: dict[str, list[str]], question_types: st
     return GradeResult(correct=correct, total=total, wrong=wrong, percent=calc_percent(correct, 0, total))
 
 
+def best_attempt_no(sub: dict) -> int:
+    """Eng yaxshi natija nechanchi urinishda olingan (eski yozuvlarda — tarixdan; aniqlanmasa 1)."""
+    if sub.get("best_no"):
+        return int(sub["best_no"])
+    hist = sorted(sub.get("history") or [], key=lambda h: h.get("no", 1))
+    if hist:
+        top = max(h.get("percent", 0) for h in hist)
+        for h in hist:
+            if h.get("percent", 0) == top:
+                return int(h.get("no", 1))
+    return 1
+
+
+def best_duration_s(sub: dict) -> float:
+    """Eng yaxshi urinishga sarflangan vaqt (soniya); noma'lum bo'lsa — eng oxirga."""
+    st, end = sub.get("started_at"), sub.get("submitted_at")
+    return max(0.0, (end - st).total_seconds()) if st and end else float("inf")
+
+
 def rank(subs: list[dict]) -> list[tuple[int, dict]]:
-    """Musobaqa tartibi: teng ballilar bir xil o'rin (1, 2, 2, 4). Ball → vaqt bo'yicha saralanadi."""
-    ordered = sorted(subs, key=lambda s: (-s.get("percent", 0), s.get("submitted_at") or 0))
-    out: list[tuple[int, dict]] = []
-    prev, place = None, 0
-    for i, s in enumerate(ordered, 1):
-        if s.get("percent") != prev:
-            place, prev = i, s.get("percent")
-        out.append((place, s))
-    return out
+    """Reyting tartibi: 1) ball (yuqori), 2) eng yaxshi natija QAYSI urinishda olingan (kamroq urinish — yuqori),
+    3) shu urinishga sarflangan vaqt (kamroq — yuqori), 4) topshirgan vaqti (ertaroq — yuqori). O'rinlar ketma-ket: 1, 2, 3…"""
+    ordered = sorted(subs, key=lambda s: (-s.get("percent", 0), best_attempt_no(s), best_duration_s(s),
+                                          s.get("submitted_at") or 0))
+    return [(i, s) for i, s in enumerate(ordered, 1)]

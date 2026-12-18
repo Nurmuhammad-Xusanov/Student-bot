@@ -410,6 +410,22 @@ async def test_report(tid: str, actor: Actor = Depends(teacher_actor)) -> dict:
     return {"ok": True, "participants": n}
 
 
+@router.post("/tests/{tid}/notify-parents-final")
+async def notify_parents_final_route(tid: str, actor: Actor = Depends(teacher_actor)) -> dict:
+    """Yakunlangan test natijalari va guruh reytingini ota-onalarga (qayta) yuboradi — ular keyin ulangan bo'lsa ham."""
+    t = await _managed_test(tid, actor)
+    if t["status"] != "finished" or not t.get("group_id"):
+        raise HTTPException(400, "Bu faqat yakunlangan guruh testlari uchun.")
+    last = t.get("parents_final_at")
+    if last and (repo.now() - last).total_seconds() < 600:
+        raise HTTPException(429, "Natijalar yaqinda yuborilgan. 10 daqiqadan keyin qayta urinib ko'ring.")
+    await repo.update_test(tid, {"parents_final_at": repo.now()})
+    from src.services.test_flow import notify_parents_final
+    async with bot_session() as bot:
+        sent = await notify_parents_final(bot, t)
+    return {"sent": sent}
+
+
 class NotifyParentsBody(BaseModel):
     note: str = Field("", max_length=500)
 

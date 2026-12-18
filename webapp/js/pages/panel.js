@@ -195,7 +195,8 @@ export default async function panel(view, tid) {
     const bc = t.broadcast;
     if (t.status === 'active') return `<button class="btn btn-danger mt-6 w-full" data-a="finish">${icon('flag', 18)} Testni yakunlash</button>`;
     if (bc?.status === 'partial') return `<button class="btn btn-primary mt-6 w-full" data-a="resume">${icon('send', 18)} Qolganlarga yuborish (${bc.cursor}/${bc.total})</button>`;
-    return `<div class="mt-6 flex items-center justify-center gap-2 text-center text-sm text-muted">${icon('lock', 16)} Test yakunlangan, natijalar o'quvchilarga yuborilgan.</div>`;
+    return `${t.group_name ? `<button class="btn btn-ghost mt-6 w-full" data-a="pfinal">${icon('users-round', 18)} Ota-onalarga natijalarni yuborish</button>` : ''}
+      <div class="mt-4 flex items-center justify-center gap-2 text-center text-sm text-muted">${icon('lock', 16)} Test yakunlangan, natijalar o'quvchilarga yuborilgan.</div>`;
   };
 
   const render = () => {
@@ -234,6 +235,13 @@ export default async function panel(view, tid) {
           const r = await api('POST', `/tests/${t.id}/notify-parents`, { note: ($('#pnote', view)?.value || '').trim() });
           haptic('success'); toast(r.with_parents ? `Ota-onalarga yuborildi: ${r.sent} ta xabar` + (r.no_parents ? ` · ${r.no_parents} ta o'quvchiga ota-ona biriktirilmagan` : '') : "Bajarmaganlarga ota-ona biriktirilmagan", r.sent ? 'ok' : 'bad');
         } catch (err) { haptic('error'); toast(err.message, 'bad'); }
+        a.disabled = false; break;
+      }
+      case 'pfinal': {
+        if (!await confirmDialog("Natijalar va guruh reytingi shu guruh o'quvchilarining ota-onalariga yuborilsinmi?")) return;
+        a.disabled = true;
+        try { const r = await api('POST', `/tests/${t.id}/notify-parents-final`); haptic('success'); toast(r.sent ? `Ota-onalarga yuborildi: ${r.sent} ta xabar` : "Ulangan ota-ona topilmadi (ota-onalar havolasini yuboring)", r.sent ? 'ok' : 'bad'); }
+        catch (err) { haptic('error'); toast(err.message, 'bad'); }
         a.disabled = false; break;
       }
       case 'pdf': {

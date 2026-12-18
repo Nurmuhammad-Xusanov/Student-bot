@@ -62,10 +62,25 @@ def test_clean_answers_filters():
 def test_percent_bonus_capped():
     assert calc_percent(29, 5, 30) == 100.0 and calc_percent(0, -2, 10) == 0.0
 
-def test_rank_ties():
-    subs = [{"percent": 90, "submitted_at": 2}, {"percent": 100, "submitted_at": 3}, {"percent": 90, "submitted_at": 1},
-            {"percent": 50, "submitted_at": 1}]
-    assert [p for p, _ in rank(subs)] == [1, 2, 2, 4]
+def test_rank_order():
+    """Ball teng bo'lsa: kamroq urinishda olgan yuqori; urinish ham teng bo'lsa — kamroq vaqt sarflagan; keyin ertaroq topshirgan."""
+    from datetime import datetime, timedelta
+    t0 = datetime(2026, 1, 1, 12, 0)
+
+    def sub(name, pct, best_no, minutes, at):
+        end = t0 + timedelta(minutes=at)
+        return {"student_name": name, "percent": pct, "best_no": best_no, "submitted_at": end,
+                "started_at": end - timedelta(minutes=minutes)}
+
+    subs = [sub("3-urinish", 100, 3, 10, 1), sub("1-urinish sekin", 100, 1, 40, 5), sub("1-urinish tez", 100, 1, 15, 9),
+            sub("90%", 90, 1, 5, 0), sub("2-urinish", 100, 2, 1, 2)]
+    out = rank(subs)
+    assert [s["student_name"] for _, s in out] == ["1-urinish tez", "1-urinish sekin", "2-urinish", "3-urinish", "90%"]
+    assert [p for p, _ in out] == [1, 2, 3, 4, 5]
+    # eski yozuvlarda best_no yo'q — tarixdan aniqlanadi
+    legacy = {"percent": 100, "history": [{"no": 1, "percent": 60}, {"no": 3, "percent": 100}], "submitted_at": t0}
+    from src.core.grading import best_attempt_no
+    assert best_attempt_no(legacy) == 3 and best_attempt_no({"percent": 50}) == 1
 
 
 # ── drafts ──

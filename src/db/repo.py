@@ -532,7 +532,7 @@ def create_submission(sub: dict, max_attempts: int = 1, expected_no: int | None 
             no = expected_no or 1   # oldingi «Boshlash» vaqti tugab topshirilmagan bo'lsa, raqam 1 dan katta bo'lishi mumkin
             if no > max_attempts:
                 raise DuplicateSubmission()
-            tx.create(ref, {**sub, "attempts_used": no, "history": [_hist(sub, no)]})
+            tx.create(ref, {**sub, "attempts_used": no, "best_no": no, "history": [_hist(sub, no)]})
             tx.update(test_ref, {"stats.submissions": Increment(1), "stats.sum_percent": Increment(sub["percent"])})
             return {**sub, "id": ref.id, "attempt_no": no, "best_percent": sub["percent"]}
         cur = snap.to_dict()
@@ -546,6 +546,7 @@ def create_submission(sub: dict, max_attempts: int = 1, expected_no: int | None 
         best = cur["percent"]
         if sub["percent"] > cur["percent"]:
             upd.update({k: sub.get(k) for k in _BEST_FIELDS})
+            upd["best_no"] = no
             tx.update(test_ref, {"stats.sum_percent": Increment(sub["percent"] - cur["percent"])})
             best = sub["percent"]
         tx.update(ref, upd)
@@ -620,6 +621,37 @@ def list_member_submissions(owner_id: int, member_ids: list[int]) -> list[dict]:
              .where(filter=_where("student_id", "in", ids[i:i + 30])))
         out.extend(_d(s) for s in q.stream())
     return out
+
+
+@aio
+def list_group_finished_tests(gids: Iterable[str]) -> list[dict]:
+    """Guruhlardagi YAKUNLANGAN testlar (eng yangisi birinchi). Faqat tenglik filtrlari — qo'shimcha indeks shart emas."""
+    out = []
+    for gid in set(g for g in gids if g):
+        q = (db().collection(TESTS).where(filter=_where("group_id", "==", gid))
+             .where(filter=_where("status", "==", "finished")))
+        out.extend(_d(s) for s in q.stream())
+    return sorted(out, key=lambda t: t.get("finished_at") or t.get("created_at"), reverse=True)
+
+
+@aio
+def ensure_group_parent_code(gid: str, force: bool = False) -> str:
+    """Guruh uchun ota-onalar havolasi kodi (ota-ona havolani bosib, ro'yxatdan farzandini tanlaydi)."""
+    ref = db().collection(GROUPS).document(gid)
+    code = (ref.get().to_dict() or {}).get("parent_code")
+    if code and not force:
+        return code
+    code = _rand(10)
+    ref.update({"parent_code": code})
+    return code
+
+
+@aio
+def get_group_by_parent_code(code: str) -> dict | None:
+    for s in db().collection(GROUPS).where(filter=_where("parent_code", "==", code)).limit(1).stream():
+        g = _d(s)
+        return None if g.get("is_archived") else g
+    return None
 
 
 @aio

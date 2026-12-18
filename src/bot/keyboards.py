@@ -45,6 +45,13 @@ class AdminCb(CallbackData, prefix="a"):
     days: int = 0  # ustozlik muddati; 0 → umrbod
 
 
+class PgCb(CallbackData, prefix="pg"):
+    """Ota-ona guruh havolasi orqali farzandini tanlaydi: s=0 — sahifa almashtirish."""
+    g: str
+    s: int = 0
+    p: int = 0
+
+
 class SetCb(CallbackData, prefix="s"):
     action: str
 

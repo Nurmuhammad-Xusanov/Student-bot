@@ -767,6 +767,58 @@ def test_teacher_renames_student_and_parent(env, api):
     assert api("PUT", "/api/students/7701/parents/7799/name", ADMIN, json={"name": "Ota Yangiismli"}).status_code == 404
 
 
+def test_group_parent_link_and_backlog(env, api):
+    """Guruh uchun bitta ota-onalar havolasi: ota-ona ro'yxatdan farzandini tanlaydi; ulanganda oxirgi yakunlangan test natijasi keladi;
+    ustoz tugmasi bilan natijalar ota-onalarga qayta yuboriladi."""
+    from src.bot.keyboards import PgCb
+    from src.core.test_draft import from_quick_key
+    from src.db import repo
+    from src.services.test_flow import create_test, finish_test
+    from src.bot.loader import bot_session
+    _, _, s = env
+    run = asyncio.run
+    g = run(repo.create_group(ADMIN, "Ota-onalar havolasi"))
+    kid, other, par = 7801, 7802, 7803
+    for u, nm in ((kid, "Bola Birinchi"), (other, "Bola Ikkinchi")):
+        register(env, u, nm); run(repo.add_member(g["id"], u, nm))
+    t = run(create_test(from_quick_key("Yakunlangan vazifa", {1: "a", 2: "b"}), owner_id=ADMIN, group_id=g["id"], options={"max_attempts": 2}))
+    # kid 1-urinishda 100%, other 2-urinishda 100% (best_no=2): kid yuqorida
+    api("POST", f"/api/tests/by-code/{t['code']}/start", kid)
+    assert api("POST", f"/api/tests/by-code/{t['code']}/submit", kid, json={"answers": {"1": "a", "2": "b"}}).status_code == 200
+    api("POST", f"/api/tests/by-code/{t['code']}/start", other)
+    api("POST", f"/api/tests/by-code/{t['code']}/submit", other, json={"answers": {"1": "c", "2": "c"}})
+    api("POST", f"/api/tests/by-code/{t['code']}/start", other)
+    assert api("POST", f"/api/tests/by-code/{t['code']}/submit", other, json={"answers": {"1": "a", "2": "b"}}).status_code == 200
+    res = api("GET", f"/api/tests/{t['id']}/results", ADMIN).json()["ranking"]
+    assert [r["student_id"] for r in res] == [kid, other] and [r["place"] for r in res] == [1, 2]
+    async def fin():
+        async with bot_session() as b:
+            return await finish_test(b, await repo.get_test(t["id"]))
+    run(fin())
+    link = api("GET", f"/api/groups/{g['id']}/parent-link", ADMIN).json()["link"]
+    code = link.rsplit("pg_", 1)[1]
+    assert api("GET", f"/api/groups/{g['id']}/parent-link", STUDENT).status_code == 403
+    # ota-ona havolani bosadi → ism → ro'yxat
+    s.clear()
+    feed(env, msg_update(par, f"/start pg_{code}"))
+    assert "Ism va familiyangizni" in s.last(par)
+    feed(env, msg_update(par, "Ota Birinchi"))
+    assert "Farzandingizning ismini" in s.alltext(par)
+    s.clear()
+    feed(env, cb_update(par, PgCb(g=g["id"], s=other).pack()))
+    assert "ota-onasi sifatida ulangansiz" in s.alltext(par) and "Yakunlangan vazifa" in s.alltext(par)   # so'nggi natija ham keldi
+    assert "2 urinish" in s.alltext(par) or "ikkinchi" in s.alltext(par).lower() or "O'rni" in s.alltext(par)
+    assert "Yangi ota-ona ulandi" in s.alltext(ADMIN) and run(repo.get_user(other))["parent_ids"] == [par]
+    # o'quvchi akkaunti ota-ona bo'la olmaydi
+    s.clear(); feed(env, msg_update(kid, f"/start pg_{code}"))
+    assert "ota-ona bo'la olmaysiz" in s.alltext(kid)
+    # ustoz natijalarni qayta yuboradi (faqat yakunlangan test)
+    s.clear()
+    r = api("POST", f"/api/tests/{t['id']}/notify-parents-final", ADMIN)
+    assert r.status_code == 200 and r.json()["sent"] == 1 and "Guruh natijalari" in s.alltext(par)
+    assert api("POST", f"/api/tests/{t['id']}/notify-parents-final", ADMIN).status_code == 429
+
+
 def test_ai_prompts(env, api):
     from src.core.test_draft import AI_PROMPTS
     p = api("GET", "/api/me", ADMIN).json()["ai_prompts"]
