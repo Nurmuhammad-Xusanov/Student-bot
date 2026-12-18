@@ -294,3 +294,9 @@ body.has-tabbar #app { padding-bottom: 7rem; }
 .ib-hbtn { display: inline-flex; align-items: center; gap: .35rem; padding: .5rem .8rem; border-radius: 12px; font-size: .8rem; font-weight: 700; background: #e6b93a; color: #3a0306; }
 .matrix thead th, .matrix thead .sticky-col { background: #4d0409; color: #fff; border-color: rgba(255,255,255,.1); }
 .matrix thead .text-muted { color: rgba(255,255,255,.7); } .matrix thead .text-accent { color: #e6b93a; }
+
+/* ochiq javob: matematik klaviaturani yoqish tugmasi */
+.mk-toggle { width: 46px; height: 46px; flex: none; border-radius: 12px; display: grid; place-items: center; background: rgb(var(--card2)); border: 1.5px solid var(--line-strong); color: rgb(var(--muted)); transition: all .12s; }
+.mk-toggle.on { background: rgb(var(--accent)); border-color: rgb(var(--accent)); color: rgb(var(--onaccent)); }
+.exam .mk-toggle { background: rgba(255,255,255,.06); border-color: rgba(255,255,255,.28); color: rgb(var(--fg)); }
+.exam .mk-toggle.on { background: rgb(var(--gold)); border-color: rgb(var(--gold)); color: #3a0306; }
