@@ -645,7 +645,7 @@ def test_expired_start_consumes_one_attempt(env, api):
     t = run(create_test(from_quick_key("Ikki urinish", {1: "a", 2: "b", 3: "c", 4: "d"}), owner_id=ADMIN, group_id=None,
                         options={"max_attempts": 2}))
     code, tid, uid = t["code"], t["id"], 7101
-    register(env, uid, "Vaqtsiz")
+    register(env, uid, "Vaqtsiz Bola")
     ref = db().collection("tests").document(tid).collection("attempts").document(str(uid))
 
     def expire():
@@ -658,7 +658,7 @@ def test_expired_start_consumes_one_attempt(env, api):
     assert g["access"]["ok"] and g["needs_start"] and g["expired_before"] and g["retake"]["used"] == 1
     assert api("POST", f"/api/tests/by-code/{code}/submit", uid, json={"answers": {"1": "a"}}).status_code == 400
     res = api("GET", f"/api/tests/{tid}/results", ADMIN).json()
-    assert [(u["name"], u["no"], u["expired"]) for u in res["unfinished"]] == [("Vaqtsiz", 1, True)]
+    assert [(u["name"], u["no"], u["expired"]) for u in res["unfinished"]] == [("Vaqtsiz Bola", 1, True)]
     a2 = api("POST", f"/api/tests/by-code/{code}/start", uid).json()["attempt"]
     assert ref.get().to_dict()["no"] == 2 and a2
     ok = api("POST", f"/api/tests/by-code/{code}/submit", uid, json={"answers": {"1": "a", "2": "b"}})
@@ -679,7 +679,7 @@ def test_students_list_for_teacher(env, api):
     run = asyncio.run
     g1, g2 = run(repo.create_group(ADMIN, "Royxat A")), run(repo.create_group(ADMIN, "Royxat B"))
     for gid in (g1["id"], g2["id"]):
-        register(env, 7301, "Qaytalanuvchi"); run(repo.add_member(gid, 7301, "Qaytalanuvchi"))
+        register(env, 7301, "Qaytalanuvchi Bola"); run(repo.add_member(gid, 7301, "Qaytalanuvchi Bola"))
     r = api("GET", "/api/students", ADMIN).json()["students"]
     me = [x for x in r if x["id"] == 7301]
     assert len(me) == 1 and sorted(me[0]["groups"]) == ["Royxat A", "Royxat B"]
@@ -725,6 +725,25 @@ def test_mcp_claude_connector(env, api):
     assert c.post(f"/api/mcp/{stu_tok}", json={"jsonrpc": "2.0", "id": 1, "method": "ping"}).status_code == 404
     run(repo.set_mcp_token(ADMIN, True))
     assert c.post(url, json={"jsonrpc": "2.0", "id": 1, "method": "ping"}).status_code == 404
+
+
+def test_real_name_required(env, api):
+    """Ro'yxatdan o'tishda o'ydirma ism («Nega yozish kerak», bitta so'z, raqam) rad etiladi; haqiqiy ism qabul qilinadi."""
+    from src.core.names import name_problem
+    from src.db import repo
+    _, _, s = env
+    uid = 7501
+    feed(env, msg_update(uid, "/start"))
+    for bad in ("Nega yozish kerak", "Ali", "Ali123 Valiyev", "salom dostlar", "???"):
+        s.clear(); feed(env, msg_update(uid, bad))
+        assert "Haqiqiy ism-familiyangizni" in s.last(uid) or "matn" in s.last(uid), bad
+        assert asyncio.run(repo.get_user(uid)) is None or not asyncio.run(repo.get_user(uid)).get("full_name")
+    s.clear(); feed(env, msg_update(uid, "Karimov Sardor"))
+    assert asyncio.run(repo.get_user(uid))["full_name"] == "Karimov Sardor"
+    assert all(name_problem(n) is None for n in ("Aliyev Vali", "G'ulom Ro'ziyev", "Азиз Каримов", "Kim Anna"))
+    assert name_problem("Nega yozish kerak") == "junk" and name_problem("Ali") and name_problem("Bilmayman") == "words" and name_problem("Ali Ali") == "format"
+    # o'zgartirishda ham shu qoida
+    feed(env, msg_update(uid, "⚙️ Sozlamalar"))
 
 
 def test_ai_prompts(env, api):

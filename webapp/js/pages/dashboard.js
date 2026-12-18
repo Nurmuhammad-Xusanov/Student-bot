@@ -40,7 +40,7 @@ export default async function dashboard(view, gid) {
     const tone = s.avg === null ? 'muted' : pctTone(s.avg);
     return `<button class="card flex w-full flex-col gap-2.5 p-3.5 text-left" data-go="student/${s.id}">
       <div class="flex items-center gap-3">${sort === 'avg' && place[s.id] ? (place[s.id] <= 3 ? medal(place[s.id]) : `<span class="mono grid h-9 w-9 shrink-0 place-items-center text-sm font-bold text-muted">${place[s.id]}</span>`) : avatar(s.name, 40)}
-        <span class="min-w-0 flex-1"><span class="flex items-center justify-between gap-2"><span class="truncate text-[15px] font-semibold">${esc(s.name)}</span>
+        <span class="min-w-0 flex-1"><span class="flex items-center justify-between gap-2"><span class="truncate text-[15px] font-semibold">${esc(s.name)}${s.name_ok === false ? ' <span class="badge b-bad !text-[10px]">ism noto\'g\'ri</span>' : ''}</span>
           <span class="mono text-sm font-bold ${tone === 'muted' ? 'text-muted' : `text-${tone}`}">${s.avg === null ? '—' : fmtNum(s.avg) + '%'}</span></span>
           <span class="bar mt-1.5 block"><i style="width:${s.avg ?? 0}%;background:rgb(var(--${tone}))"></i></span>
           <span class="mono mt-1 block text-[11px] text-muted">${s.assigned ? `Uyga vazifa: <b class="${s.missing ? 'text-bad' : 'text-ok'}">${s.done}/${s.assigned}</b>${s.missing ? ` · ${s.missing} ta bajarilmagan` : ''}` : "Uyga vazifa yo'q"}</span></span>
@@ -57,7 +57,7 @@ export default async function dashboard(view, gid) {
     <div class="mt-3 border-t border-line pt-3">
       ${m.students.length ? `<div class="mb-1 text-xs font-semibold uppercase tracking-wider text-muted">O'quvchilarni chiqarish</div>
         <div class="mb-3">${[...m.students].sort((a, b) => a.name.localeCompare(b.name)).map((s) => `<div class="flex items-center gap-3 border-b border-line py-1.5 last:border-0">
-          <span class="min-w-0 flex-1 truncate text-sm">${esc(s.name)}${dupNames.has(norm(s.name)) ? ` <span class="badge b-warn !text-[10px]" title="Guruhda bir xil ismli o'quvchi bor">takror ism</span>` : ''}<span class="mono ml-1.5 text-[10px] text-muted">${s.id}</span></span>
+          <span class="min-w-0 flex-1 truncate text-sm">${esc(s.name)}${dupNames.has(norm(s.name)) ? ` <span class="badge b-warn !text-[10px]" title="Guruhda bir xil ismli o'quvchi bor">takror ism</span>` : ''}${s.name_ok === false ? ` <span class="badge b-bad !text-[10px]" title="Haqiqiy ism-familiyaga o'xshamaydi">ism noto'g'ri</span>` : ''}<span class="mono ml-1.5 text-[10px] text-muted">${s.id}</span></span>
           <button class="btn btn-ghost btn-sm shrink-0 !text-bad" data-a="kick" data-sid="${s.id}" data-name="${esc(s.name)}">${icon('user-x', 16)}<span>Chiqarish</span></button></div>`).join('')}</div>` : ''}
       <button class="btn btn-danger w-full" data-a="delgroup">${icon('trash-2', 18)} Guruhni o'chirish</button>
       <div class="mt-2 text-center text-xs text-muted">Testlar va natijalar saqlanib qoladi, havola ishlamay qoladi.</div>
