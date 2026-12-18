@@ -4,7 +4,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from aiogram import Bot
 
@@ -104,6 +104,57 @@ async def run_broadcast(bot: Bot, test: dict) -> dict:
     await repo.update_test(test["id"], {"broadcast": {"status": "done", "cursor": n, "total": n}})
     await _notify_nonsolvers_parents(bot, test, group, ranked, n, gname)
     return {"status": "done", "sent": n, "total": n}
+
+
+async def notify_parents_final(bot: Bot, test: dict, *, only_student_ids: set[int] | None = None,
+                               only_parent: int | None = None) -> int:
+    """YAKUNLANGAN test natijalari + guruh reytingi ota-onalarga (har kimning eng yaxshi urinishi bo'yicha).
+    only_student_ids / only_parent — faqat shu farzand yoki shu ota-onaga (yangi ulangan ota-ona uchun). Yuborilganlar soni qaytadi."""
+    group = await repo.get_group(test["group_id"]) if test.get("group_id") else None
+    if not group:
+        return 0
+    ranked = rank(await repo.list_test_submissions(test["id"]))
+    n = len(ranked)
+    by_sid = {s["student_id"]: (pl, s) for pl, s in ranked}
+    targets = [int(u) for u in (group.get("members") or {}) if int(u) != test["owner_id"]
+               and (only_student_ids is None or int(u) in only_student_ids)]
+    students = await repo.get_users(targets)
+    parent_docs = await repo.get_users({int(p) for u in students.values() for p in (u.get("parent_ids") or [])})
+    start, sent = time.monotonic(), 0
+    for sid, st in students.items():
+        for pid in st.get("parent_ids") or []:
+            if only_parent is not None and int(pid) != only_parent:
+                continue
+            p = parent_docs.get(int(pid))
+            if not p or not parents.wants(p, "final"):
+                continue
+            if time.monotonic() - start > BROADCAST_BUDGET_S:
+                log.warning("parents final %s cut at %s", test["id"], sent)
+                return sent
+            pl, sub = by_sid.get(sid, (None, None))
+            text = parents.t_final(st.get("full_name") or "", test, sub, pl, n, ranked, group["name"], sid)
+            sent += await send_safe(bot, int(pid), text, reply_markup=webapp_kb("📱 To'liq natijalar", f"presult/{test['id']}/{sid}"))
+            await asyncio.sleep(BROADCAST_DELAY)
+    return sent
+
+
+BACKLOG_TESTS = 3       # yangi ulangan ota-onaga eng ko'pi bilan shuncha oxirgi yakunlangan test
+BACKLOG_DAYS = 30
+
+
+async def send_backlog_to_parent(bot: Bot, child_id: int, parent_id: int) -> int:
+    """Ota-ona endi ulandi — farzandi guruhlaridagi oxirgi yakunlangan testlar natijasini ham oladi (ulanishdan oldin yakunlangan bo'lsa ham)."""
+    child = await repo.get_user(child_id)
+    gids = [g for g in (child or {}).get("group_ids") or []]
+    if not gids:
+        return 0
+    cutoff = repo.now() - timedelta(days=BACKLOG_DAYS)
+    recent = [t for t in await repo.list_group_finished_tests(gids)
+              if (t.get("finished_at") or t.get("created_at")) >= cutoff][:BACKLOG_TESTS]
+    sent = 0
+    for t in reversed(recent):   # eskisidan yangisiga
+        sent += await notify_parents_final(bot, t, only_student_ids={child_id}, only_parent=parent_id)
+    return sent
 
 
 async def _notify_nonsolvers_parents(bot: Bot, test: dict, group: dict | None, ranked: list, n: int, gname: str) -> None:
