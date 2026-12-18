@@ -114,3 +114,48 @@ async def process_missed_deadlines(*, min_interval_s: float = 120, force: bool =
     if unfinished:
         _swept_until = prev_swept   # hammasi ulgurilmadi — keyingi safar shu oraliqdan davom etamiz
     return stats
+
+
+LATE_GRACE = timedelta(hours=24)       # kechikib topshirishga ruxsat berilgan testlar — muddatdan 24 soat o'tgach yopiladi
+SILENT_AFTER = timedelta(days=5)       # muddatidan 5 kundan ortiq o'tgan test jimgina yopiladi (eski natijalar xabari yuborilmaydi)
+CLOSE_BUDGET_S = 40
+_last_close = 0.0
+
+
+async def close_expired_tests(bot, *, require_notified: bool = False, min_interval_s: float = 0) -> list[str]:
+    """Muddati o'tgan faol testlarni O'ZI yakunlaydi (natija + guruh reytingi o'quvchilarga ketadi) va to'xtab qolgan xabarlarni davom ettiradi.
+    require_notified — guruh testida «muddat o'tdi» ogohlantirishi avval yuborilgan bo'lsa yopadi (warm yo'li)."""
+    global _last_close
+    if min_interval_s and time.monotonic() - _last_close < min_interval_s:
+        return []
+    _last_close = time.monotonic()
+    from src.services.alerts import alert_admin
+    from src.services.test_flow import finish_test, run_broadcast
+    now = repo.now()
+    start, done = time.monotonic(), []
+    for t in await repo.list_expired_active(now):
+        if time.monotonic() - start > CLOSE_BUDGET_S:
+            break
+        if t.get("accept_late") and t["deadline"] > now - LATE_GRACE:
+            continue
+        if require_notified and t.get("group_id") and not t.get("missed_notified"):
+            continue
+        try:   # bitta test xatosi qolganlarini yopishga to'sqinlik qilmasin
+            if t["deadline"] < now - SILENT_AFTER:
+                await repo.update_test(t["id"], {"status": "finished", "finished_at": now,
+                                                 "broadcast": {"status": "done", "cursor": 0, "total": 0}})
+            else:
+                await finish_test(bot, t)
+            done.append(t["code"])
+        except Exception as e:  # noqa: BLE001
+            log.exception("auto-finish %s failed", t.get("id"))
+            await alert_admin(bot, f"testni avto-yakunlash #{t.get('code')}", e)
+    for t in await repo.list_partial_broadcasts():
+        if time.monotonic() - start > CLOSE_BUDGET_S:
+            break
+        try:
+            await run_broadcast(bot, t)
+        except Exception as e:  # noqa: BLE001
+            log.exception("resume broadcast %s failed", t.get("id"))
+            await alert_admin(bot, f"xabarni davom ettirish #{t.get('code')}", e)
+    return done

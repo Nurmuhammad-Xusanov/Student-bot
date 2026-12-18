@@ -763,6 +763,49 @@ def test_teacher_renames_student(env, api):
     assert api("PUT", "/api/me/name", 7701, json={"name": "salom"}).status_code == 422
 
 
+def test_expired_tests_auto_close(env, api):
+    """Muddati o'tgan testlar o'zi yakunlanadi: oddiy — darhol; kechikib topshirishga ruxsatli — 24 soatdan keyin;
+    5 kundan eski — jimgina; muddati o'tmagani tegilmaydi. Natija xabari o'quvchilarga boradi."""
+    from datetime import timedelta
+    from src.bot.loader import bot_session
+    from src.core.test_draft import from_quick_key
+    from src.db import repo
+    from src.services.deadlines import close_expired_tests
+    from src.services.test_flow import create_test
+    _, _, s = env
+    run = asyncio.run
+    g = run(repo.create_group(ADMIN, "Avto yakunlash"))
+    register(env, 7901, "Avto Yakun"); run(repo.add_member(g["id"], 7901, "Avto Yakun"))
+    now = repo.now()
+
+    def mk(title, dl, **opt):
+        t = run(create_test(from_quick_key(title, {1: "a", 2: "b"}), owner_id=ADMIN, group_id=g["id"], options=opt))
+        run(repo.update_test(t["id"], {"deadline": dl, "missed_notified": True}))
+        return t
+    plain = mk("Oddiy muddat", now - timedelta(hours=1))
+    api("POST", f"/api/tests/by-code/{plain['code']}/start", 7901)
+    # (muddat o'tgach yechish qabul qilinmaydi — natijani to'g'ridan-to'g'ri yozamiz)
+    run(repo.create_submission({"test_id": plain["id"], "test_code": plain["code"], "test_title": "Oddiy muddat", "group_id": g["id"],
+                                "owner_id": ADMIN, "student_id": 7901, "student_name": "Avto Yakun", "answers": {"1": "a"}, "wrong": [2],
+                                "correct": 1, "total": 2, "bonus": 0, "percent": 50.0, "source": "webapp", "submitted_at": now}))
+    late_new = mk("Kechikish yangi", now - timedelta(hours=2), accept_late=True)
+    late_old = mk("Kechikish eski", now - timedelta(hours=30), accept_late=True)
+    ancient = mk("Juda eski", now - timedelta(days=8))
+    future = mk("Hali ochiq", now + timedelta(days=1))
+    s.clear()
+    async def go():
+        async with bot_session() as b:
+            return await close_expired_tests(b)
+    done = run(go())
+    st = lambda t: run(repo.get_test(t["id"]))["status"]  # noqa: E731
+    assert sorted(done) == sorted([plain["code"], late_old["code"], ancient["code"]])
+    assert st(plain) == "finished" and st(late_old) == "finished" and st(ancient) == "finished"
+    assert st(late_new) == "active" and st(future) == "active"
+    assert "Test yakunlandi" in s.alltext(7901) and "Oddiy muddat" in s.alltext(7901)
+    assert "Juda eski" not in s.alltext(7901)                                   # eski test uchun xabar yuborilmaydi
+    assert run(go()) == []                                                       # qayta ishga tushirish hech narsani takrorlamaydi
+
+
 def test_final_ranking_for_students(env, api):
     """Test yakunlanganda o'quvchi: eng yaxshi natijasi + o'rni + butun guruh reytingi; reyting tartibi (urinish → vaqt);
     ilovada to'liq natijalar; ustoz qayta yuborishi."""
@@ -1231,7 +1274,8 @@ def test_bug_regressions(env, api, monkeypatch):
         x = run(create_test(from_quick_key(title, {1: "a"}), owner_id=TEACHER, group_id=g["id"], deadline=repo.now() + timedelta(days=1)))
         run(repo.update_test(x["id"], {"deadline": repo.now() - timedelta(hours=3), "missed_notified": True}))
         exp.append(x)
-    real_finish = routes_webhook.finish_test
+    from src.services import test_flow
+    real_finish = test_flow.finish_test
     calls = {"n": 0}
 
     async def flaky_finish(bot, test):
@@ -1239,7 +1283,7 @@ def test_bug_regressions(env, api, monkeypatch):
             calls["n"] += 1
             raise RuntimeError("sinov xatosi")
         return await real_finish(bot, test)
-    monkeypatch.setattr(routes_webhook, "finish_test", flaky_finish)
+    monkeypatch.setattr(test_flow, "finish_test", flaky_finish)
     resp = TestClient(app).get("/api/cron/close-expired", headers={"Authorization": "Bearer cron"})
     assert resp.status_code == 200 and calls["n"] == 1
     assert exp[1]["code"] in resp.json()["finished"] and exp[0]["code"] not in resp.json()["finished"]

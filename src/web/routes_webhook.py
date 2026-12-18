@@ -17,8 +17,7 @@ from src.db import repo
 from src.services.alerts import alert_admin
 from src.services.backup import send_backup
 from src.services.bot_profile import apply_bot_profile
-from src.services.deadlines import process_missed_deadlines
-from src.services.test_flow import finish_test, run_broadcast
+from src.services.deadlines import close_expired_tests, process_missed_deadlines
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api")
@@ -65,7 +64,15 @@ async def warm() -> dict:
     except Exception:  # noqa: BLE001 — warm hech qachon yiqilmasin
         log.exception("missed-deadline check failed")
         missed = {}
-    return {"ok": True, "db": touched, "warned": missed.get("warned", 0)}
+    closed: list = []
+    try:   # muddati o'tgan testlarni o'zi yakunlash (instansiyada 5 daqiqada 1 martadan ko'p emas)
+        from src.services import deadlines
+        if now - deadlines._last_close >= 300:
+            async with bot_session() as bot:
+                closed = await close_expired_tests(bot, require_notified=True, min_interval_s=300)
+    except Exception:  # noqa: BLE001
+        log.exception("auto-close check failed")
+    return {"ok": True, "db": touched, "warned": missed.get("warned", 0), "closed": len(closed)}
 
 
 @router.post("/webhook")
@@ -115,7 +122,7 @@ async def cron_close_expired(authorization: str = Header(default="")) -> dict:
     """Vercel Cron (kuniga 1 marta): muddati o'tgan testlarni yakunlash + to'xtab qolgan xabarlarni davom ettirish."""
     if not _eq(authorization, f"Bearer {get_settings().cron_secret}"):
         raise HTTPException(401, "unauthorized")
-    finished, resumed = [], []
+    resumed: list = []
     async with bot_session() as bot:
         try:  # avval zaxira (tez), keyin testlarni yopish
             backup = await send_backup(bot)
@@ -129,21 +136,6 @@ async def cron_close_expired(authorization: str = Header(default="")) -> dict:
             log.exception("missed-deadline failed")
             await alert_admin(bot, "muddat ogohlantirishi", e)
             missed = {}
-        for t in await repo.list_expired_active(repo.now()):
-            if t.get("accept_late"):
-                continue  # kechikkanlar qabul qilinadi — ustoz o'zi yakunlaydi
-            try:   # bitta test xatosi qolganlarini yakunlashga to'sqinlik qilmasin
-                await finish_test(bot, t)
-                finished.append(t["code"])
-            except Exception as e:  # noqa: BLE001
-                log.exception("auto-finish %s failed", t.get("id"))
-                await alert_admin(bot, f"testni avto-yakunlash #{t.get('code')}", e)
-        for t in await repo.list_partial_broadcasts():
-            try:
-                await run_broadcast(bot, t)
-                resumed.append(t["code"])
-            except Exception as e:  # noqa: BLE001
-                log.exception("resume broadcast %s failed", t.get("id"))
-                await alert_admin(bot, f"xabarni davom ettirish #{t.get('code')}", e)
+        finished = await close_expired_tests(bot)
     return {"ok": True, "finished": finished, "resumed": resumed, "missed": missed,
             "backup": {k: v for k, v in backup.items() if k != "counts"}}
