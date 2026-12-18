@@ -193,6 +193,47 @@ async def seed(owner: int) -> None:
     print(f"O'quvchilar: {len(students)} ta (demo)")
 
 
+async def add_test(owner: int) -> None:
+    """Mavjud demo guruhlarga yangi (faol) uyga vazifa beradi: ba'zilar topshirgan, ba'zilar boshlagan, qolganlari hali yo'q."""
+    rnd = random.Random(7)
+    now = repo.now()
+    groups = {g.to_dict()["name"]: g.id for g in db().collection("groups").where(filter=FieldFilter("demo", "==", True)).stream()}
+    g1, g2 = groups.get("11-A Matematika (demo)"), groups.get("3-sinf (demo)")
+    if not g1 or not g2:
+        sys.exit("Demo guruhlar topilmadi — avval --owner bilan yarating.")
+
+    async def mk(draft, gid, **kw):
+        t = await create_test(draft, owner_id=owner, group_id=gid, **kw)
+        mark_demo("tests", t["id"])
+        db().collection("tests").document(t["id"]).update({"missed_notified": True})   # soxta o'quvchilarga ogohlantirish ketmasin
+        return t, await repo.get_key(t["id"])
+
+    key10 = {i + 1: c for i, c in enumerate("badcbadcba")}
+    t, k = await mk(from_quick_key("Ko'paytirish jadvali (yangi vazifa)", key10), g1,
+                    deadline=now + timedelta(days=1), options={"max_attempts": 2})
+    members = [(int(u), m["name"]) for u, m in (await repo.get_group(g1))["members"].items() if int(u) != owner]
+    members.sort()
+    for j, (uid, name) in enumerate(members):
+        sk = SKILL[uid - BASE_ID] if 0 <= uid - BASE_ID < len(SKILL) else 0.6
+        if j < 6:
+            await add_submission(t, k, uid, name, sk, rnd, now - timedelta(hours=6 - j), attempts=2 if j == 3 else 1)
+        elif j == 6:   # boshlagan, vaqti tugab topshirmagan (urinish sarflangan)
+            old = now - timedelta(hours=3)
+            db().collection("tests").document(t["id"]).collection("attempts").document(str(uid)).set(
+                {"student_id": uid, "no": 1, "started_at": old, "expires_at": old + timedelta(minutes=60), "demo": True})
+        elif j == 7:   # hozir yechyapti
+            db().collection("tests").document(t["id"]).collection("attempts").document(str(uid)).set(
+                {"student_id": uid, "no": 1, "started_at": now - timedelta(minutes=12), "expires_at": now + timedelta(minutes=48), "demo": True})
+        # qolganlari hali boshlamagan
+    t2, k2 = await mk(from_quick_key("Qo'shish va ayirish (yangi vazifa)", {1: "a", 2: "c", 3: "b", 4: "d", 5: "a", 6: "b"}), g2,
+                      deadline=now + timedelta(days=2))
+    m2 = sorted((int(u), m["name"]) for u, m in (await repo.get_group(g2))["members"].items() if int(u) != owner)
+    for j, (uid, name) in enumerate(m2[:3]):
+        await add_submission(t2, k2, uid, name, SKILL2[uid - BASE_ID2] if 0 <= uid - BASE_ID2 < len(SKILL2) else 0.8, rnd, now - timedelta(hours=4 - j))
+    print(f"11-A: #{t['code']} {t['title']} — {len(members)} o'quvchi: 6 topshirgan, 1 vaqti tugagan, 1 yechyapti, qolgani kutmoqda")
+    print(f"3-sinf: #{t2['code']} {t2['title']} — {len(m2)} o'quvchidan 3 tasi topshirgan")
+
+
 async def clean() -> None:
     c = db()
     counts = {}
@@ -211,10 +252,13 @@ async def clean() -> None:
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--owner", type=int, help="Demo ma'lumotlar egasi (ustoz) Telegram ID")
+    ap.add_argument("--add-test", action="store_true", help="Demo guruhlarga yangi faol uyga vazifa berish (--owner bilan)")
     ap.add_argument("--clean", action="store_true", help="Barcha demo ma'lumotlarni o'chirish")
     a = ap.parse_args()
     if a.clean:
         asyncio.run(clean())
+    elif a.add_test and a.owner:
+        asyncio.run(add_test(a.owner))
     elif a.owner:
         asyncio.run(seed(a.owner))
     else:
