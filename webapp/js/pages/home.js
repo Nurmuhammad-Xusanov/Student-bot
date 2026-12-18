@@ -24,14 +24,6 @@ const wrap = (inner, me) => `<div class="mx-auto flex min-h-[calc(100dvh-7.5rem)
   <div>${inner}</div>
   <div class="pb-2 pt-4 text-center text-xs text-fg/40">@${esc(me.bot_username || 'IbratliStudyBot')}</div></div>`;
 
-const row = (to, tone, ic, title, sub, id = '') => `<button class="tap flex w-full items-center gap-3.5 p-3.5 text-left" data-go="${to}">
-  <span class="ico-sm ${TONES[tone] || TONES.blue}">${icon(ic, 18)}</span><span class="min-w-0 flex-1"><span class="block text-[15px] font-semibold text-fg">${title}</span><span class="block truncate text-xs text-muted" ${id ? `id="${id}"` : ''}>${sub}</span></span>
-  <span class="text-muted">${icon('chevron-right', 18)}</span></button>`;
-
-const actionCard = (to, tone, ic, title, sub, primary = false) => `<button class="tap act ${primary ? 'tile-primary' : ''}" data-go="${to}">
-  <span class="ico-sm ${TONES[tone] || TONES.blue}">${icon(ic, 18)}</span>
-  <span class="min-w-0"><span class="block text-[13px] font-bold leading-tight text-fg">${title}</span><span class="mt-0.5 block text-[11px] leading-snug text-muted">${sub}</span></span></button>`;
-
 const groupsChips = (me) => (me.groups.length ? `<div class="mt-6"><div class="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted">${icon('users-round', 14)} Guruhlarim</div>
   <div class="flex flex-wrap gap-2">${me.groups.map((g) => `<span class="badge b-muted !px-3 !py-1.5 !text-[13px]">${icon('school', 14)}${esc(g.name)}</span>`).join('')}</div></div>` : '');
 
@@ -114,28 +106,33 @@ async function studentHome(view, me) {
 
 // ───────────── USTOZ ─────────────
 async function teacherHome(view, me) {
-  const sk = '<span class="skel inline-block h-7 w-10 rounded-lg align-middle"></span>';
-  const stat = (id, label, tone, ic) => `<div class="stat text-center"><span class="ico-sm mx-auto ${tone}">${icon(ic, 18)}</span>
-    <div class="mono mt-2.5 text-2xl font-bold leading-none tabular-nums text-fg" id="${id}">${sk}</div><div class="mt-1.5 text-[11px] font-medium leading-tight text-muted">${label}</div></div>`;
-  view.innerHTML = wrap(`${header(me)}
-    <div class="mb-2.5 grid grid-cols-3 gap-2.5">
-      ${stat('st-active', 'Faol testlar', 'bg-accent/15 text-accent', 'clipboard-list')}
-      ${stat('st-students', "Jami o'quvchilar", 'bg-ok/15 text-ok', 'users-round')}
-      ${stat('st-groups', 'Guruhlar', 'bg-gold/15 text-gold', 'school')}
-    </div>
-    <div class="mb-3 grid grid-cols-2 gap-2.5">
-      ${actionCard('create', 'blue', 'zap', 'Yangi test', "Javoblarni qo'lda belgilash", true)}
-      ${actionCard('import', 'amber', 'sparkles', 'AI / JSON import', 'Tayyor testni yuklash')}
-      ${actionCard('dashboard', 'emerald', 'chart-column', 'Guruh jurnali', 'Uyga vazifalar jadvali')}
-      ${actionCard('search', 'amber', 'search', "O'quvchi qidirish", 'Profil va natijalar')}
-    </div>
-    <div class="card divide-y divide-line overflow-hidden !rounded-2xl">
-      ${me.role === 'super_admin' ? row('users', 'rose', 'shield-check', 'Foydalanuvchilar', "Barcha o'quvchi va ustozlar · to'liq ma'lumot") : ''}
-      ${me.children_count ? row('children', 'sky', 'users-round', 'Farzandlarim', `${me.children_count} ta farzand · natijalar va taqqoslash`) : ''}
-      ${row('tests', 'blue', 'clipboard-list', 'Testlarim', 'natijalar va boshqaruv', 'nav-tests')}
-      ${row('solve', 'amber', 'key-round', 'Test yechish', "Kod orqali o'zingiz sinab ko'rish")}
-    </div>
-    ${groupsChips(me)}`, me);
+  const sk = '<span class="skel inline-block h-6 w-9 rounded-lg align-middle"></span>';
+  const [label] = ROLE[me.role] || ROLE.teacher;
+  const stat = (id, text, tone, ic, extra = '') => `<div class="ib-stat ${extra}"><span class="ib-ic ${tone}">${icon(ic, 22)}</span>
+    <div><div class="mono text-[22px] font-bold leading-tight tabular-nums" id="${id}">${sk}</div><div class="text-[12.5px] text-muted">${text}</div></div></div>`;
+  const li = (to, ic, title, sub, id = '') => `<button class="ib-li tap" data-go="${to}"><span class="ib-nb">${icon(ic, 22)}</span>
+    <span class="min-w-0 flex-1 text-left"><span class="block text-[15.5px] font-bold">${title}</span><span class="block truncate text-[12.5px] text-muted" ${id ? `id="${id}"` : ''}>${sub}</span></span>
+    <span class="text-muted">${icon('chevron-right', 20)}</span></button>`;
+  view.innerHTML = `<div class="ib-hero"><div class="flex items-center gap-3.5">
+      <span class="ib-av">${esc(initials(me.name))}</span>
+      <div class="min-w-0 flex-1"><div class="text-xs opacity-80">Assalomu alaykum</div>
+        <div class="break-words text-[19px] font-bold leading-tight">${esc(me.name)}</div>
+        <span class="ib-chip">${label}</span></div>
+      <img src="img/ibratli.webp" alt="" class="h-11 w-11 rounded-xl ring-1 ring-white/25" width="44" height="44"></div></div>
+    <div class="mx-auto max-w-[440px]">
+      <button class="ib-cta tap" data-go="import"><span class="text-[18px] font-bold">Test tuzish</span>${icon('wand-sparkles', 26)}</button>
+      <div class="mb-3 grid grid-cols-2 gap-3">
+        ${stat('st-active', 'Faol testlar', 'ib-ic-ok', 'clipboard-list')}
+        ${stat('st-students', "O'quvchilar", 'ib-ic-vio', 'users-round')}
+        ${stat('st-groups', 'Guruhlar', 'ib-ic-gold', 'school', 'col-span-2')}
+      </div>
+      <div class="mb-2.5 mt-5 text-[17px] font-bold">Boshqaruv</div>
+      ${li('dashboard', 'chart-column', 'Guruh jurnali', 'Uyga vazifalar jadvali')}
+      ${li('tests', 'clipboard-list', 'Testlarim', 'natijalar va boshqaruv', 'nav-tests')}
+      ${me.children_count ? li('children', 'users-round', 'Farzandlarim', `${me.children_count} ta farzand · natijalar va taqqoslash`) : ''}
+      ${me.role === 'super_admin' ? li('users', 'shield-check', 'Foydalanuvchilar', "Barcha o'quvchi va ustozlar") : ''}
+      <div class="pb-2 pt-3 text-center text-xs text-fg/40">@${esc(me.bot_username || 'IbratliStudyBot')}</div>
+    </div>`;
   const [tests, groups] = await Promise.all([
     api('GET', '/tests/mine').catch(() => ({ tests: [] })),
     api('GET', '/groups').catch(() => ({ groups: [] })),

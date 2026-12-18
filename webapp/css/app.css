@@ -267,3 +267,23 @@ html.exam-on body { background: radial-gradient(900px 380px at 50% -120px, #6a0b
 .exam .ex-dots .qn.done { background: #3d5f12; border-color: rgb(var(--accent)); color: #fff; }
 .exam .ex-dots .qn.cur { outline: 2px solid rgb(var(--gold)); outline-offset: 1px; box-shadow: none; }
 .exam .pop-overlay, html.exam-on .dialog, html.exam-on [role=dialog] { color: rgb(var(--fg)); }
+
+/* ═══════════ Ustoz bosh sahifasi (Ibratli bordo) + pastki navigatsiya ═══════════ */
+.ib-hero { margin: -1rem -1rem 1.1rem; padding: 1.1rem 1rem 1.4rem; color: #fff; border-radius: 0 0 26px 26px;
+  background: radial-gradient(520px 200px at 90% -40%, rgba(230,185,58,.22), transparent 70%), linear-gradient(135deg, #4d0409, #8a1018 75%, #a31c2a); }
+.ib-av { width: 56px; height: 56px; border-radius: 50%; border: 3px solid #e6b93a; background: rgba(0,0,0,.18); display: grid; place-items: center; font-weight: 800; font-size: 18px; flex: none; }
+.ib-chip { display: inline-block; margin-top: 5px; padding: 3px 12px; border-radius: 99px; font-size: 12px; background: rgba(255,255,255,.18); }
+.ib-cta { width: 100%; display: flex; align-items: center; justify-content: space-between; padding: 1.1rem 1.2rem; margin-bottom: .8rem; border-radius: 20px; color: #fff;
+  background: linear-gradient(135deg, #7a0f1c, #a31c2a); box-shadow: 0 12px 24px -14px #8a1018; }
+.ib-stat { display: flex; align-items: center; gap: .8rem; padding: .85rem; border-radius: 20px; background: rgb(var(--card)); border: 1px solid var(--line); box-shadow: var(--shadow); }
+.ib-ic { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; flex: none; }
+.ib-ic-ok { background: rgb(var(--ok) / .16); color: rgb(var(--ok)); } .ib-ic-vio { background: rgba(139,92,246,.16); color: #8b5cf6; } .ib-ic-gold { background: rgb(var(--gold) / .16); color: rgb(var(--gold)); }
+.ib-li { width: 100%; display: flex; align-items: center; gap: .8rem; padding: .85rem; margin-bottom: .65rem; border-radius: 20px; background: rgb(var(--card));
+  border: 1.5px solid rgba(138,16,24,.55); border-left-width: 7px; text-align: left; }
+.ib-nb { width: 50px; height: 50px; border-radius: 14px; display: grid; place-items: center; flex: none; background: rgba(138,16,24,.14); color: #c2303c; }
+:root[data-theme="light"] .ib-nb { color: #8a1018; }
+.ibnav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: flex; justify-content: space-around; padding: .55rem .4rem calc(.7rem + env(safe-area-inset-bottom));
+  background: rgb(var(--card)); border-top: 1px solid var(--line-strong); }
+.ibnav button { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 72px; font-size: 10.5px; font-weight: 600; color: rgb(var(--muted)); }
+.ibnav button.on { color: #c2303c; } :root[data-theme="light"] .ibnav button.on { color: #8a1018; }
+body.has-tabbar #app { padding-bottom: 7rem; }
