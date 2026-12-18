@@ -761,6 +761,9 @@ def test_teacher_renames_student_and_parent(env, api):
     assert api("PUT", "/api/students/7701/name", STUDENT, json={"name": "Yangi Ismli"}).status_code == 403
     p = api("PUT", "/api/students/7701/parents/7702/name", ADMIN, json={"name": "Ota Yangiismli"})
     assert p.status_code == 200 and run(repo.get_user(7702))["full_name"] == "Ota Yangiismli"
+    me = api("PUT", "/api/me/name", 7702, json={"name": "Ota O'zi Tuzatdi"})   # ota-ona o'z ismini o'zi o'zgartiradi
+    assert me.status_code == 200 and run(repo.get_user(7702))["full_name"] == "Ota O'zi Tuzatdi"
+    assert api("PUT", "/api/me/name", 7702, json={"name": "salom"}).status_code == 422
     assert api("PUT", "/api/students/7701/parents/7799/name", ADMIN, json={"name": "Ota Yangiismli"}).status_code == 404
 
 

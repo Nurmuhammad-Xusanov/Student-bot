@@ -17,7 +17,7 @@ from src.services import matrix as mx
 from src.services import parents as par
 from src.core.ratelimit import DistributedLimiter
 from src.services.roles import can_manage
-from src.web.auth import Actor, teacher_actor
+from src.web.auth import Actor, current_actor, teacher_actor
 
 router = APIRouter(prefix="/api")
 PMSG = DistributedLimiter("pmsg", capacity=30, per_seconds=3600)   # ustozning ota-onaga xabarlari: soatiga 30 ta
@@ -160,6 +160,17 @@ async def _notify_renamed(uid: int, old: str, new: str, teacher: str) -> None:
             await send_safe(bot, uid, f"✏️ Ustoz <b>{teacher}</b> ismingizni to'g'rilab qo'ydi:\n<s>{old}</s> → <b>{new}</b>")
     except Exception:  # noqa: BLE001 — xabar ketmasa ham ism o'zgargan
         pass
+
+
+@router.put("/me/name")
+async def rename_me(body: NameBody, actor: Actor = Depends(current_actor)) -> dict:
+    """Foydalanuvchi (o'quvchi, ota-ona, ustoz) o'z ismini to'g'rilaydi."""
+    name = normalize(body.name)
+    if name_problem(name):
+        raise HTTPException(422, NAME_HELP)
+    if name != (actor.user.get("full_name") or ""):
+        await repo.rename_student_everywhere(actor.uid, name, actor.user.get("group_ids") or [])
+    return {"name": name}
 
 
 @router.put("/students/{sid}/name")
