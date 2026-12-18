@@ -42,6 +42,8 @@ export default async function home(view) {
 }
 
 // ───────────── OTA-ONA ─────────────
+export async function parentPage(view) { return parentHome(view, await getMe()); }
+
 async function parentHome(view, me) {
   view.innerHTML = wrap(`${header(me)}<div class="flex justify-center py-10"><div class="spinner"></div></div>`, me);
   const { children } = await api('GET', '/parent/children').catch(() => ({ children: [] }));
@@ -129,6 +131,7 @@ async function teacherHome(view, me) {
     </div>
     <div class="card divide-y divide-line overflow-hidden !rounded-2xl">
       ${me.role === 'super_admin' ? row('users', 'rose', 'shield-check', 'Foydalanuvchilar', "Barcha o'quvchi va ustozlar · to'liq ma'lumot") : ''}
+      ${me.children_count ? row('children', 'sky', 'users-round', 'Farzandlarim', `${me.children_count} ta farzand · natijalar va taqqoslash`) : ''}
       ${row('tests', 'blue', 'clipboard-list', 'Testlarim', 'natijalar va boshqaruv', 'nav-tests')}
       ${row('solve', 'amber', 'key-round', 'Test yechish', "Kod orqali o'zingiz sinab ko'rish")}
     </div>
