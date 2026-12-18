@@ -1,7 +1,6 @@
 """/settings — ismni o'zgartirish va (ustoz uchun) umumiy bildirishnomalar."""
 from __future__ import annotations
 
-import re
 from html import escape as esc
 
 from aiogram import F, Router
@@ -13,13 +12,13 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder
 from src.bot.filters import TEXT_INPUT
 from src.bot.keyboards import BTN_SETTINGS, SetCb, main_menu, onoff
 from src.bot.states import SettingsSt
+from src.core.names import name_problem
 from src.db import repo
 from src.services.parents import KINDS, wants
 from src.services.roles import ROLE_LABELS, effective_role, is_teacher
 
 router = Router(name="settings")
 
-_NAME_RE = re.compile(r"^[^\d@/#<>]{3,60}$")
 
 
 def _view(user: dict, role: str) -> tuple[str, InlineKeyboardMarkup]:
@@ -171,8 +170,8 @@ async def cb_name(cq: CallbackQuery, state: FSMContext) -> None:
 @router.message(SettingsSt.name, TEXT_INPUT)
 async def name_input(msg: Message, state: FSMContext, user: dict, role: str) -> None:
     name = " ".join(msg.text.split())
-    if not _NAME_RE.match(name):
-        await msg.answer("❗️ Ism 3–60 belgi bo'lsin va raqam/maxsus belgilarsiz. Qaytadan yozing:")
+    if name_problem(name):
+        await msg.answer("❗️ Haqiqiy ism-familiyangizni yozing: avval familiya, keyin ism (masalan: Aliyev Vali). Raqam, belgi yoki gap mumkin emas. Qaytadan yozing:")
         return
     await state.clear()
     await repo.rename_user(msg.from_user.id, name, user.get("group_ids") or [])

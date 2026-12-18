@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 
+from src.core.names import is_valid_name
 from src.db import repo
 from src.services.roles import SUPER_ADMIN
 
@@ -111,7 +112,7 @@ async def _build_matrix(group: dict) -> dict:
             cells[t["id"]] = _cell(s) if s else {"status": "na"}
             if s:
                 percents.append(s["percent"])
-        students.append({"id": uid, "name": m.get("name") or "Nomsiz", "done": done, "assigned": len(homework) - skipped,
+        students.append({"id": uid, "name": m.get("name") or "Nomsiz", "name_ok": is_valid_name(m.get("name") or ""), "done": done, "assigned": len(homework) - skipped,
                          "missing": missing, "solved": len(percents), "avg": _avg(percents), "cells": cells})
     students.sort(key=lambda s: s["name"].lower())
 

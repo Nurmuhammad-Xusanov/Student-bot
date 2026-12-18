@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import logging
-import re
 from html import escape as esc
 
 from aiogram import Bot, Router
@@ -14,6 +13,7 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder
 from src.bot import copy
 from src.bot.filters import TEXT_INPUT
 from src.bot.handlers.common import show_test_intro
+from src.core.names import name_problem
 from src.bot.keyboards import GroupCb, main_menu, webapp_button, webapp_kb
 from src.bot.states import Reg
 from src.db import repo
@@ -25,7 +25,6 @@ from src.services.texts import fmt_dt
 log = logging.getLogger(__name__)
 router = Router(name="start")
 
-_NAME_RE = re.compile(r"^[^\d@/#<>]{3,60}$")
 
 
 # ───────────── kirish xabarlari ─────────────
@@ -100,7 +99,7 @@ async def cmd_start(msg: Message, command: CommandObject, state: FSMContext, bot
 @router.message(Reg.name, TEXT_INPUT)
 async def reg_name(msg: Message, state: FSMContext, bot: Bot) -> None:
     name = " ".join(msg.text.split())
-    if not _NAME_RE.match(name):
+    if name_problem(name):
         await msg.answer(copy.NAME_INVALID)
         return
     data = await state.get_data()

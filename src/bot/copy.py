@@ -27,7 +27,8 @@ PARENT_HOWTO = (
     "📱 <b>Farzandlarim</b> bo'limida natijalarini ilovada ko'rasiz. Qaysi xabarlar kerakligini ⚙️ Sozlamalarda tanlang."
 )
 
-NAME_INVALID = "❗️ Ism 3–60 belgi bo'lsin, raqam va maxsus belgilarsiz.\n<i>masalan: Ali Valiyev</i>"
+NAME_INVALID = ("❗️ <b>Haqiqiy ism-familiyangizni</b> yozing: avval familiya, keyin ism.\n<i>masalan: Aliyev Vali</i>\n\n"
+                "Raqam, belgi, savol yoki gap yozmang. Ustozingiz sizni shu ism bilan taniydi va natijalaringiz shu nom bilan saqlanadi.")
 
 STUDENT_HOWTO = (
     "<b>Qanday ishlaydi?</b>\n"
