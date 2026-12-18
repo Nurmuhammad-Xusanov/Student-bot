@@ -1023,6 +1023,11 @@ def test_parents_flow(env, api):
             return await finish_test(b, await repo.get_test(t1["id"]))
     run(fin())
     assert "Test yakunlandi" in s.alltext(p2) and "O'rni" in s.alltext(p2)
+    assert "Guruh natijalari" in s.alltext(p2) and "eng yaxshi urinish" in s.alltext(p2)   # butun guruh reytingi (taqqoslash uchun)
+    pr = api("GET", f"/api/parent/children/{child}/tests/{t1['id']}", p2)
+    assert pr.status_code == 200 and any(r["me"] for r in pr.json()["ranking"]) and pr.json()["n"] == len(pr.json()["ranking"])
+    assert api("GET", f"/api/parent/children/{other}/tests/{t1['id']}", p2).status_code == 403
+    assert api("GET", f"/api/parent/children/{child}/tests/{t2['id']}", p2).status_code == 404   # yakunlanmagan test
     # Ota-onani olib tashlash
     assert api("DELETE", f"/api/students/{child}/parents/{p1}", TEACHER).status_code == 200
     assert run(repo.get_user(child))["parent_ids"] == [p2] and effective_role(p1, run(repo.get_user(p1))) == "student"

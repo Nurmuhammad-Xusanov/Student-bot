@@ -80,6 +80,8 @@ async def run_broadcast(bot: Bot, test: dict) -> dict:
     students = await repo.get_users([s["student_id"] for _, s in ranked])   # ota-onalar uchun (bitta so'rov)
     parent_docs = await repo.get_users({int(p) for u in students.values() for p in (u.get("parent_ids") or [])})
     n = len(ranked)
+    group = await repo.get_group(test["group_id"]) if test.get("group_id") else None
+    gname = group["name"] if group else ""
     start = time.monotonic()
     i = int(bc.get("cursor", 0))
     while i < n:
@@ -93,13 +95,34 @@ async def run_broadcast(bot: Bot, test: dict) -> dict:
         await asyncio.sleep(BROADCAST_DELAY)
         for pid in (students.get(sub["student_id"]) or {}).get("parent_ids") or []:
             if (p := parent_docs.get(int(pid))) and parents.wants(p, "final"):
-                await send_safe(bot, int(pid), parents.t_final(sub["student_name"], test, sub, place, n))
+                await send_safe(bot, int(pid), parents.t_final(sub["student_name"], test, sub, place, n, ranked, gname, sub["student_id"]),
+                                reply_markup=webapp_kb("📱 To'liq natijalar", f"presult/{test['id']}/{sub['student_id']}"))
                 await asyncio.sleep(BROADCAST_DELAY)
         i += 1
         if i % CURSOR_SAVE_EVERY == 0 and i < n:
             await repo.update_test(test["id"], {"broadcast.cursor": i})
     await repo.update_test(test["id"], {"broadcast": {"status": "done", "cursor": n, "total": n}})
+    await _notify_nonsolvers_parents(bot, test, group, ranked, n, gname)
     return {"status": "done", "sent": n, "total": n}
+
+
+async def _notify_nonsolvers_parents(bot: Bot, test: dict, group: dict | None, ranked: list, n: int, gname: str) -> None:
+    """Testni yechmagan o'quvchilarning ota-onalariga ham guruh natijalari boradi (faqat shu guruh)."""
+    if not group:
+        return
+    try:
+        solved = {s["student_id"] for _, s in ranked}
+        absent = [int(u) for u in (group.get("members") or {}) if int(u) not in solved and int(u) != test["owner_id"]]
+        students = await repo.get_users(absent)
+        parent_docs = await repo.get_users({int(p) for u in students.values() for p in (u.get("parent_ids") or [])})
+        for sid, st in students.items():
+            for pid in st.get("parent_ids") or []:
+                if (p := parent_docs.get(int(pid))) and parents.wants(p, "final"):
+                    await send_safe(bot, int(pid), parents.t_final(st.get("full_name") or "", test, None, None, n, ranked, gname, sid),
+                                    reply_markup=webapp_kb("📱 To'liq natijalar", f"presult/{test['id']}/{sid}"))
+                    await asyncio.sleep(BROADCAST_DELAY)
+    except Exception:  # noqa: BLE001
+        log.exception("non-solver parents notify failed")
 
 
 ANNOUNCE_BUDGET_S = 40
