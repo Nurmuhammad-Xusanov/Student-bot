@@ -2,7 +2,7 @@ import { boot, current, getMe, go, route } from './core.js';
 import { icon } from './ui.js';
 import create from './pages/create.js';
 import dashboard from './pages/dashboard.js';
-import home, { parentPage } from './pages/home.js';
+import home from './pages/home.js';
 import importPage from './pages/import.js';
 import panel from './pages/panel.js';
 import results from './pages/results.js';
@@ -12,9 +12,8 @@ import student, { review } from './pages/student.js';
 import tests from './pages/tests.js';
 import students from './pages/students.js';
 import users, { userDetail } from './pages/users.js';
-import child from './pages/parent.js';
 import attempts from './pages/attempts.js';
-import presult from './pages/presult.js';
+import ranking from './pages/ranking.js';
 
 // Ustoz sahifalari: o'quvchi ochsa — bosh sahifa (backend baribir 403 qaytaradi)
 const teacherOnly = (page) => async (view, ...args) => {
@@ -59,13 +58,7 @@ const adminOnly = (page) => async (view, ...args) => {
   const me = await getMe();
   return me.role === 'super_admin' ? page(view, ...args) : home(view);
 };
-const parentOnly = (page) => async (view, ...args) => {
-  const me = await getMe();
-  return me.role === 'parent' || me.children_count > 0 ? page(view, ...args) : home(view);
-};
-route('child', parentOnly(child), 'detail');
-route('children', parentOnly(parentPage), 'home');
-route('presult', parentOnly(presult), 'detail');
+route('ranking', ranking, 'detail');
 route('users', adminOnly(users), 'list');
 route('user', adminOnly(userDetail), 'detail');
 
