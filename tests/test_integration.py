@@ -665,6 +665,13 @@ def test_expired_start_consumes_one_attempt(env, api):
     assert ok.status_code == 200 and ok.json()["submission"]["attempt_no"] == 2 and ok.json()["submission"]["attempts_left"] == 0
     assert api("POST", f"/api/tests/by-code/{code}/start", uid).status_code == 409
     assert api("GET", f"/api/tests/{tid}/results", ADMIN).json()["unfinished"] == []
+    # ustoz: o'quvchining barcha urinishlari (tugagan + topshirilgan), reytingda eng yaxshisi + urinishlar soni
+    at = api("GET", f"/api/tests/{tid}/students/{uid}/attempts", ADMIN).json()
+    assert [(a["no"], a["state"]) for a in at["attempts"]] == [(1, "lapsed"), (2, "done")] and at["attempts"][1]["best"]
+    assert at["attempts"][1]["answers"] == {"1": "a", "2": "b"} and at["student"]["id"] == uid
+    row = api("GET", f"/api/tests/{tid}/results", ADMIN).json()["ranking"][0]
+    assert row["attempts"] == 2 and "duration_s" in row
+    assert api("GET", f"/api/tests/{tid}/students/{uid}/attempts", STUDENT).status_code in (403, 404)
 
 
 def test_ai_prompts(env, api):

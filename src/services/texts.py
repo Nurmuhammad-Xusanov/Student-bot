@@ -98,6 +98,7 @@ def new_homework(test: dict, group: dict) -> str:
         f"🔢 Kod: <code>{test['code']}</code>"
         "</blockquote>",
         "Pastdagi tugma orqali hoziroq yeching 👇",
+        f"\n🔑 Tugma ochilmasa, shu kodni botga yuboring: <code>{test['code']}</code>",
     ])
 
 

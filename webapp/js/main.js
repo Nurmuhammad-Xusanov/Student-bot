@@ -11,6 +11,7 @@ import student, { review } from './pages/student.js';
 import tests from './pages/tests.js';
 import users, { userDetail } from './pages/users.js';
 import child from './pages/parent.js';
+import attempts from './pages/attempts.js';
 
 // Ustoz sahifalari: o'quvchi ochsa — bosh sahifa (backend baribir 403 qaytaradi)
 const teacherOnly = (page) => async (view, ...args) => {
@@ -30,6 +31,7 @@ route('test', teacherOnly(panel), 'detail');
 route('dashboard', teacherOnly(dashboard), 'table');
 route('search', teacherOnly(search), 'list');
 route('student', teacherOnly(student), 'detail');
+route('attempts', teacherOnly(attempts), 'detail');
 
 const adminOnly = (page) => async (view, ...args) => {
   const me = await getMe();

@@ -42,6 +42,7 @@ async def show_test_intro(msg: Message, code: int, uid: int, user: dict, role: s
         info.append(f"🕒 Muddat: {fmt_dt(test['deadline'])}" + (" (kechikkan)" if access.is_late else ""))
     lines = [f"📝 <b>{esc(test['title'])}</b>", f"<blockquote>{chr(10).join(info)}</blockquote>",
              ("⚠️ Eng yaxshi natijangiz hisobga olinadi." if mx > 1 else "⚠️ Har bir testga faqat <b>1 marta</b> javob berish mumkin.")]
+    lines.append(f"🔑 Tugma ochilmasa, kodni botga yuboring: <code>{code}</code>")
     if "o" not in qt and not test.get("has_text"):
         lines.append(f"\n✍️ Matn bilan ham: <code>{code}*abcd...</code>")
     await msg.answer("\n".join(lines), reply_markup=webapp_kb("📱 Testni yechish", f"solve/{code}"))

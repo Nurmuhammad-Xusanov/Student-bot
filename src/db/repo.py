@@ -484,7 +484,9 @@ def submission_id(tid: str, uid: int) -> str:
 def _hist(sub: dict, no: int) -> dict:
     st, end = sub.get("started_at"), sub.get("submitted_at")
     return {"no": no, "percent": sub["percent"], "correct": sub["correct"], "total": sub["total"],
-            "submitted_at": end, "duration_s": max(0, int((end - st).total_seconds())) if st and end else None}
+            "submitted_at": end, "started_at": st, "duration_s": max(0, int((end - st).total_seconds())) if st and end else None,
+            "answers": sub.get("answers"), "wrong": sub.get("wrong"), "away_count": int(sub.get("away_count") or 0),
+            "away_s": int(sub.get("away_s") or 0), "late": bool(sub.get("is_late")), "source": sub.get("source")}
 
 
 _BEST_FIELDS = ("answers", "wrong", "correct", "total", "percent", "submitted_at", "is_late", "source", "started_at",
@@ -544,7 +546,7 @@ def get_attempt(tid: str, uid: int) -> dict | None:
 
 
 @aio
-def start_attempt(tid: str, uid: int, limit_min: int, no: int = 1) -> dict:
+def start_attempt(tid: str, uid: int, limit_min: int, no: int = 1, lapsed: dict | None = None) -> dict:
     """«Boshlash» yozuvi (taymer shundan sanaladi). Shu urinish uchun yozuv bor bo'lsa — o'sha qaytadi
     (taymer qayta boshlanmaydi); bo'lmasa (yoki oldingi urinishniki bo'lsa) — yangi yoziladi."""
     ref = db().collection(TESTS).document(tid).collection("attempts").document(str(uid))
@@ -557,6 +559,8 @@ def start_attempt(tid: str, uid: int, limit_min: int, no: int = 1) -> dict:
         cur = ref.get().to_dict()
         if int(cur.get("no", 1)) == no:
             return cur
+        # vaqti tugab topshirilmagan oldingi «Boshlash»lar ustoz ko'rishi uchun saqlanadi
+        data["lapsed"] = (cur.get("lapsed") or []) + ([lapsed] if lapsed else [])
         ref.set(data)
         return data
 

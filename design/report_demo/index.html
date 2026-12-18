@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Test natijalari — reyting (demo)</title>
+<style>
+@font-face{font-family:'Plus Jakarta Sans';font-weight:200 800;src:url(plus-jakarta-sans-latin-wght-normal.woff2) format('woff2-variations')}
+@font-face{font-family:'JetBrains Mono';font-weight:100 800;src:url(jetbrains-mono-latin-wght-normal.woff2) format('woff2-variations')}
+:root{
+  --bg:#fbf6ef; --card:#fff; --ink:#2a080c; --muted:#8a6f69; --line:#eadfd3;
+  --burg:#3a0306; --burg2:#6a0b12; --gold:#e6b93a; --lime:#84cc16;
+  --g1:#5aa31a; --g2:#a3c21f; --g3:#e6b93a; --g4:#e8833a; --g5:#d43c3c;
+  --mono:'JetBrains Mono',ui-monospace,monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:'Plus Jakarta Sans',system-ui,sans-serif;font-weight:500;-webkit-text-size-adjust:100%}
+.page{max-width:1040px;margin:0 auto;background:var(--bg)}
+/* ── sarlavha ── */
+.hero{position:relative;color:#fff;padding:26px 24px 92px;background:radial-gradient(900px 300px at 20% -40%,#7d0f18,transparent 70%),linear-gradient(135deg,var(--burg),#4d0409 60%,#2a0204);overflow:hidden}
+.hero::after{content:"";position:absolute;right:-60px;top:-60px;width:260px;height:260px;border-radius:50%;background:radial-gradient(circle,rgba(132,204,22,.22),transparent 70%)}
+.hero .row{display:flex;gap:16px;justify-content:space-between;align-items:flex-start;position:relative;z-index:1}
+.brand{display:flex;align-items:center;gap:12px}
+.brand img{width:46px;height:46px;border-radius:12px;box-shadow:0 0 0 1px rgba(255,255,255,.2)}
+.eyebrow{font-size:11px;letter-spacing:.16em;font-weight:800;color:var(--gold);text-transform:uppercase}
+h1{margin:.2rem 0 .35rem;font-size:clamp(26px,6vw,40px);line-height:1.1;font-weight:800;letter-spacing:-.01em}
+.sub{font-size:13px;opacity:.82;line-height:1.5}
+.code{flex:none;background:#fff;color:var(--ink);border-radius:16px;padding:12px 20px;text-align:center;box-shadow:0 12px 30px -12px rgba(0,0,0,.6)}
+.code small{display:block;font-size:10px;letter-spacing:.12em;color:var(--muted);font-weight:700}
+.code b{font:800 32px var(--mono);color:var(--burg2)}
+/* ── ko'rsatkichlar ── */
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:-64px 24px 0;position:relative;z-index:2}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px 14px 20px;position:relative;box-shadow:0 8px 22px -16px rgba(80,10,16,.5)}
+.kpi::before{content:"";position:absolute;left:0;top:14px;bottom:14px;width:4px;border-radius:0 4px 4px 0;background:var(--c,var(--burg2))}
+.kpi small{display:block;font-size:10px;letter-spacing:.1em;font-weight:800;color:var(--muted);text-transform:uppercase}
+.kpi b{display:block;font:800 26px/1.15 var(--mono);margin:4px 0 2px}
+.kpi span{display:block;font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpis.t2{margin-top:12px}
+.meta{margin:14px 24px 0;font-size:12px;color:var(--muted)}
+/* ── bo'limlar ── */
+.grid2{display:grid;grid-template-columns:1.15fr 1fr;gap:14px;margin:14px 24px 0}
+.box{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px}
+.box h2{margin:0 0 14px;font-size:15px;font-weight:800;display:flex;align-items:center;gap:10px}
+.box h2::before{content:"";width:4px;height:18px;border-radius:3px;background:var(--burg2)}
+.dist{display:grid;gap:11px}
+.dist div{display:grid;grid-template-columns:62px 1fr 78px;align-items:center;gap:10px;font-size:12px}
+.dist .l{font:700 11px var(--mono);color:var(--muted)}
+.bar{height:11px;border-radius:99px;background:#f1e8de;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:99px;background:var(--c)}
+.dist .n{font:600 11px var(--mono);color:var(--muted);text-align:right}
+.top{display:grid;gap:12px}
+.top .it{display:flex;align-items:center;gap:12px}
+.medal{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:800;color:#fff;flex:none}
+.m1{background:linear-gradient(135deg,#f4d36b,#d49a12)} .m2{background:linear-gradient(135deg,#c9ced6,#8d96a3)} .m3{background:linear-gradient(135deg,#e0a070,#b46a32)}
+.top .who{min-width:0;flex:1} .top .who b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top .who small{font-size:11px;color:var(--muted)}
+.top .pc{font:800 20px var(--mono);color:var(--g1)}
+/* ── jadval ── */
+.tbl{margin:14px 24px 0}
+.tbl .cap{display:flex;justify-content:space-between;align-items:baseline;margin:6px 2px 10px}
+.tbl .cap h2{margin:0;font-size:18px;font-weight:800;display:flex;gap:10px;align-items:center}
+.tbl .cap h2::before{content:"";width:4px;height:20px;border-radius:3px;background:var(--burg2)}
+.tbl .cap span{font-size:12px;color:var(--muted)}
+.th,.tr{display:grid;grid-template-columns:44px minmax(150px,1.5fr) 74px minmax(130px,1.1fr) 92px 112px 82px;align-items:center;gap:10px;padding:0 14px}
+.th{background:var(--burg);color:#fff;border-radius:14px;height:42px;font-size:11px;font-weight:700;letter-spacing:.03em}
+.th .r,.tr .r{text-align:right}
+.tr{min-height:46px;border-bottom:1px solid var(--line);font-size:13px}
+.tr.p1{background:#fff7dc} .tr.p2{background:#f3f1f6} .tr.p3{background:#fdeee3}
+.tr .no{font:700 12px var(--mono);color:var(--muted)}
+.tr .no .medal{width:26px;height:26px;font-size:12px}
+.tr .nm{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tr.top3 .nm{font-weight:800}
+.tr .sc{font:700 13px var(--mono)}
+.tr .pcw{display:flex;align-items:center;gap:8px}
+.tr .pcw .bar{flex:1;height:9px}
+.tr .pcw b{font:800 12px var(--mono);width:38px;text-align:right;color:var(--c)}
+.tr .dt{font:500 11px var(--mono);color:var(--muted)}
+.tr .tm{font:700 12px var(--mono)} .tr .tm.slow{color:var(--g4)} .tr .tm.fast{color:var(--g5)}
+.tr .at{font:600 11px var(--mono);color:var(--muted);text-align:right}
+.foot{display:flex;justify-content:space-between;margin:18px 24px 0;padding:14px 0 26px;border-top:1px solid var(--line);font-size:11px;color:var(--muted)}
+/* ── telefon ── */
+@media (max-width:700px){
+  .hero{padding:18px 16px 84px}
+  .hero .row{flex-direction:column}
+  .code{align-self:flex-start;display:flex;align-items:center;gap:12px;padding:8px 16px;border-radius:12px}
+  .code b{font-size:24px}
+  .kpis{grid-template-columns:repeat(2,1fr);margin:-62px 16px 0;gap:10px}
+  .kpi{padding:12px 12px 12px 16px} .kpi b{font-size:21px}
+  .kpis.t2{margin-top:10px}
+  .meta{margin:12px 16px 0}
+  .grid2{grid-template-columns:1fr;margin:12px 16px 0;gap:12px}
+  .tbl{margin:12px 12px 0}
+  .th{display:none}
+  .tr{grid-template-columns:34px 1fr auto;grid-template-areas:"no nm sc" "no pc pc" "no meta meta";gap:3px 10px;padding:11px 12px;border:1px solid var(--line);border-radius:14px;margin-bottom:8px;background:var(--card);align-items:center}
+  .tr.p1{background:#fff7dc;border-color:#ecd68a} .tr.p2{background:#f3f1f6} .tr.p3{background:#fdeee3}
+  .tr .no{grid-area:no;align-self:start;padding-top:2px}
+  .tr .nm{grid-area:nm;font-size:14px}
+  .tr .sc{grid-area:sc;text-align:right}
+  .tr .pcw{grid-area:pc}
+  .tr .meta2{grid-area:meta;display:flex;flex-wrap:wrap;gap:4px 12px;font:500 11px var(--mono);color:var(--muted);align-items:center}
+  .tr .dt,.tr .tm,.tr .at{display:none}
+  .foot{margin:16px 16px 0;flex-direction:column;gap:4px}
+}
+.meta2{display:none}
+@media (max-width:700px){.meta2{display:flex}.meta2 b{font-weight:700;color:var(--ink)}.meta2 .slow{color:var(--g4)}.meta2 .fast{color:var(--g5)}}
+</style>
+</head>
+<body>
+<div class="page" id="page"></div>
+<script>
+// Demo ma'lumotlar (haqiqiy botda bazadan keladi): [ism, ball(50 dan), sarflangan daqiqa:soniya, topshirilgan, urinish]
+const D=[
+["Baxtiyorova Muqaddas",49,"38:12","16.12 22:07",1],["Abdumalikova Marjona",46,"41:50","17.12 20:20",1],["Kadirbayeva Muhlisa",45,"47:03","16.12 21:50",2],
+["Bahodirov Islombek",44,"35:41","17.12 20:07",1],["Vaxobov Elshod",43,"52:18","16.12 22:06",1],["Rustamov Sulaymon",43,"29:05","17.12 18:16",1],
+["Ahmadaliyeva Soliha",43,"44:27","17.12 19:38",1],["Usanov Shohruzbek",42,"49:55","17.12 22:52",2],["Abdurahmonov Muhammad",41,"36:40","16.12 21:24",1],
+["Soloxiddinov Diyorbek",39,"43:09","17.12 20:37",1],["Nuritdinova Barno",37,"46:31","17.12 21:24",1],["Abitqulov Ulug'bek",35,"31:22","17.12 18:56",1],
+["Shodmonqulov Asadbek",34,"50:14","17.12 21:48",1],["Akbarjon Axmadov",33,"39:48","16.12 21:05",1],["Ravshanbekova Parizoda",33,"55:02","16.12 23:48",3],
+["Bahromov Behruzbek",33,"41:36","17.12 19:22",1],["Vahobova Kamola",32,"48:20","16.12 21:41",1],["Soliyev Imron",32,"45:09","16.12 22:48",2],
+["Ravshanbekov Muhammadzohid",31,"53:44","16.12 23:11",1],["Go'zal Rustamova",29,"26:18","17.12 20:52",1],["Mamadaminov Muhammad Ali",26,"34:57","17.12 21:09",1],
+["Komiljonov Behro'z",24,"12:40","17.12 20:36",1],["Olimjonov Hasan",20,"09:15","17.12 21:50",1]];
+const TOTAL=50, n=D.length;
+const secs=t=>{const[m,s]=t.split(':').map(Number);return m*60+s};
+const fmt=s=>`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;
+const pct=b=>Math.round(b/TOTAL*100);
+const col=p=>p>=81?'var(--g1)':p>=61?'var(--g2)':p>=41?'var(--g3)':p>=21?'var(--g4)':'var(--g5)';
+const sc=D.map(d=>d[1]), avg=sc.reduce((a,b)=>a+b,0)/n, med=[...sc].sort((a,b)=>a-b)[Math.floor(n/2)];
+const best=D[0], worst=D[n-1];
+const ge60=D.filter(d=>pct(d[1])>=60).length, full=D.filter(d=>d[1]===TOTAL).length;
+const times=D.map(d=>secs(d[2])), tavg=Math.round(times.reduce((a,b)=>a+b,0)/n);
+const fast=D[times.indexOf(Math.min(...times))], slow=D[times.indexOf(Math.max(...times))];
+const kpi=(l,v,s,c)=>`<div class="kpi" style="--c:${c}"><small>${l}</small><b>${v}</b><span>${s}</span></div>`;
+const buckets=[['81–100%',81,101],['61–80%',61,81],['41–60%',41,61],['21–40%',21,41],['0–20%',0,21]]
+ .map(([l,lo,hi])=>({l,c:D.filter(d=>pct(d[1])>=lo&&pct(d[1])<hi).length,col:col(lo)}));
+const mx=Math.max(...buckets.map(b=>b.c));
+const medal=i=>i<3?`<span class="medal m${i+1}">${i+1}</span>`:i+1;
+document.getElementById('page').innerHTML=`
+<header class="hero"><div class="row">
+  <div><div class="brand"><img src="ibratli.webp" alt=""><div class="eyebrow">Ibratli Study · Test natijalari — reyting</div></div>
+    <h1>Matematika: 5-sinf repetitsiya</h1>
+    <div class="sub">Test tuzuvchi: Ustoz Mirjalol &nbsp;|&nbsp; Bot: @IbratliStyudyBot<br>Hisobot sanasi: 2026.12.18 07:35 &nbsp;·&nbsp; Guruh: 5-sinf (A)</div></div>
+  <div class="code"><small>TEST KODI</small><b>397163</b></div></div></header>
+<section class="kpis">
+  ${kpi('Qatnashchilar',n+' ta','chetlatilganlar yo\'q','#6a0b12')}
+  ${kpi('Jami ball',TOTAL,'maksimal ball','#e6b93a')}
+  ${kpi("O'rtacha ball",avg.toFixed(1),(avg/TOTAL*100).toFixed(1)+"% o'rtacha foiz",'#5aa31a')}
+  ${kpi('Mediana',med,"o'rtadagi natija",'#84cc16')}
+  ${kpi('Eng yuqori ball',best[1],best[0],'#e6b93a')}
+  ${kpi('Eng past ball',worst[1],worst[0],'#d43c3c')}
+  ${kpi('60% va undan yuqori',ge60+' ta',Math.round(ge60/n*100)+'% qatnashchilar','#5aa31a')}
+  ${kpi('100% natija',full+' ta',Math.round(full/n*100)+'% qatnashchilar','#e6b93a')}
+</section>
+<section class="kpis t2">
+  ${kpi("⏱ O'rtacha vaqt",fmt(tavg),'1 soatlik chegaradan','#6a0b12')}
+  ${kpi('Eng tez topshirgan',fmt(Math.min(...times)),fast[0],'#84cc16')}
+  ${kpi('Eng uzoq ishlagan',fmt(Math.max(...times)),slow[0],'#e8833a')}
+  ${kpi('Qayta urinish',D.filter(d=>d[4]>1).length+' ta','2 va undan ko\'p urinish','#6a0b12')}
+</section>
+<div class="meta">Birinchi topshirilgan: 2026.12.16 21:05:15 &nbsp;·&nbsp; Oxirgi topshirilgan: 2026.12.17 22:52:13</div>
+<section class="grid2">
+  <div class="box"><h2>Natijalar taqsimoti</h2><div class="dist">${buckets.map(b=>`<div><span class="l">${b.l}</span><span class="bar"><i style="width:${b.c/mx*100}%;--c:${b.col}"></i></span><span class="n">${b.c} ta (${Math.round(b.c/n*100)}%)</span></div>`).join('')}</div></div>
+  <div class="box"><h2>Eng yaxshi uchlik</h2><div class="top">${D.slice(0,3).map((d,i)=>`<div class="it"><span class="medal m${i+1}">${i+1}</span><div class="who"><b>${d[0]}</b><small>${d[1]} / ${TOTAL} ball · ⏱ ${d[2]}</small></div><span class="pc">${pct(d[1])}%</span></div>`).join('')}</div></div>
+</section>
+<section class="tbl"><div class="cap"><h2>Barcha natijalar</h2><span>jami ${n} ta qatnashchi</span></div>
+  <div class="th"><span>T/r</span><span>Ism familiyasi</span><span class="r">Natija</span><span>Foizda</span><span>Topshirilgan</span><span>⏱ Sarflangan vaqt</span><span class="r">Urinish</span></div>
+  ${D.map((d,i)=>{const p=pct(d[1]),t=secs(d[2]);const cl=t<15*60?'fast':t>50*60?'slow':'';return `<div class="tr ${i<3?'top3 p'+(i+1):''}">
+    <span class="no">${medal(i)}</span><span class="nm">${d[0]}</span><span class="sc r">${d[1]} ball</span>
+    <span class="pcw" style="--c:${col(p)}"><span class="bar"><i style="width:${p}%;--c:${col(p)}"></i></span><b>${p}%</b></span>
+    <span class="dt">${d[3]}</span><span class="tm ${cl}">${d[2]}</span><span class="at">${d[4]} / 3</span>
+    <span class="meta2"><span>⏱ <b class="${cl}">${d[2]}</b></span><span>${d[3]}</span><span>${d[4]}-urinish</span></span></div>`}).join('')}
+</section>
+<footer class="foot"><span>@IbratliStyudyBot | Test #397163</span><span>Tuzildi: 2026-12-18 07:35</span></footer>`;
+</script>
+</body>
+</html>

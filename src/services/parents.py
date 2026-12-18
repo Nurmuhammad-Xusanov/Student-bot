@@ -40,7 +40,8 @@ def link_for(code: str) -> str:
 def t_new_homework(child: str, test: dict, group: dict) -> str:
     dl = f"\n🕒 Muddat: <b>{fmt_dt(test['deadline'])}</b>" if test.get("deadline") else ""
     return (f"📚 <b>Farzandingizga uyga vazifa berildi</b>\n<blockquote>👤 {esc(child)}\n📝 {esc(test['title'])}\n"
-            f"👥 {esc(group['name'])}{dl}</blockquote>")
+            f"👥 {esc(group['name'])}{dl}\n🔢 Kod: <code>{test['code']}</code></blockquote>\n"
+            f"🔑 Havola ochilmasa, shu kodni botga yuboring: <code>{test['code']}</code>")
 
 
 def t_result(child: str, test: dict, sub: dict) -> str:
