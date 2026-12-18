@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path
 from pydantic import BaseModel, Field
 
 from src.bot.loader import bot_session
-from src.core.grading import rank
+from src.core.grading import best_attempt_no, rank
 from src.config import get_settings
 from src.core.test_draft import AI_PROMPTS, DraftError, TestDraft, from_manual, parse_test_json
 from src.db import repo
@@ -19,7 +19,6 @@ from src.services.integrity import analyze
 from src.services.overview import student_pending
 from src.services.report_flow import send_report
 from src.services.roles import can_manage
-from src.services.texts import fmt_dt
 from src.services.submission_flow import (SubmitError, attempt_state, check_access, max_attempts_of, submit,
                                           time_limit_min)
 from src.services.test_flow import DEFAULT_OPTIONS, announce_homework, create_test, finish_test, run_broadcast
@@ -147,7 +146,6 @@ async def me(actor: Actor = Depends(current_actor)) -> dict:
     return {"id": actor.uid, "name": actor.user["full_name"], "role": actor.role, "is_teacher": actor.is_teacher,
             "notify": (actor.user.get("settings") or {}).get("notify", True),
             "bot_username": get_settings().bot_username,
-            "children_count": len(actor.user.get("children") or []),
             "ai_prompts": AI_PROMPTS if actor.is_teacher else None,
             "groups": [{"id": g["id"], "name": g["name"]} for g in groups.values() if not g.get("is_archived")]}
 
@@ -410,54 +408,41 @@ async def test_report(tid: str, actor: Actor = Depends(teacher_actor)) -> dict:
     return {"ok": True, "participants": n}
 
 
-@router.post("/tests/{tid}/notify-parents-final")
-async def notify_parents_final_route(tid: str, actor: Actor = Depends(teacher_actor)) -> dict:
-    """Yakunlangan test natijalari va guruh reytingini ota-onalarga (qayta) yuboradi — ular keyin ulangan bo'lsa ham."""
+@router.post("/tests/{tid}/resend-results")
+async def resend_results(tid: str, actor: Actor = Depends(teacher_actor)) -> dict:
+    """Yakunlangan test natijalari va guruh reytingini o'quvchilarga qayta yuboradi (10 daqiqada 1 marta)."""
     t = await _managed_test(tid, actor)
-    if t["status"] != "finished" or not t.get("group_id"):
-        raise HTTPException(400, "Bu faqat yakunlangan guruh testlari uchun.")
-    last = t.get("parents_final_at")
+    if t["status"] != "finished":
+        raise HTTPException(400, "Bu faqat yakunlangan testlar uchun.")
+    last = t.get("results_resent_at")
     if last and (repo.now() - last).total_seconds() < 600:
         raise HTTPException(429, "Natijalar yaqinda yuborilgan. 10 daqiqadan keyin qayta urinib ko'ring.")
-    await repo.update_test(tid, {"parents_final_at": repo.now()})
-    from src.services.test_flow import notify_parents_final
+    await repo.update_test(tid, {"results_resent_at": repo.now()})
+    from src.services.test_flow import resend_final_to_students
     async with bot_session() as bot:
-        sent = await notify_parents_final(bot, t)
+        sent = await resend_final_to_students(bot, t)
     return {"sent": sent}
 
 
-class NotifyParentsBody(BaseModel):
-    note: str = Field("", max_length=500)
-
-
-@router.post("/tests/{tid}/notify-parents")
-async def notify_parents_of_missing(tid: str, body: NotifyParentsBody, actor: Actor = Depends(teacher_actor)) -> dict:
-    """Guruh testini hali topshirmagan o'quvchilarning ota-onalariga ustoz nomidan eslatma (soatiga 1 marta)."""
-    from datetime import timedelta
-    from src.services import parents as par
-    t = await _managed_test(tid, actor)
-    if not t.get("group_id"):
-        raise HTTPException(400, "Bu ochiq test — guruh o'quvchilari yo'q.")
-    last = t.get("parents_pinged_at")
-    if last and repo.now() - last < timedelta(hours=1):
-        raise HTTPException(429, "Ota-onalarga eslatma soatiga 1 marta yuboriladi.")
-    group, subs = await asyncio.gather(repo.get_group(t["group_id"]), repo.list_test_submissions(tid))
-    solved = {int(s["student_id"]) for s in subs}
-    missing = [int(u) for u in (group.get("members") or {}) if int(u) not in solved and int(u) != t["owner_id"]]
-    await repo.update_test(tid, {"parents_pinged_at": repo.now()})   # avval belgilaymiz: parallel bosish takrorlamasin
-    students = await repo.get_users(missing)
-    teacher = actor.user.get("full_name") or "Ustoz"
-    sent = with_parents = 0
-    async with bot_session() as bot:
-        for st in students.values():
-            if not st.get("parent_ids"):
-                continue
-            with_parents += 1
-            dl = f" (muddat: {fmt_dt(t['deadline'])})" if t.get("deadline") else ""
-            text = f"«{t['title']}» uyga vazifasi hali bajarilmagan{dl}." + (f"\n{body.note.strip()}" if body.note.strip() else "")
-            ok, _ = await par.message_parents(bot, st, teacher, text)
-            sent += ok
-    return {"missing": len(missing), "with_parents": with_parents, "sent": sent, "no_parents": len(missing) - with_parents}
+@router.get("/tests/{tid}/ranking")
+async def group_ranking(tid: str, actor: Actor = Depends(current_actor)) -> dict:
+    """Yakunlangan guruh testining reytingi (har kimning eng yaxshi urinishi): shu guruh a'zosi yoki egasi ko'radi."""
+    t = await repo.get_test(tid)
+    if not t or t.get("status") != "finished" or not t.get("group_id"):
+        raise HTTPException(404, "Natijalar topilmadi yoki test hali yakunlanmagan.")
+    if t["group_id"] not in (actor.user.get("group_ids") or []) and not can_manage(actor.uid, actor.role, t):
+        raise HTTPException(403, "Bu test sizning guruhingizga tegishli emas.")
+    subs, group = await asyncio.gather(repo.list_test_submissions(tid), repo.get_group(t["group_id"]))
+    ranked = rank(subs)
+    n = len(ranked)
+    rows = [{"place": pl, "student_id": s["student_id"], "name": s["student_name"], "me": s["student_id"] == actor.uid,
+             "correct": s["correct"], "bonus": s.get("bonus", 0), "total": s["total"], "percent": s["percent"],
+             "attempts": best_attempt_no(s),
+             "duration_s": (max(0, int((s["submitted_at"] - s["started_at"]).total_seconds()))
+                            if s.get("started_at") and s.get("submitted_at") else None)} for pl, s in ranked]
+    return {"test": {"id": tid, "title": t["title"], "code": t["code"], "question_count": t["question_count"]},
+            "group": group["name"] if group else "", "ranking": rows, "n": n,
+            "avg": round(sum(s["percent"] for _, s in ranked) / n, 1) if n else None}
 
 
 @router.patch("/tests/{tid}")

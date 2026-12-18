@@ -202,14 +202,45 @@ def key_lines(test: dict, key: dict[str, list[str]]) -> list[str]:
     return [f"🔑 <b>To'g'ri javoblar</b>: {esc(test['title'])} · <code>#{test['code']}</code>", "", *qblock(rows, per=25, expandable=True)]
 
 
-def final_student_lines(test: dict, sub: dict, place: int, n: int, key: dict | None) -> list[str]:
+def short_name(name: str) -> str:
+    """Boshqa o'quvchilarning ismi xabarda qisqartiriladi: «Familiya I.»"""
+    p = (name or "").split()
+    return f"{p[0]} {p[1][0]}." if len(p) > 1 else (name or "Nomsiz")
+
+
+def ranking_block(ranked: list[tuple[int, dict]], me_id: int | None = None) -> list[str]:
+    """Guruh reytingi: birinchi 12 ta, o'zi (ajratilgan) va oxirgi 3 ta — xabar uzun bo'lib ketmasin."""
+    medals = {1: "🥇", 2: "🥈", 3: "🥉"}
+
+    def line(pl: int, s: dict) -> str:
+        me = me_id is not None and s["student_id"] == me_id
+        txt = f"{medals.get(pl, str(pl) + '.')} {'▶ ' if me else ''}{esc(short_name(s['student_name']))} — {fmt_num(s['percent'])}%"
+        return f"<b>{txt}</b>" if me else txt
+
+    rows = [line(pl, s) for pl, s in ranked]
+    if len(rows) > 16:
+        mine = next((r for r, (_, s) in zip(rows, ranked) if me_id is not None and s["student_id"] == me_id), None)
+        keep = rows[:12]
+        if mine and mine not in keep and mine not in rows[-3:]:
+            keep += ["…", mine]
+        rows = keep + ["…"] + rows[-3:]
+    return rows
+
+
+def final_student_lines(test: dict, sub: dict, place: int, n: int, key: dict | None,
+                        ranked: list[tuple[int, dict]] | None = None, group_name: str = "") -> list[str]:
+    """Test yakunlanganda o'quvchiga: eng yaxshi natijasi, o'rni, butun guruh reytingi (+ kalit bo'lsa to'g'ri javoblar)."""
+    avg = (sum(s["percent"] for _, s in ranked) / len(ranked)) if ranked else 0
+    tries = int(sub.get("attempts_used") or 1)
     lines = [
         "🏁 <b>Test yakunlandi!</b>",
-        "",
-        f"📝 {esc(test['title'])} (#{test['code']})",
-        f"🎯 Yakuniy ball: <b>{score_str(sub)}</b>",
-        f"🏆 O'rningiz: <b>{place}</b> / {n}",
+        f"<blockquote>📝 {esc(test['title'])} (#{test['code']})"
+        + (f"\n👥 {esc(group_name)} · {n} ta o'quvchi" if group_name else "") + "</blockquote>",
+        f"🎯 Eng yaxshi natijangiz: <b>{score_str(sub)}</b>" + (f" ({tries} urinish)" if tries > 1 else ""),
+        f"🏆 O'rningiz: <b>{place}</b> / {n}" + (f" · guruh o'rtachasi {avg:.1f}%" if ranked else ""),
     ]
+    if ranked:
+        lines += ["", "📊 <b>Guruh natijalari</b> <i>(har kimning eng yaxshi urinishi)</i>", *ranking_block(ranked, sub["student_id"])]
     if key is not None:
         qt = test["question_types"]
         wrong = set(sub["wrong"])

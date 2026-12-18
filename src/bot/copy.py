@@ -11,22 +11,6 @@ REG_PROMPT = ("👋 <b>Assalomu alaykum!</b>\n"
               "✍️ Boshlash uchun <b>Ism va familiyangizni</b> yozing\n"
               "<i>masalan: Ali Valiyev</i>")
 
-PARENT_REG_PROMPT = ("👋 <b>Assalomu alaykum!</b>\n"
-                     "Farzandingizning o'quv jarayonini kuzatish uchun ro'yxatdan o'tamiz.\n\n"
-                     "✍️ <b>Ism va familiyangizni</b> yozing\n<i>masalan: Karim Valiyev</i>")
-
-PARENT_HOWTO = (
-    "<b>Bu yerda nimalarni olasiz?</b>\n"
-    "<blockquote>"
-    "📚 Farzandingizga yangi uyga vazifa berilganda\n"
-    "⚠️ Vazifa muddatida bajarilmasa\n"
-    "✅ Farzandingiz test yechganda — ball va foiz\n"
-    "🏁 Test yakunlanganda — yakuniy ball va o'rin\n"
-    "👨‍🏫 Ustozning sizga yozgan xabarlari"
-    "</blockquote>\n"
-    "📱 <b>Farzandlarim</b> bo'limida natijalarini ilovada ko'rasiz. Qaysi xabarlar kerakligini ⚙️ Sozlamalarda tanlang."
-)
-
 NAME_INVALID = ("❗️ <b>Haqiqiy ism-familiyangizni</b> yozing: avval familiya, keyin ism.\n<i>masalan: Aliyev Vali</i>\n\n"
                 "Raqam, belgi, savol yoki gap yozmang. Ustozingiz sizni shu ism bilan taniydi va natijalaringiz shu nom bilan saqlanadi.")
 
@@ -76,9 +60,6 @@ def teacher_home(stats: dict) -> str:
 
 
 def help_text(role: str) -> str:
-    if role == "parent":
-        return ("ℹ️ <b>Yordam (ota-ona)</b>\n\n" + PARENT_HOWTO +
-                "\n\n🔒 <b>Maxfiylik:</b> siz faqat o'z farzandingiz ma'lumotini ko'rasiz; boshqa o'quvchilar ko'rinmaydi.")
     privacy = ("🔒 <b>Maxfiylik:</b> ismingiz va natijalaringiz faqat o'zingiz va ustozingizga ko'rinadi. "
                "Boshqa o'quvchilar ularni ko'rmaydi.")
     if not is_teacher(role):
@@ -105,10 +86,6 @@ def help_text(role: str) -> str:
         "<b>📊 Natijalar</b>\n"
         "<blockquote>Test kartasidagi tugmalar: reyting, xatolar, to'g'ri javoblar, muddat, ball, yakunlash. "
         "Guruh jurnali va Excel — 📱 Ilovada.</blockquote>\n"
-        "<b>👪 Ota-onalar</b>\n"
-        "<blockquote>O'quvchi profili (📱 Ilova → 🔍 O'quvchi qidirish) → <b>Ota-onalar</b>: havolani ota-onaga yuboring. "
-        "Ular vazifa, natija va muddat haqida xabar oladi; siz ularga to'g'ridan-to'g'ri yoza olasiz. "
-        "Test panelida — bajarmaganlarning ota-onalariga eslatma.</blockquote>\n"
         "🔔 O'quvchi yechganda darhol xabar keladi (⚙️ Sozlamalar)." + admin
     )
 
@@ -118,11 +95,8 @@ def fallback(role: str) -> str:
     if is_teacher(role):
         return base + ("Menyudan tanlang yoki test kalitini yozing: <code>Nom+abcd</code>.\n"
                        "JSON bo'lsa — to'g'ridan-to'g'ri yuboring. Yordam: /help")
-    if role == "parent":
-        return base + "Menyudan tanlang: <b>👪 Farzandlarim</b> yoki <b>⚙️ Sozlamalar</b>. Yordam: /help"
     return base + "Test kodini yuboring (<code>123456</code>) yoki javobni <code>123456*abcd</code> ko'rinishida.\nYordam: /help"
 
 
 PLACEHOLDER_STUDENT = "Test kodini yuboring yoki menyudan tanlang"
-PLACEHOLDER_PARENT = "Menyudan tanlang"
 PLACEHOLDER_TEACHER = "Menyudan tanlang yoki Nom+abcd yozing"
