@@ -1,7 +1,7 @@
 import { boot, getMe, go, route } from './core.js';
 import create from './pages/create.js';
 import dashboard from './pages/dashboard.js';
-import home from './pages/home.js';
+import home, { parentPage } from './pages/home.js';
 import importPage from './pages/import.js';
 import panel from './pages/panel.js';
 import results from './pages/results.js';
@@ -40,9 +40,10 @@ const adminOnly = (page) => async (view, ...args) => {
 };
 const parentOnly = (page) => async (view, ...args) => {
   const me = await getMe();
-  return me.role === 'parent' ? page(view, ...args) : home(view);
+  return me.role === 'parent' || me.children_count > 0 ? page(view, ...args) : home(view);
 };
 route('child', parentOnly(child), 'detail');
+route('children', parentOnly(parentPage), 'home');
 route('presult', parentOnly(presult), 'detail');
 route('users', adminOnly(users), 'list');
 route('user', adminOnly(userDetail), 'detail');

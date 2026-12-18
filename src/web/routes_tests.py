@@ -147,6 +147,7 @@ async def me(actor: Actor = Depends(current_actor)) -> dict:
     return {"id": actor.uid, "name": actor.user["full_name"], "role": actor.role, "is_teacher": actor.is_teacher,
             "notify": (actor.user.get("settings") or {}).get("notify", True),
             "bot_username": get_settings().bot_username,
+            "children_count": len(actor.user.get("children") or []),
             "ai_prompts": AI_PROMPTS if actor.is_teacher else None,
             "groups": [{"id": g["id"], "name": g["name"]} for g in groups.values() if not g.get("is_archived")]}
 
