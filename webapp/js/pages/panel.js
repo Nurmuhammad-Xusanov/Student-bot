@@ -5,13 +5,15 @@ import {
 import { OPTION_LABELS, attemptsRow, switchRow } from '../forms.js';
 import { animateRings, badge, icon, iconBox, medal, pctTone } from '../ui.js';
 
+const durFmt = (sec) => { const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), r = sec % 60; return h ? `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}` : `${m}:${String(r).padStart(2, '0')}`; };
+
 const TABS = [['rank', 'Reyting', 'trophy'], ['mist', 'Xatolar', 'target'], ['key', 'Kalit', 'key-round'], ['sus', 'Nazorat', 'triangle-alert'], ['set', 'Sozlamalar', 'settings']];
 const groupCode = (c) => String(c).replace(/^(\d{3})(\d{3})$/, '$1 $2');
 const tv = (p) => (pctTone(p) === 'muted' ? 'muted' : pctTone(p));
 
 export default async function panel(view, tid) {
   const [data, me] = await Promise.all([api('GET', `/tests/${tid}/results`), getMe()]);
-  const st = { tab: 'rank', open: null };
+  const st = { tab: 'rank' };
   const t = data.test;
   const qt = t.question_types;
   const byNum = Object.fromEntries((data.questions || []).map((q) => [q.num, q]));
@@ -63,48 +65,55 @@ export default async function panel(view, tid) {
     const buckets = [['81–100%', 81, 101, 'ok'], ['61–80%', 61, 81, 'accent'], ['41–60%', 41, 61, 'gold'], ['21–40%', 21, 41, 'warn'], ['0–20%', 0, 21, 'bad']]
       .map(([l, lo, hi, col]) => ({ l, col, c: rk.filter((r) => r.percent >= lo && r.percent < hi).length }));
     const mx = Math.max(1, ...buckets.map((b) => b.c));
+    const tm = rk.map((r) => r.duration_s).filter((x) => x !== null && x !== undefined);
+    const tAvg = tm.length ? Math.round(tm.reduce((x, y) => x + y, 0) / tm.length) : null;
+    const fastest = tm.length ? rk.find((r) => r.duration_s === Math.min(...tm)) : null;
+    const slowest = tm.length ? rk.find((r) => r.duration_s === Math.max(...tm)) : null;
+    const retakers = rk.filter((r) => r.attempts > 1).length;
     return `<div class="mb-3 grid grid-cols-2 gap-2.5">
         ${kpi('Eng yuqori ball', fmtNum(best.correct + (best.bonus || 0)), esc(best.name), 'ok')}
         ${kpi('Eng past ball', fmtNum(worst.correct + (worst.bonus || 0)), esc(worst.name), 'bad')}
         ${kpi("O'rtacha / mediana", `${fmtNum(scores.reduce((a, b) => a + b, 0) / n)} / ${fmtNum(median)}`, `${fmtNum(t.stats.avg)}% o'rtacha foiz`, 'gold')}
         ${kpi('60%+ / 100%', `${ge60} / ${full}`, `${Math.round((ge60 / n) * 100)}% qatnashchilar 60%+`, 'accent')}
+        ${kpi("⏱ O'rtacha vaqt", tAvg === null ? '—' : durFmt(tAvg), 'sarflangan vaqt', 'accent')}
+        ${kpi('Qayta urinish', `${retakers} ta`, '2 va undan ko\'p urinish', 'gold')}
+        ${kpi('Eng tez', fastest ? durFmt(fastest.duration_s) : '—', fastest ? esc(fastest.name) : '', 'ok')}
+        ${kpi('Eng uzoq', slowest ? durFmt(slowest.duration_s) : '—', slowest ? esc(slowest.name) : '', 'warn')}
       </div>
       <div class="card mb-3 p-4"><div class="mb-3 flex items-center gap-2 text-[15px] font-bold">${icon('chart-column', 18)} Natijalar taqsimoti</div>
         <div class="space-y-2.5">${buckets.map((b) => `<div class="flex items-center gap-3 text-sm">
           <span class="mono w-[4.2rem] shrink-0 text-xs font-semibold text-muted">${b.l}</span>
           <div class="bar flex-1"><i style="width:${(b.c / mx) * 100}%;background:rgb(var(--${b.col}))"></i></div>
-          <span class="mono w-[4.6rem] shrink-0 text-right text-[11px] text-muted">${b.c} ta (${Math.round((b.c / n) * 100)}%)</span></div>`).join('')}</div></div>`;
+          <span class="mono w-[4.6rem] shrink-0 text-right text-[11px] text-muted">${b.c} ta (${Math.round((b.c / n) * 100)}%)</span></div>`).join('')}</div></div>
+      <div class="card mb-3 p-4"><div class="mb-3 flex items-center gap-2 text-[15px] font-bold">${icon('trophy', 18)} Eng yaxshi uchlik</div>
+        <div class="space-y-3">${rk.slice(0, 3).map((r, i) => `<button class="flex w-full items-center gap-3 text-left" data-go="attempts/${t.id}/${r.student_id}">${medal(i + 1)}
+          <span class="min-w-0 flex-1"><span class="block truncate text-sm font-semibold">${esc(r.name)}</span>
+          <span class="mono block text-[11px] text-muted">${fmtNum(r.correct + (r.bonus || 0))}/${r.total} ball${r.duration_s !== null && r.duration_s !== undefined ? ' · ⏱ ' + durFmt(r.duration_s) : ''}</span></span>
+          <span class="mono text-lg font-bold text-${tv(r.percent)}">${fmtNum(r.percent)}%</span></button>`).join('')}</div></div>`;
   };
 
   const rankTab = () => {
     if (!data.ranking.length) return `<div class="card p-8 text-center text-sm text-muted">${icon('hourglass', 26)}<div class="mt-2">Hali hech kim yechmagan.</div></div>${unfinished()}${notSolved()}`;
-    return `${summary()}<div class="space-y-2.5">${data.ranking.map((r) => {
-      const open = st.open === r.sid, tone = tv(r.percent);
-      return `<div class="card overflow-hidden">
-        <button class="flex w-full items-center gap-3 p-3.5 text-left" data-a="toggle" data-sid="${r.sid}">
+    return `${summary()}
+      <div class="mb-2 mt-1 flex items-baseline justify-between"><div class="flex items-center gap-2 text-[15px] font-bold">${icon('list-ordered', 18)} Barcha natijalar</div>
+        <span class="text-xs text-muted">${data.ranking.length} ta · eng yaxshi urinish</span></div>
+      <div class="space-y-2.5">${data.ranking.map((r) => {
+      const tone = tv(r.percent);
+      const dur = r.duration_s !== null && r.duration_s !== undefined ? durFmt(r.duration_s) : null;
+      return `<button class="card flex w-full items-center gap-3 p-3.5 text-left" data-go="attempts/${t.id}/${r.student_id}">
           ${medal(r.place)}
           <span class="min-w-0 flex-1">
             <span class="flex items-center justify-between gap-2"><span class="truncate text-[15px] font-semibold">${esc(r.name)}</span><span class="mono text-sm font-bold text-${tone}">${fmtNum(r.percent)}%</span></span>
             <span class="bar mt-1.5 block"><i style="width:${r.percent}%;background:rgb(var(--${tone}))"></i></span>
-            <span class="mono mt-1 block text-[11px] text-muted">${fmtNum(r.correct + (r.bonus || 0))}/${r.total} · ${fmtDate(r.submitted_at)}${r.late ? ' · kechikkan' : ''}${r.away_count ? ` · 👀 ${r.away_count}× chiqdi` : ''}${r.bonus ? ` · ${r.bonus > 0 ? '+' : ''}${fmtNum(r.bonus)} bonus` : ''}</span>
+            <span class="mono mt-1.5 flex flex-wrap gap-x-2.5 gap-y-0.5 text-[11px] text-muted">
+              <span><b class="text-fg">${fmtNum(r.correct + (r.bonus || 0))}</b>/${r.total}</span>
+              ${dur ? `<span>⏱ <b class="${r.duration_s < 900 ? 'text-bad' : 'text-fg'}">${dur}</b></span>` : ''}
+              <span>${fmtDate(r.submitted_at)}</span>
+              ${r.attempts > 1 ? `<span class="text-accent">🔁 ${r.attempts} urinish</span>` : ''}
+              ${r.late ? '<span class="text-warn">kechikkan</span>' : ''}${r.away_count ? `<span>👀 ${r.away_count}×</span>` : ''}${r.bonus ? `<span>${r.bonus > 0 ? '+' : ''}${fmtNum(r.bonus)} bonus</span>` : ''}</span>
           </span>
-          <span class="text-muted ${open ? 'rotate-180' : ''}">${icon('chevron-down', 18)}</span>
-        </button>
-        ${open ? `<div class="space-y-3 border-t border-line p-3.5">
-          <div class="text-sm"><span class="text-muted">Xatolar:</span> ${r.wrong.length ? r.wrong.map((n) =>
-            `<span class="badge b-bad mono mb-1 mr-1 !text-[11px]">${n}: ${esc(given(n, r.answers[n]))}</span>`).join('') : `<span class="badge b-ok">${icon('trophy', 12)} yo'q</span>`}</div>
-          <div>
-            <div class="mb-1.5 text-xs font-medium text-muted">Ball qo'shish yoki ayirish</div>
-            <div class="flex items-center gap-2">
-              <div class="seg shrink-0" style="width:112px"><button type="button" class="on !text-2xl" data-a="sign" data-s="1" aria-label="Qo'shish">+</button><button type="button" class="!text-2xl" data-a="sign" data-s="-1" aria-label="Ayirish">−</button></div>
-              <input class="input mono" type="number" min="0" step="0.5" inputmode="decimal" placeholder="Ball" id="bonus-${r.sid}">
-              <button class="btn btn-ghost shrink-0" data-a="bonus" data-sid="${r.sid}">Saqlash</button>
-            </div>
-          </div>
-          ${r.bonus ? `<button class="btn btn-danger btn-sm w-full" data-a="unbonus" data-sid="${r.sid}">${icon('x', 16)} Bonusni olib tashlash (${r.bonus > 0 ? '+' : ''}${fmtNum(r.bonus)})</button>` : ''}
-          <button class="btn btn-ghost w-full" data-go="student/${r.student_id}/${t.id}">${icon('list-checks', 18)} Batafsil javoblari</button>
-        </div>` : ''}
-      </div>`;
+          <span class="text-muted">${icon('chevron-right', 18)}</span>
+        </button>`;
     }).join('')}</div>${unfinished()}${notSolved()}`;
   };
 
@@ -153,7 +162,6 @@ export default async function panel(view, tid) {
     : `<div class="card grid grid-cols-2 gap-x-7 px-4 py-2 sm:grid-cols-3">${Array.from({ length: t.question_count }, (_, i) => i + 1).map((n) =>
         `<div class="flex items-center justify-between border-b border-line py-2 text-sm"><span class="mono text-xs text-muted">${n}</span><b class="mono">${esc(keyStr(n))}</b></div>`).join('')}</div>`);
 
-  const durFmt = (sec) => { const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), r = sec % 60; return h ? `${h} soat ${m} daq` : m ? `${m} daq ${r} s` : `${r} s`; };
   const susTab = () => {
     const it = data.integrity || { pairs: [], fast: [], away: [] };
     const note = `<div class="card mb-3 flex items-start gap-3 p-3.5 text-[13px] leading-snug">${iconBox('info', 'sky', 18, '!w-9 !h-9 !rounded-xl')}
@@ -233,30 +241,6 @@ export default async function panel(view, tid) {
         try { await api('POST', `/tests/${t.id}/report`); haptic('success'); toast('PDF hisobot botga yuborildi', 'ok'); }
         catch (e) { haptic('error'); toast(e.message, 'bad'); }
         a.disabled = false; break;
-      }
-      case 'toggle': st.open = st.open === a.dataset.sid ? null : a.dataset.sid; render(); break;
-      case 'sign': {   // telefon raqam klaviaturasida minus yo'q — shuning uchun +/− tanlagich
-        a.parentElement.querySelectorAll('[data-a="sign"]').forEach((b) => b.classList.toggle('on', b === a));
-        break;
-      }
-      case 'bonus':
-      case 'unbonus': {
-        const r = data.ranking.find((x) => x.sid === a.dataset.sid);
-        let delta;
-        if (a.dataset.a === 'unbonus') {
-          delta = -(r.bonus || 0);
-        } else {
-          const typed = Number($(`#bonus-${CSS.escape(a.dataset.sid)}`, view).value);
-          const sign = Number(a.parentElement.querySelector('[data-a="sign"].on')?.dataset.s || 1);
-          delta = sign < 0 ? -Math.abs(typed) : typed;   // yozilgan minus ham qabul qilinadi
-        }
-        if (!delta) { toast('Ball miqdorini kiriting', 'bad'); return; }
-        try {
-          const { submission } = await api('POST', `/submissions/${a.dataset.sid}/bonus`, { delta });
-          Object.assign(r, { bonus: submission.bonus, percent: submission.percent });
-          haptic('success'); toast(`${r.name}: ${fmtNum(submission.percent)}%`, 'ok'); render();
-        } catch (err) { toast(err.message, 'bad'); }
-        break;
       }
       case 'title': await patch({ title: $('#s-title', view).value }, 'Nom saqlandi'); break;
       case 'deadline': {

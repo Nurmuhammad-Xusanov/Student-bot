@@ -120,7 +120,7 @@ async def announce_homework(bot: Bot, test: dict, group: dict | None) -> dict:
         sent += await send_safe(bot, uid, text, reply_markup=kb)
         await asyncio.sleep(BROADCAST_DELAY)
     try:   # ota-onalarga ham (sozlamasi ruxsat bersa)
-        await notify_children(bot, uids, "new", lambda sid, s: parents.t_new_homework(s.get("full_name") or "", test, group))
+        await notify_children(bot, uids, "new", lambda sid, s: parents.t_new_homework(s.get("full_name") or "", test, group), kb=kb)
     except Exception:  # noqa: BLE001
         log.exception("parent announce failed")
     return {"sent": sent, "total": len(uids)}

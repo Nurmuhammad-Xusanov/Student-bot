@@ -33,7 +33,8 @@ def student_warning(test: dict, group: dict, late_ok: bool) -> str:
         "⚠️ Bu haqda ustozingizga xabar berildi.",
     ]
     if late_ok:
-        lines += ["", "⏰ Ustoz kechikib topshirishga ruxsat bergan: <b>hoziroq bajaring</b>. Natija «kechikkan» deb belgilanadi."]
+        lines += ["", "⏰ Ustoz kechikib topshirishga ruxsat bergan: <b>hoziroq bajaring</b>. Natija «kechikkan» deb belgilanadi.",
+                  f"🔑 Tugma ochilmasa, kodni botga yuboring: <code>{test['code']}</code>"]
     else:
         lines += ["", "Vazifalarni muddatida topshirish — sizning mas'uliyatingiz. "
                       "Keyingi safar bunday holat takrorlanmasin!"]

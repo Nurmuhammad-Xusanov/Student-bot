@@ -262,7 +262,8 @@ async def start_test(code: Annotated[int, Path(ge=1, le=999_999_999)], actor: Ac
         raise HTTPException(400, access.reason)
     # joriy (tugamagan) «Boshlash» davom etadi; vaqti tugagani sarflangan hisoblanadi va keyingi raqam bilan yangi taymer beriladi
     no = int(cur["no"]) if cur and not expired else consumed + 1
-    attempt = await repo.start_attempt(t["id"], actor.uid, time_limit_min(t), no)
+    lapsed = {"no": int(cur["no"]), "started_at": cur["started_at"]} if cur and expired else None
+    attempt = await repo.start_attempt(t["id"], actor.uid, time_limit_min(t), no, lapsed)
     content = await repo.get_content(t["id"], t.get("content_parts", 0))
     return {"attempt": _attempt_out(attempt), "questions": content}
 
@@ -337,7 +338,10 @@ async def test_results(tid: str, actor: Actor = Depends(teacher_actor)) -> dict:
                 "correct": s["correct"], "total": s["total"], "bonus": s.get("bonus", 0), "percent": s["percent"],
                 "wrong": s["wrong"], "answers": s["answers"], "late": s.get("is_late", False),
                 "submitted_at": s["submitted_at"], "away_count": int(s.get("away_count") or 0),
-                "away_s": int(s.get("away_s") or 0)} for p, s in rank(subs)]
+                "away_s": int(s.get("away_s") or 0),
+                "duration_s": (max(0, int((s["submitted_at"] - s["started_at"]).total_seconds()))
+                               if s.get("started_at") and s.get("submitted_at") else None),
+                "attempts": int(s.get("attempts_used", 1))} for p, s in rank(subs)]
     not_solved = []
     if group:
         solved = {s["student_id"] for s in subs}
@@ -354,6 +358,46 @@ async def test_results(tid: str, actor: Actor = Depends(teacher_actor)) -> dict:
             "ranking": ranking, "not_solved": not_solved, "unfinished": unfinished, "key": key, "questions": content,
             "integrity": analyze(t, subs),
             "question_stats": [{"num": q, "wrong": miss[q], "total": len(subs)} for q in range(1, total + 1)]}
+
+
+@router.get("/tests/{tid}/students/{sid}/attempts")
+async def student_attempts(tid: str, sid: Annotated[int, Path(ge=1, le=10**13)], actor: Actor = Depends(teacher_actor)) -> dict:
+    """Bitta o'quvchining shu testdagi BARCHA urinishlari: topshirilganlar, vaqti tugagan va davom etayotgani."""
+    t = await _managed_test(tid, actor)
+    sub, attempt, user = await asyncio.gather(repo.get_submission(repo.submission_id(tid, sid)),
+                                              repo.get_attempt(tid, sid), repo.get_user(sid))
+    if not sub and not attempt:
+        raise HTTPException(404, "Bu o'quvchi testni boshlamagan.")
+    used = int(sub.get("attempts_used", 1)) if sub else 0
+    rows: list[dict] = []
+    best_at = sub["submitted_at"] if sub else None
+    for h in (sub.get("history") or [{"no": 1, "percent": sub["percent"], "correct": sub["correct"], "total": sub["total"],
+                                       "submitted_at": sub["submitted_at"], "duration_s": None}]) if sub else []:
+        h = dict(h)
+        is_best = bool(sub) and h.get("submitted_at") == best_at
+        if is_best and h.get("wrong") is None:   # eski yozuvlarda javoblar faqat eng yaxshi urinishda saqlangan
+            h.update(answers=sub.get("answers"), wrong=sub.get("wrong"), away_count=int(sub.get("away_count") or 0),
+                     away_s=int(sub.get("away_s") or 0), late=bool(sub.get("is_late")), source=sub.get("source"),
+                     started_at=h.get("started_at") or sub.get("started_at"))
+            if h.get("duration_s") is None and sub.get("started_at") and sub.get("submitted_at"):
+                h["duration_s"] = max(0, int((sub["submitted_at"] - sub["started_at"]).total_seconds()))
+        rows.append({**h, "state": "done", "best": is_best,
+                     "score": round(h["correct"] + (sub.get("bonus") or 0 if is_best else 0), 2)})
+    if len(rows) > 1 and not any(r["best"] for r in rows):
+        max(rows, key=lambda r: r["percent"])["best"] = True
+    for lp in (attempt or {}).get("lapsed") or []:
+        rows.append({"no": int(lp["no"]), "state": "lapsed", "started_at": lp["started_at"]})
+    if attempt and int(attempt.get("no", 1)) > used:
+        rows.append({"no": int(attempt["no"]), "started_at": attempt["started_at"],
+                     "state": "lapsed" if attempt_state(None, {**attempt, "no": 1})[2] else "running"})
+    rows.sort(key=lambda r: r["no"])
+    return {"test": {"id": tid, "title": t["title"], "code": t["code"], "question_count": t["question_count"],
+                     "max_attempts": max_attempts_of(t), "question_types": t["question_types"]},
+            "student": {"id": sid, "name": (sub or {}).get("student_name") or (user or {}).get("full_name") or "Nomsiz",
+                        "username": (user or {}).get("tg_username")},
+            "sid": repo.submission_id(tid, sid) if sub else None,
+            "bonus": (sub or {}).get("bonus", 0), "percent": (sub or {}).get("percent"),
+            "attempts": rows}
 
 
 @router.post("/tests/{tid}/report")
