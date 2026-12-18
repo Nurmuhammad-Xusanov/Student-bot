@@ -23,7 +23,8 @@ def _deps(dep, acc=None):
     return acc
 
 
-SELF_AUTH = {"/api/webhook": 403, "/api/set-webhook": 403, "/api/cron/close-expired": 401}  # o'z maxfiy kaliti bor
+SELF_AUTH = {"/api/webhook": 403, "/api/set-webhook": 403, "/api/cron/close-expired": 401,   # o'z maxfiy kaliti bor
+             "/api/mcp/{token}": {"POST": 404, "GET": 405}}   # Claude havolasi: noto'g'ri kalit — 404
 PUBLIC = {"/api/health", "/api/warm"}  # ochiq: javobda hech qanday ma'lumot yo'q; /warm Firestore'ga 60 s da 1 marta tegadi
 
 
@@ -55,8 +56,12 @@ def test_all_routes_reject_unauthenticated():
         url = re.sub(r"\{[^}]+\}", "1", r.path)
         for method in r.methods - {"HEAD", "OPTIONS"}:
             limits.UNAUTH.local._buckets.clear(); limits.HEAVY.local._buckets.clear(); limits.GENERAL.local._buckets.clear()
+            from src.web import routes_mcp
+            routes_mcp.FAIL.local._buckets.clear()
             resp = c.request(method, url, json={}, headers={"X-Telegram-Init-Data": "", "X-Telegram-Bot-Api-Secret-Token": "x"})
             want = SELF_AUTH.get(r.path, 401)
+            if isinstance(want, dict):
+                want = want[method]
             assert resp.status_code == want, f"{method} {r.path} → {resp.status_code}, {want} kutilgan edi"
 
 

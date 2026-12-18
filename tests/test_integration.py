@@ -686,6 +686,47 @@ def test_students_list_for_teacher(env, api):
     assert api("GET", "/api/students", STUDENT).status_code == 403
 
 
+def test_mcp_claude_connector(env, api):
+    """Claude (MCP): ustoz havolasi bilan test yaratadi va guruhga yuboradi; begona/noto'g'ri havola — 404."""
+    from fastapi.testclient import TestClient
+    from src.db import repo
+    from src.main import app
+    _, _, s = env
+    run = asyncio.run
+    c = TestClient(app)
+    token = run(repo.set_mcp_token(ADMIN, True))
+    url = f"/api/mcp/{token}"
+    rpc = lambda method, params=None, i=1: c.post(url, json={"jsonrpc": "2.0", "id": i, "method": method, "params": params or {}})  # noqa: E731
+    assert c.post("/api/mcp/" + "x" * 30, json={}).status_code == 404 and c.get(url).status_code == 405
+    ini = rpc("initialize", {"protocolVersion": "2025-06-18"}).json()["result"]
+    assert ini["protocolVersion"] == "2025-06-18" and "tools" in ini["capabilities"]
+    assert c.post(url, json={"jsonrpc": "2.0", "method": "notifications/initialized"}).status_code == 202
+    names = [t["name"] for t in rpc("tools/list").json()["result"]["tools"]]
+    assert names == ["list_groups", "create_test", "list_tests", "get_results"]
+    g = run(repo.create_group(ADMIN, "Claude guruhi"))
+    register(env, 7401, "Claude O'quvchi"); run(repo.add_member(g["id"], 7401, "Claude O'quvchi"))
+    assert "Claude guruhi" in rpc("tools/call", {"name": "list_groups"}).json()["result"]["content"][0]["text"]
+    q = [{"type": "choice", "text": "$2+2$ nechaga teng?", "options": {"A": "3", "B": "4"}, "answer": "B"},
+         {"type": "open", "text": "$3 \\times 3$", "answer": ["9"]}]
+    s.clear()
+    r = rpc("tools/call", {"name": "create_test", "arguments": {"title": "Claude testi", "group": "claude guruhi", "questions": q,
+                                                                "deadline": "01.01.2099 18:00", "max_attempts": 2}}).json()["result"]
+    assert not r["isError"] and "kod" in r["content"][0]["text"] and "1/1" in r["content"][0]["text"]
+    assert "Claude testi" in s.alltext(7401) and "Kod:" in s.alltext(7401)           # o'quvchiga Telegram xabari bordi
+    bad = rpc("tools/call", {"name": "create_test", "arguments": {"title": "X", "group": "Yo'q guruh", "questions": q}}).json()["result"]
+    assert bad["isError"] and "topilmadi" in bad["content"][0]["text"]
+    bad2 = rpc("tools/call", {"name": "create_test", "arguments": {"title": "X", "questions": [{"type": "choice", "text": "a"}]}}).json()["result"]
+    assert bad2["isError"]
+    code = int(__import__("re").search(r"kod (\d+)", r["content"][0]["text"]).group(1))
+    assert "Claude testi" in rpc("tools/call", {"name": "list_tests"}).json()["result"]["content"][0]["text"]
+    assert "Yechmaganlar" in rpc("tools/call", {"name": "get_results", "arguments": {"code": code}}).json()["result"]["content"][0]["text"]
+    # oddiy o'quvchi havolasi ishlamaydi; yangi havola eskisini bekor qiladi
+    stu_tok = run(repo.set_mcp_token(7401, True))
+    assert c.post(f"/api/mcp/{stu_tok}", json={"jsonrpc": "2.0", "id": 1, "method": "ping"}).status_code == 404
+    run(repo.set_mcp_token(ADMIN, True))
+    assert c.post(url, json={"jsonrpc": "2.0", "id": 1, "method": "ping"}).status_code == 404
+
+
 def test_ai_prompts(env, api):
     from src.core.test_draft import AI_PROMPTS
     p = api("GET", "/api/me", ADMIN).json()["ai_prompts"]
