@@ -271,6 +271,16 @@ export function pageHeader(title, subtitle = '', right = '') {
     ${subtitle ? `<div class="mt-0.5 truncate text-sm text-muted">${subtitle}</div>` : ''}</div>${right}</header>`;
 }
 
+/** Ustoz sahifalari uchun Ibratli bordo sarlavhasi (orqaga tugmasi, sarlavha, logo). */
+export function heroHeader(title, subtitle = '', right = '') {
+  const backBtn = !inTelegram && stack.length > 1
+    ? `<button class="ib-back" data-action="back" aria-label="Orqaga">${icon('arrow-left', 20)}</button>` : '';
+  return `<header class="ib-hero ib-hero-sm"><div class="flex items-center gap-3">${backBtn}
+    <div class="min-w-0 flex-1"><h1 class="truncate text-[21px] font-bold leading-tight">${title}</h1>
+    ${subtitle ? `<div class="mt-0.5 truncate text-[13px] opacity-80">${subtitle}</div>` : ''}</div>${right}
+    <img src="img/ibratli.webp" alt="" class="h-10 w-10 shrink-0 rounded-xl ring-1 ring-white/25" width="40" height="40"></div></header>`;
+}
+
 export function boot(onReady) {
   if (tg) {
     tg.ready();

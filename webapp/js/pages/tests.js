@@ -1,22 +1,22 @@
 // Testlarim
-import { $$, api, esc, fmtDate, fmtNum, pageHeader } from '../core.js';
+import { $$, api, esc, fmtDate, fmtNum, heroHeader } from '../core.js';
 import { badge, emptyState, icon, iconBox, pctTone } from '../ui.js';
 
-export default async function tests(view) {
+export default async function tests(view, startFilter = 'all') {
   const { tests: list } = await api('GET', '/tests/mine');
-  let filter = 'all';
-  const newBtn = `<button class="btn btn-primary btn-sm shrink-0" data-go="create">${icon('plus', 18)} Yangi</button>`;
+  let filter = ['active', 'finished'].includes(startFilter) ? startFilter : 'all';
+  const newBtn = `<button class="ib-hbtn shrink-0" data-go="import">${icon('wand-sparkles', 16)} Test tuzish</button>`;
   if (!list.length) {
-    view.innerHTML = pageHeader('Testlarim', '', newBtn) + emptyState({
-      art: 'tests', title: "Hali test yo'q", text: "Birinchi testingizni tuzing: qo'lda belgilang yoki AI tayyorlagan JSON'ni yuklang.",
-      cta: `<button class="btn btn-primary" data-go="create">${icon('zap', 18)} Test tuzish</button><button class="btn btn-ghost" data-go="import">${icon('sparkles', 18)} JSON import</button>`,
+    view.innerHTML = heroHeader('Testlarim', '', '') + emptyState({
+      art: 'tests', title: "Hali test yo'q", text: "Birinchi testingizni tuzing.",
+      cta: `<button class="btn btn-primary" data-go="import">${icon('wand-sparkles', 18)} Test tuzish</button>`,
     });
     return;
   }
   const render = () => {
     const shown = list.filter((t) => filter === 'all' || t.status === filter);
     const count = (k) => (k === 'all' ? list.length : list.filter((t) => t.status === k).length);
-    view.innerHTML = pageHeader('Testlarim', `${list.length} ta test`, newBtn) + `
+    view.innerHTML = heroHeader('Testlarim', `${list.length} ta test`, newBtn) + `
       <div class="seg mb-4">${[['all', 'Hammasi'], ['active', 'Faol'], ['finished', 'Yakunlangan']].map(([k, l]) =>
         `<button class="${filter === k ? 'on' : ''}" data-f="${k}">${l} <span class="mono text-[11px] opacity-60">${count(k)}</span></button>`).join('')}</div>
       ${shown.length ? `<div class="space-y-2.5">${shown.map((t) => {

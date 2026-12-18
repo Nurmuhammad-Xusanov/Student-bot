@@ -108,8 +108,9 @@ async function studentHome(view, me) {
 async function teacherHome(view, me) {
   const sk = '<span class="skel inline-block h-6 w-9 rounded-lg align-middle"></span>';
   const [label] = ROLE[me.role] || ROLE.teacher;
-  const stat = (id, text, tone, ic, extra = '') => `<div class="ib-stat ${extra}"><span class="ib-ic ${tone}">${icon(ic, 22)}</span>
-    <div><div class="mono text-[22px] font-bold leading-tight tabular-nums" id="${id}">${sk}</div><div class="text-[12.5px] text-muted">${text}</div></div></div>`;
+  const stat = (id, text, tone, ic, to, extra = '') => `<button class="ib-stat tap text-left ${extra}" data-go="${to}"><span class="ib-ic ${tone}">${icon(ic, 22)}</span>
+    <span class="min-w-0 flex-1"><span class="mono block text-[22px] font-bold leading-tight tabular-nums" id="${id}">${sk}</span><span class="block text-[12.5px] text-muted">${text}</span></span>
+    <span class="text-muted">${icon('chevron-right', 18)}</span></button>`;
   const li = (to, ic, title, sub, id = '') => `<button class="ib-li tap" data-go="${to}"><span class="ib-nb">${icon(ic, 22)}</span>
     <span class="min-w-0 flex-1 text-left"><span class="block text-[15.5px] font-bold">${title}</span><span class="block truncate text-[12.5px] text-muted" ${id ? `id="${id}"` : ''}>${sub}</span></span>
     <span class="text-muted">${icon('chevron-right', 20)}</span></button>`;
@@ -122,9 +123,9 @@ async function teacherHome(view, me) {
     <div class="mx-auto max-w-[440px]">
       <button class="ib-cta tap" data-go="import"><span class="text-[18px] font-bold">Test tuzish</span>${icon('wand-sparkles', 26)}</button>
       <div class="mb-3 grid grid-cols-2 gap-3">
-        ${stat('st-active', 'Faol testlar', 'ib-ic-ok', 'clipboard-list')}
-        ${stat('st-students', "O'quvchilar", 'ib-ic-vio', 'users-round')}
-        ${stat('st-groups', 'Guruhlar', 'ib-ic-gold', 'school', 'col-span-2')}
+        ${stat('st-active', 'Faol testlar', 'ib-ic-ok', 'clipboard-list', 'tests/active')}
+        ${stat('st-students', "O'quvchilar", 'ib-ic-vio', 'users-round', 'students')}
+        ${stat('st-groups', 'Guruhlar', 'ib-ic-gold', 'school', 'dashboard', 'col-span-2')}
       </div>
       <div class="mb-2.5 mt-5 text-[17px] font-bold">Boshqaruv</div>
       ${li('dashboard', 'chart-column', 'Guruh jurnali', 'Uyga vazifalar jadvali')}

@@ -1,5 +1,5 @@
 // Guruh jurnali: ikki rejim — Kartalar (telefon uchun) va Jadval (to'liq matritsa) + eksport.
-import { $, api, confirmDialog, esc, fmtDate, fmtNum, go, haptic, pageHeader, pctClass, toast } from '../core.js';
+import { $, api, confirmDialog, esc, fmtDate, fmtNum, go, haptic, heroHeader, pctClass, toast } from '../core.js';
 import { avatar, emptyState, icon, iconBox, pctTone } from '../ui.js';
 
 const SORTS = [['name', 'Ism'], ['avg', "O'rtacha %"], ['missing', 'Bajarilmagan']];
@@ -96,7 +96,7 @@ export default async function dashboard(view, gid) {
     const avgs = m.students.map((s) => s.avg).filter((x) => x !== null);
     const avg = avgs.length ? avgs.reduce((a, b) => a + b, 0) / avgs.length : null;
     const stat = (v, l, cls = '') => `<div class="text-center"><div class="mono text-[22px] font-bold leading-none ${cls}">${v}</div><div class="mt-1.5 text-[11px] font-medium text-muted">${l}</div></div>`;
-    view.innerHTML = pageHeader('Guruh jurnali', 'Natijalar va uyga vazifalar') + `
+    view.innerHTML = heroHeader('Guruh jurnali', 'Natijalar va uyga vazifalar') + `
       <div class="tabs mb-3">${groups.map((g) => `<button class="tab ${g.id === group.id ? 'on' : ''}" data-g="${g.id}">${icon('school', 16)}${esc(g.name)}</button>`).join('')}
         <button class="tab" data-a="new">${icon('plus', 16)} Guruh</button></div>
       ${newOpen ? `<form class="card mb-3 flex gap-2 p-3" id="ng"><input class="input" id="ng-name" maxlength="60" placeholder="Yangi guruh nomi"><button class="btn btn-primary shrink-0">Yaratish</button></form>` : ''}
@@ -174,7 +174,7 @@ async function createGroup(raw) {
 }
 
 function noGroups(view) {
-  view.innerHTML = pageHeader('Guruh jurnali') + emptyState({
+  view.innerHTML = heroHeader('Guruh jurnali') + emptyState({
     art: 'group', title: "Hali guruh yo'q", text: "Guruh yarating va taklif havolasini o'quvchilarga yuboring.",
     cta: `<form id="ng" class="flex w-full max-w-sm gap-2"><input class="input" id="ng-name" maxlength="60" placeholder="11-A Matematika"><button class="btn btn-primary shrink-0">Yaratish</button></form>`,
   });

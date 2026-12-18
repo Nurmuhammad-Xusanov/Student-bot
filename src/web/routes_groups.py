@@ -46,6 +46,17 @@ async def list_groups(actor: Actor = Depends(teacher_actor)) -> dict:
                         "invite_link": s.bot_link(f"grp_{g['invite_code']}")} for g in groups]}
 
 
+@router.get("/students")
+async def list_students(actor: Actor = Depends(teacher_actor)) -> dict:
+    """Ustozning barcha guruhlaridagi o'quvchilar (bir o'quvchi bir necha guruhda bo'lsa — bir marta)."""
+    out: dict[int, dict] = {}
+    for g in await repo.list_owner_groups(actor.uid):
+        for uid_s, m in (g.get("members") or {}).items():
+            e = out.setdefault(int(uid_s), {"id": int(uid_s), "name": m.get("name") or "Nomsiz", "groups": []})
+            e["groups"].append(g["name"])
+    return {"students": sorted(out.values(), key=lambda s: s["name"].lower())}
+
+
 @router.post("/groups")
 async def create_group(body: GroupCreate, actor: Actor = Depends(teacher_actor)) -> dict:
     name = " ".join(body.name.split())

@@ -287,3 +287,10 @@ html.exam-on body { background: radial-gradient(900px 380px at 50% -120px, #6a0b
 .ibnav button { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 72px; font-size: 10.5px; font-weight: 600; color: rgb(var(--muted)); }
 .ibnav button.on { color: #c2303c; } :root[data-theme="light"] .ibnav button.on { color: #8a1018; }
 body.has-tabbar #app { padding-bottom: 7rem; }
+
+/* ichki sahifalar uchun ixcham bordo sarlavha, jurnal jadvali sarlavhasi */
+.ib-hero-sm { padding: .9rem 1rem 1.1rem; margin-bottom: 1rem; }
+.ib-back { width: 40px; height: 40px; border-radius: 13px; display: grid; place-items: center; flex: none; background: rgba(255,255,255,.14); color: #fff; }
+.ib-hbtn { display: inline-flex; align-items: center; gap: .35rem; padding: .5rem .8rem; border-radius: 12px; font-size: .8rem; font-weight: 700; background: #e6b93a; color: #3a0306; }
+.matrix thead th, .matrix thead .sticky-col { background: #4d0409; color: #fff; border-color: rgba(255,255,255,.1); }
+.matrix thead .text-muted { color: rgba(255,255,255,.7); } .matrix thead .text-accent { color: #e6b93a; }
