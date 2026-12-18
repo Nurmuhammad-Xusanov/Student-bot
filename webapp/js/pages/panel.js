@@ -1,6 +1,6 @@
 // Test boshqaruv paneli: kod bloki, reyting (medal + progress), xatolar tahlili (eng qiyin 3 savol), kalit, sozlamalar, yakunlash.
 import {
-  $, api, confirmDialog, esc, fmtDate, fmtNum, getMe, haptic, isoToLocal, localToIso, pageHeader, renderMath, shareLink, toast,
+  $, api, confirmDialog, esc, fmtDate, fmtNum, getMe, haptic, isoToLocal, localToIso, heroHeader, renderMath, shareLink, toast,
 } from '../core.js';
 import { OPTION_LABELS, attemptsRow, switchRow } from '../forms.js';
 import { animateRings, badge, icon, iconBox, medal, pctTone } from '../ui.js';
@@ -200,7 +200,7 @@ export default async function panel(view, tid) {
 
   const render = () => {
     const y = window.scrollY;
-    view.innerHTML = pageHeader(esc(t.title), 'Test boshqaruv paneli') + header() + `
+    view.innerHTML = heroHeader(esc(t.title), 'Test boshqaruv paneli') + header() + `
       <div class="tabs mb-4">${TABS.map(([k, l, ic]) => `<button class="tab ${st.tab === k ? 'on' : ''}" data-tab="${k}">${icon(ic, 16)}${l}${k === 'sus' && data.integrity?.flagged ? ` <span class="badge b-warn !px-1.5 !py-0 !text-[10px]">${data.integrity.flagged}</span>` : ''}</button>`).join('')}</div>
       <div id="tab" class="page-in">${{ rank: rankTab, mist: mistTab, key: keyTab, sus: susTab, set: setTab }[st.tab]()}</div>
       ${footer()}`;

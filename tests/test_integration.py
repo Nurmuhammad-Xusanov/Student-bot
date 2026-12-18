@@ -674,6 +674,18 @@ def test_expired_start_consumes_one_attempt(env, api):
     assert api("GET", f"/api/tests/{tid}/students/{uid}/attempts", STUDENT).status_code in (403, 404)
 
 
+def test_students_list_for_teacher(env, api):
+    from src.db import repo
+    run = asyncio.run
+    g1, g2 = run(repo.create_group(ADMIN, "Royxat A")), run(repo.create_group(ADMIN, "Royxat B"))
+    for gid in (g1["id"], g2["id"]):
+        register(env, 7301, "Qaytalanuvchi"); run(repo.add_member(gid, 7301, "Qaytalanuvchi"))
+    r = api("GET", "/api/students", ADMIN).json()["students"]
+    me = [x for x in r if x["id"] == 7301]
+    assert len(me) == 1 and sorted(me[0]["groups"]) == ["Royxat A", "Royxat B"]
+    assert api("GET", "/api/students", STUDENT).status_code == 403
+
+
 def test_ai_prompts(env, api):
     from src.core.test_draft import AI_PROMPTS
     p = api("GET", "/api/me", ADMIN).json()["ai_prompts"]
