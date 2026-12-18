@@ -61,9 +61,40 @@ def t_missed(child: str, test: dict, group: dict, late_ok: bool) -> str:
             f"👥 {esc(group['name'])}\n🕒 Muddat: {fmt_dt(test.get('deadline'))}</blockquote>\n{tail}")
 
 
-def t_final(child: str, test: dict, sub: dict, place: int, n: int) -> str:
-    return (f"🏁 <b>Test yakunlandi</b>\n<blockquote>👤 {esc(child)}\n📝 {esc(test['title'])}\n"
-            f"🎯 Yakuniy ball: <b>{score_str(sub)}</b>\n🏆 O'rni: <b>{place}</b> / {n}</blockquote>")
+def short_name(name: str) -> str:
+    """Boshqa bolalarning ismi xabarda qisqartiriladi: «Familiya I.»"""
+    p = (name or "").split()
+    return f"{p[0]} {p[1][0]}." if len(p) > 1 else (name or "Nomsiz")
+
+
+def t_final(child: str, test: dict, sub: dict | None, place: int | None, n: int, ranked: list[tuple[int, dict]],
+            group_name: str = "", child_id: int | None = None) -> str:
+    """Test yakunlanganda ota-onaga: farzandining ENG YAXSHI natijasi + butun guruh reytingi (taqqoslash uchun).
+    `sub` None bo'lsa — farzandi testni yechmagan."""
+    avg = sum(s["percent"] for _, s in ranked) / n if n else 0
+    if sub:
+        head = (f"👤 <b>{esc(child)}</b>\n🎯 Eng yaxshi natijasi: <b>{score_str(sub)}</b>"
+                + (f" ({int(sub.get('attempts_used') or 1)} urinish)" if int(sub.get('attempts_used') or 1) > 1 else "")
+                + f"\n🏆 O'rni: <b>{place}</b> / {n} · guruh o'rtachasi {avg:.1f}%")
+    else:
+        head = f"👤 <b>{esc(child)}</b>\n❌ Bu testni yechmagan · guruh o'rtachasi {avg:.1f}%"
+    medals = {1: "🥇", 2: "🥈", 3: "🥉"}
+
+    def line(i: int, pl: int, s: dict) -> str:
+        me = bool(sub) and s["student_id"] == child_id
+        txt = f"{medals.get(pl, str(pl) + '.')} {'▶ ' if me else ''}{esc(short_name(s['student_name']))} — {s['percent']:g}%"
+        return f"<b>{txt}</b>" if me else txt
+
+    rows = [line(i, pl, s) for i, (pl, s) in enumerate(ranked)]
+    if len(rows) > 16:   # xabar uzun bo'lmasin: boshidagi 12 ta, farzandi, oxirgi 3 ta
+        mine = next((r for r, (_, s) in zip(rows, ranked) if sub and s["student_id"] == child_id), None)
+        keep = rows[:12]
+        if mine and mine not in keep and mine not in rows[-3:]:
+            keep += ["…", mine]
+        rows = keep + ["…"] + rows[-3:]
+    return (f"🏁 <b>Test yakunlandi</b>\n<blockquote>📝 {esc(test['title'])}"
+            + (f"\n👥 {esc(group_name)} · {n} ta o'quvchi" if group_name else "") + f"</blockquote>\n{head}\n\n"
+            f"📊 <b>Guruh natijalari</b> <i>(har kimning eng yaxshi urinishi)</i>\n" + "\n".join(rows))
 
 
 def t_from_teacher(teacher: str, child: str, text: str) -> str:

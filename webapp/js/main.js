@@ -12,6 +12,7 @@ import tests from './pages/tests.js';
 import users, { userDetail } from './pages/users.js';
 import child from './pages/parent.js';
 import attempts from './pages/attempts.js';
+import presult from './pages/presult.js';
 
 // Ustoz sahifalari: o'quvchi ochsa — bosh sahifa (backend baribir 403 qaytaradi)
 const teacherOnly = (page) => async (view, ...args) => {
@@ -42,6 +43,7 @@ const parentOnly = (page) => async (view, ...args) => {
   return me.role === 'parent' ? page(view, ...args) : home(view);
 };
 route('child', parentOnly(child), 'detail');
+route('presult', parentOnly(presult), 'detail');
 route('users', adminOnly(users), 'list');
 route('user', adminOnly(userDetail), 'detail');
 
