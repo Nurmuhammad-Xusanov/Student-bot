@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from src.bot.loader import bot_session
 from src.config import get_settings
 from src.core.export import to_csv, to_xlsx
+from src.core.names import name_problem, normalize
 from src.db import repo
 from src.services import matrix as mx
 from src.services import parents as par
@@ -24,6 +25,13 @@ PMSG = DistributedLimiter("pmsg", capacity=30, per_seconds=3600)   # ustozning o
 
 class GroupCreate(BaseModel):
     name: str
+
+
+class NameBody(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+
+
+NAME_HELP = "Haqiqiy ism-familiya yozing: avval familiya, keyin ism (masalan: Aliyev Vali). Raqam, belgi yoki gap mumkin emas."
 
 
 class ParentMessage(BaseModel):
@@ -143,6 +151,47 @@ def _parents_payload(st: dict, parents: dict, code: str) -> dict:
     return {"link": par.link_for(code), "max": par.MAX_PARENTS,
             "parents": [{"id": pid, "name": p.get("full_name") or "", "username": p.get("tg_username")}
                         for pid, p in parents.items()]}
+
+
+async def _notify_renamed(uid: int, old: str, new: str, teacher: str) -> None:
+    try:
+        from src.services.messaging import send_safe
+        async with bot_session() as bot:
+            await send_safe(bot, uid, f"✏️ Ustoz <b>{teacher}</b> ismingizni to'g'rilab qo'ydi:\n<s>{old}</s> → <b>{new}</b>")
+    except Exception:  # noqa: BLE001 — xabar ketmasa ham ism o'zgargan
+        pass
+
+
+@router.put("/students/{sid}/name")
+async def rename_student(sid: int, body: NameBody, actor: Actor = Depends(teacher_actor)) -> dict:
+    """Ustoz o'z o'quvchisining noto'g'ri yozilgan ismini to'g'rilaydi."""
+    from html import escape as esc
+    st = await _visible(sid, actor)
+    name = normalize(body.name)
+    if name_problem(name):
+        raise HTTPException(422, NAME_HELP)
+    old = st.get("full_name") or ""
+    if name != old:
+        await repo.rename_student_everywhere(sid, name, st.get("group_ids") or [])
+        await _notify_renamed(sid, esc(old), esc(name), esc(actor.user.get("full_name") or "Ustoz"))
+    return {"name": name}
+
+
+@router.put("/students/{sid}/parents/{pid}/name")
+async def rename_parent(sid: int, pid: int, body: NameBody, actor: Actor = Depends(teacher_actor)) -> dict:
+    """Ustoz o'z o'quvchisiga biriktirilgan ota-onaning ismini to'g'rilaydi."""
+    from html import escape as esc
+    st = await _visible(sid, actor)
+    if pid not in [int(x) for x in (st.get("parent_ids") or [])]:
+        raise HTTPException(404, "Bu ota-ona biriktirilmagan.")
+    name = normalize(body.name)
+    if name_problem(name):
+        raise HTTPException(422, NAME_HELP)
+    p = await repo.get_user(pid)
+    if p and (p.get("full_name") or "") != name:
+        await repo.rename_plain_user(pid, name)
+        await _notify_renamed(pid, esc(p.get("full_name") or ""), esc(name), esc(actor.user.get("full_name") or "Ustoz"))
+    return {"name": name}
 
 
 @router.get("/students/{sid}/parents")

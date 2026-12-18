@@ -124,6 +124,29 @@ def rename_user(uid: int, full_name: str, group_ids: list[str]) -> None:
     batch.commit()
 
 
+@aio
+def rename_student_everywhere(uid: int, full_name: str, group_ids: list[str]) -> None:
+    """Ustoz o'quvchi ismini to'g'rilaganda: profil, guruh a'zolari va avvalgi natijalardagi ism ham yangilanadi."""
+    name = " ".join(full_name.split())
+    batch = db().batch()
+    batch.update(db().collection(USERS).document(str(uid)), name_fields(name))
+    for gid in group_ids:
+        batch.update(db().collection(GROUPS).document(gid), {f"{_member_path(uid)}.name": name})
+    batch.commit()
+    subs = list(db().collection(SUBS).where(filter=_where("student_id", "==", uid)).stream())
+    for i in range(0, len(subs), 400):
+        b = db().batch()
+        for s in subs[i:i + 400]:
+            b.update(s.reference, {"student_name": name})
+        b.commit()
+    bump()
+
+
+@aio
+def rename_plain_user(uid: int, full_name: str) -> None:
+    db().collection(USERS).document(str(uid)).update(name_fields(full_name))
+
+
 def teacher_until(days: int | None) -> datetime | None:
     """Ustozlik tugash vaqti: days=None → umrbod."""
     return now() + timedelta(days=days) if days else None
