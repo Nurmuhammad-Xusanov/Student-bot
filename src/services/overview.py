@@ -42,3 +42,36 @@ async def teacher_stats(uid: int) -> dict:
         "active_tests": sum(1 for t in tests if t["status"] == "active"),
         "total_tests": len(tests),
     }
+
+
+async def children_info(parent_id: int) -> list[dict]:
+    """Ota-onaning farzandlari: ism, o'rtacha %, bajarilmagan va kutilayotgan vazifalar soni."""
+    from src.services import matrix as mx
+    from src.services.roles import SUPER_ADMIN
+    parent = await repo.get_user(parent_id)
+    kids = await repo.get_users((parent or {}).get("children") or [])
+    out = []
+    for sid, kid in sorted(kids.items(), key=lambda kv: (kv[1].get("full_name") or "")):
+        try:
+            p = await mx.student_profile(parent_id, SUPER_ADMIN, sid)   # ota-ona o'z farzandi uchun to'liq ko'rinish
+        except Exception:  # noqa: BLE001
+            continue
+        st = p["stats"]
+        out.append({"id": sid, "name": kid.get("full_name") or "", "groups": [g["name"] for g in p["student"]["groups"]],
+                    "avg": st["avg"], "solved": st["solved"], "missing": st["homework_missing"],
+                    "pending": st["homework_pending"]})
+    return out
+
+
+async def parent_summary(parent_id: int) -> str:
+    from html import escape as esc
+    kids = await children_info(parent_id)
+    if not kids:
+        return "👪 Hozircha farzand biriktirilmagan."
+    lines = ["👪 <b>Farzandlarim</b>", ""]
+    for k in kids:
+        avg = "—" if k["avg"] is None else f"{k['avg']:g}%"
+        warn = f" · ⚠️ bajarilmagan: <b>{k['missing']}</b>" if k["missing"] else ""
+        lines.append(f"👤 <b>{esc(k['name'])}</b>\n<blockquote>📊 O'rtacha: {avg} · yechgan: {k['solved']}\n"
+                     f"⏳ Kutilayotgan vazifa: {k['pending']}{warn}</blockquote>")
+    return "\n".join(lines)

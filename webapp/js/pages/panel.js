@@ -124,7 +124,9 @@ export default async function panel(view, tid) {
 
   const notSolved = () => (data.not_solved.length ? `<div class="card mt-3 border-bad/30 p-4">
       <div class="mb-2.5 flex items-center gap-2 text-sm font-bold text-bad">${icon('circle-x', 18)} Bajarilmagan (${data.not_solved.length})</div>
-      <div class="flex flex-wrap gap-1.5">${data.not_solved.map((n) => `<span class="badge b-bad !text-xs">${esc(n)}</span>`).join('')}</div></div>` : '');
+      <div class="flex flex-wrap gap-1.5">${data.not_solved.map((n) => `<span class="badge b-bad !text-xs">${esc(n)}</span>`).join('')}</div>
+      <div class="mt-3 border-t border-line pt-3"><input class="input" id="pnote" maxlength="500" placeholder="Ota-onalarga izoh (ixtiyoriy)">
+        <button class="btn btn-ghost btn-sm mt-2 w-full" data-a="pping">${icon('send', 16)}<span>Ota-onalarga eslatma yuborish</span></button></div></div>` : '');
 
   const mistTab = () => {
     if (!data.ranking.length) return `<div class="card p-8 text-center text-sm text-muted">${icon('hourglass', 26)}<div class="mt-2">Hali hech kim yechmagan.</div></div>`;
@@ -193,7 +195,7 @@ export default async function panel(view, tid) {
     const bc = t.broadcast;
     if (t.status === 'active') return `<button class="btn btn-danger mt-6 w-full" data-a="finish">${icon('flag', 18)} Testni yakunlash</button>`;
     if (bc?.status === 'partial') return `<button class="btn btn-primary mt-6 w-full" data-a="resume">${icon('send', 18)} Qolganlarga yuborish (${bc.cursor}/${bc.total})</button>`;
-    return `${t.group_name ? `<button class="btn btn-ghost mt-6 w-full" data-a="resend">${icon('send', 18)} Natijalarni o'quvchilarga qayta yuborish</button>` : ''}
+    return `${t.group_name ? `<button class="btn btn-ghost mt-6 w-full" data-a="pfinal">${icon('users-round', 18)} Ota-onalarga natijalarni yuborish</button><button class="btn btn-ghost mt-2 w-full" data-a="resend">${icon('send', 18)} Natijalarni o'quvchilarga qayta yuborish</button>` : ''}
       <div class="mt-4 flex items-center justify-center gap-2 text-center text-sm text-muted">${icon('lock', 16)} Test yakunlangan, natijalar o'quvchilarga yuborilgan.</div>`;
   };
 
@@ -227,10 +229,25 @@ export default async function panel(view, tid) {
     if (!a) return;
     switch (a.dataset.a) {
       case 'share': shareLink(link, `${t.title} — test kodi: ${t.code}`); break;
+      case 'pping': {
+        a.disabled = true;
+        try {
+          const r = await api('POST', `/tests/${t.id}/notify-parents`, { note: ($('#pnote', view)?.value || '').trim() });
+          haptic('success'); toast(r.with_parents ? `Ota-onalarga yuborildi: ${r.sent} ta xabar` + (r.no_parents ? ` · ${r.no_parents} ta o'quvchiga ota-ona biriktirilmagan` : '') : "Bajarmaganlarga ota-ona biriktirilmagan", r.sent ? 'ok' : 'bad');
+        } catch (err) { haptic('error'); toast(err.message, 'bad'); }
+        a.disabled = false; break;
+      }
       case 'resend': {
         if (!await confirmDialog("Natijalar va guruh reytingi shu testni yechgan o'quvchilarga qayta yuborilsinmi?")) return;
         a.disabled = true;
         try { const r = await api('POST', `/tests/${t.id}/resend-results`); haptic('success'); toast(`O'quvchilarga yuborildi: ${r.sent} ta xabar`, 'ok'); }
+        catch (err) { haptic('error'); toast(err.message, 'bad'); }
+        a.disabled = false; break;
+      }
+      case 'pfinal': {
+        if (!await confirmDialog("Natijalar va guruh reytingi shu guruh o'quvchilarining ota-onalariga yuborilsinmi?")) return;
+        a.disabled = true;
+        try { const r = await api('POST', `/tests/${t.id}/notify-parents-final`); haptic('success'); toast(r.sent ? `Ota-onalarga yuborildi: ${r.sent} ta xabar` : "Ulangan ota-ona topilmadi (ota-onalar havolasini yuboring)", r.sent ? 'ok' : 'bad'); }
         catch (err) { haptic('error'); toast(err.message, 'bad'); }
         a.disabled = false; break;
       }
