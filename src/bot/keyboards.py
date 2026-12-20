@@ -20,7 +20,6 @@ BTN_JOURNAL = "📊 Guruh jurnali"
 BTN_SEARCH = "🔍 O'quvchi qidirish"
 BTN_ADMIN = "🛡 Admin panel"
 BTN_HELP = "ℹ️ Yordam"
-BTN_CHILDREN = "👪 Farzandlarim"
 
 
 class GroupCb(CallbackData, prefix="g"):
@@ -45,31 +44,22 @@ class AdminCb(CallbackData, prefix="a"):
     days: int = 0  # ustozlik muddati; 0 → umrbod
 
 
-class PgCb(CallbackData, prefix="pg"):
-    """Ota-ona guruh havolasi orqali farzandini tanlaydi: s=0 — sahifa almashtirish."""
-    g: str
-    s: int = 0
-    p: int = 0
-
-
 class SetCb(CallbackData, prefix="s"):
     action: str
 
 
 def main_menu(role: str) -> ReplyKeyboardMarkup:
-    from src.bot.copy import PLACEHOLDER_PARENT, PLACEHOLDER_STUDENT, PLACEHOLDER_TEACHER
+    from src.bot.copy import PLACEHOLDER_STUDENT, PLACEHOLDER_TEACHER
     rows: list[list[str]]
     if is_teacher(role):
         rows = [[BTN_CREATE, BTN_IMPORT], [BTN_GROUPS, BTN_TESTS], [BTN_JOURNAL, BTN_SEARCH],
                 [BTN_SOLVE, BTN_SETTINGS, BTN_HELP]]
         if role == SUPER_ADMIN:
             rows.append([BTN_ADMIN])
-    elif role == "parent":
-        rows = [[BTN_CHILDREN, BTN_SOLVE], [BTN_SETTINGS, BTN_HELP]]
     else:
         rows = [[BTN_SOLVE, BTN_RESULTS], [BTN_SETTINGS, BTN_HELP]]
     return ReplyKeyboardMarkup(keyboard=[[KeyboardButton(text=t) for t in r] for r in rows], resize_keyboard=True,
-                               input_field_placeholder=PLACEHOLDER_TEACHER if is_teacher(role) else PLACEHOLDER_PARENT if role == "parent" else PLACEHOLDER_STUDENT)
+                               input_field_placeholder=PLACEHOLDER_TEACHER if is_teacher(role) else PLACEHOLDER_STUDENT)
 
 
 def webapp_button(text: str, route: str = "") -> InlineKeyboardButton:
@@ -114,4 +104,4 @@ def test_panel_kb(test: dict) -> InlineKeyboardMarkup:
 
 
 MENU_BUTTONS = {BTN_SOLVE, BTN_RESULTS, BTN_SETTINGS, BTN_CREATE, BTN_IMPORT, BTN_GROUPS, BTN_TESTS, BTN_JOURNAL,
-                BTN_SEARCH, BTN_ADMIN, BTN_HELP, BTN_CHILDREN}
+                BTN_SEARCH, BTN_ADMIN, BTN_HELP}

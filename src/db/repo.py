@@ -101,7 +101,7 @@ def get_users(uids: Iterable[int]) -> dict[int, dict]:
 @aio
 def register_user(uid: int, full_name: str, username: str | None, signup: str | None = None) -> dict:
     """Ism saqlaydi. Hujjat oldindan bor bo'lsa (masalan /admin qo'shgan "stub") — rolini saqlab qoladi.
-    signup: 'student' | 'parent' — qaysi yo'l bilan ro'yxatdan o'tgan (bir marta yoziladi)."""
+    signup: ro'yxatdan o'tish yo'li (bir marta yoziladi; endi har doim 'student')."""
     ref = db().collection(USERS).document(str(uid))
     snap = ref.get()
     data = {**name_fields(full_name), "tg_id": uid, "tg_username": username, "last_seen_at": now()}
@@ -125,6 +125,27 @@ def rename_user(uid: int, full_name: str, group_ids: list[str]) -> None:
 
 
 @aio
+def set_mcp_token(uid: int, enable: bool = True) -> str | None:
+    """Claude (MCP) ulanishi uchun maxfiy kalit: bazada faqat xesh. Yangisi eskisini bekor qiladi; enable=False — o'chiradi."""
+    import hashlib
+    import secrets
+    ref = db().collection(USERS).document(str(uid))
+    if not enable:
+        ref.update({"mcp_hash": None})
+        return None
+    token = secrets.token_urlsafe(32)
+    ref.update({"mcp_hash": hashlib.sha256(token.encode()).hexdigest(), "mcp_created": now()})
+    return token
+
+
+@aio
+def get_user_by_mcp_hash(h: str) -> dict | None:
+    for s in db().collection(USERS).where(filter=_where("mcp_hash", "==", h)).limit(1).stream():
+        return _d(s)
+    return None
+
+
+@aio
 def rename_student_everywhere(uid: int, full_name: str, group_ids: list[str]) -> None:
     """Ustoz o'quvchi ismini to'g'rilaganda: profil, guruh a'zolari va avvalgi natijalardagi ism ham yangilanadi."""
     name = " ".join(full_name.split())
@@ -140,11 +161,6 @@ def rename_student_everywhere(uid: int, full_name: str, group_ids: list[str]) ->
             b.update(s.reference, {"student_name": name})
         b.commit()
     bump()
-
-
-@aio
-def rename_plain_user(uid: int, full_name: str) -> None:
-    db().collection(USERS).document(str(uid)).update(name_fields(full_name))
 
 
 def teacher_until(days: int | None) -> datetime | None:
@@ -624,37 +640,6 @@ def list_member_submissions(owner_id: int, member_ids: list[int]) -> list[dict]:
 
 
 @aio
-def list_group_finished_tests(gids: Iterable[str]) -> list[dict]:
-    """Guruhlardagi YAKUNLANGAN testlar (eng yangisi birinchi). Faqat tenglik filtrlari — qo'shimcha indeks shart emas."""
-    out = []
-    for gid in set(g for g in gids if g):
-        q = (db().collection(TESTS).where(filter=_where("group_id", "==", gid))
-             .where(filter=_where("status", "==", "finished")))
-        out.extend(_d(s) for s in q.stream())
-    return sorted(out, key=lambda t: t.get("finished_at") or t.get("created_at"), reverse=True)
-
-
-@aio
-def ensure_group_parent_code(gid: str, force: bool = False) -> str:
-    """Guruh uchun ota-onalar havolasi kodi (ota-ona havolani bosib, ro'yxatdan farzandini tanlaydi)."""
-    ref = db().collection(GROUPS).document(gid)
-    code = (ref.get().to_dict() or {}).get("parent_code")
-    if code and not force:
-        return code
-    code = _rand(10)
-    ref.update({"parent_code": code})
-    return code
-
-
-@aio
-def get_group_by_parent_code(code: str) -> dict | None:
-    for s in db().collection(GROUPS).where(filter=_where("parent_code", "==", code)).limit(1).stream():
-        g = _d(s)
-        return None if g.get("is_archived") else g
-    return None
-
-
-@aio
 def list_test_attempts(tid: str) -> list[dict]:
     """Testni boshlagan barcha o'quvchilarning «Boshlash» yozuvlari (topshirmaganlar ham)."""
     return [{**s.to_dict(), "student_id": int(s.id)} for s in db().collection(TESTS).document(tid).collection("attempts").stream()]
@@ -752,89 +737,3 @@ def list_all_users(limit: int = 5000) -> list[dict]:
 
 
 
-# ───────────────────────────── ota-onalar ─────────────────────────────
-
-@aio
-def ensure_parent_code(uid: int, force: bool = False) -> str:
-    """O'quvchining ota-ona havolasi kodi (bo'lmasa yaratadi; force — yangilaydi, eski havola ishlamaydi)."""
-    ref = db().collection(USERS).document(str(uid))
-    snap = ref.get()
-    code = (snap.to_dict() or {}).get("parent_code")
-    if code and not force:
-        return code
-    code = _rand(10)
-    ref.update({"parent_code": code})
-    return code
-
-
-@aio
-def set_mcp_token(uid: int, enable: bool = True) -> str | None:
-    """Claude (MCP) ulanishi uchun maxfiy kalit: bazada faqat xesh. Yangisi eskisini bekor qiladi; enable=False — o'chiradi."""
-    import hashlib
-    import secrets
-    ref = db().collection(USERS).document(str(uid))
-    if not enable:
-        ref.update({"mcp_hash": None})
-        return None
-    token = secrets.token_urlsafe(32)
-    ref.update({"mcp_hash": hashlib.sha256(token.encode()).hexdigest(), "mcp_created": now()})
-    return token
-
-
-@aio
-def get_user_by_mcp_hash(h: str) -> dict | None:
-    for s in db().collection(USERS).where(filter=_where("mcp_hash", "==", h)).limit(1).stream():
-        return _d(s)
-    return None
-
-
-@aio
-def get_user_by_parent_code(code: str) -> dict | None:
-    for s in db().collection(USERS).where(filter=_where("parent_code", "==", code)).limit(1).stream():
-        return _d(s)
-    return None
-
-
-@aio
-def link_parent(student_id: int, parent_id: int, max_parents: int = 4) -> str:
-    """'ok' | 'already' | 'full'. Ikkala hujjat bir tranzaksiyada yangilanadi."""
-    client = db()
-    s_ref = client.collection(USERS).document(str(student_id))
-    p_ref = client.collection(USERS).document(str(parent_id))
-
-    @transactional
-    def run(tx) -> str:
-        s = s_ref.get(transaction=tx).to_dict() or {}
-        pids = [int(x) for x in (s.get("parent_ids") or [])]
-        if parent_id in pids:
-            return "already"
-        if len(pids) >= max_parents:
-            return "full"
-        tx.update(s_ref, {"parent_ids": ArrayUnion([parent_id])})
-        tx.update(p_ref, {"children": ArrayUnion([student_id])})
-        return "ok"
-
-    return run(client.transaction())
-
-
-@aio
-def unlink_parent(student_id: int, parent_id: int) -> None:
-    client = db()
-    batch = client.batch()
-    batch.update(client.collection(USERS).document(str(student_id)), {"parent_ids": ArrayRemove([parent_id])})
-    batch.update(client.collection(USERS).document(str(parent_id)), {"children": ArrayRemove([student_id])})
-    batch.commit()
-
-
-@aio
-def is_student_account(uid: int, user: dict) -> bool:
-    """O'quvchi sifatida kirgan akkaunt (ota-ona bo'la olmaydi). Eski akkauntlarda `signup` belgisi yo'q —
-    guruhga qo'shilgan yoki natijasi bor bo'lsa, o'quvchi hisoblanadi."""
-    su = user.get("signup")
-    if su == "student":
-        return True
-    if user.get("group_ids"):
-        return True
-    if su == "parent":
-        return False
-    return any(True for _ in db().collection(SUBS).where(filter=_where("student_id", "==", uid)).limit(1).stream())

@@ -144,15 +144,4 @@ async def _notify(bot: Bot, test: dict, sub: dict, uid: int, user: dict | None =
         )
         if teacher and (teacher.get("settings") or {}).get("notify", True):
             jobs.append(send_safe(bot, test["owner_id"], texts.teacher_notify(test, sub, group)))
-    if (user or {}).get("parent_ids"):
-        jobs.append(_notify_parents(bot, test, sub, uid, user))
     await asyncio.gather(*jobs)
-
-
-async def _notify_parents(bot: Bot, test: dict, sub: dict, uid: int, user: dict) -> None:
-    try:
-        from src.services import parents
-        await parents.notify_children(bot, [uid], "result", lambda sid, s: parents.t_result(sub["student_name"], test, sub))
-    except Exception:  # noqa: BLE001 — ota-onaga xabar yetmasa ham natija saqlangan
-        import logging
-        logging.getLogger(__name__).exception("parent result notify failed")
