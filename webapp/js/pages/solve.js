@@ -1,6 +1,6 @@
 // Testni yechish: savol matni bilan (KaTeX) yoki faqat javob varaqasi. Yopishqoq savollar navigatori, jonli taymer, natija halqasi.
 import {
-  $, $$, ApiError, LETTERS, api, confirmDialog, esc, fmtDate, fmtNum, go, haptic, hideMainButton, mainButton, onLeave, pageHeader,
+  $, $$, ApiError, LETTERS, api, confirmDialog, esc, fmtDate, fmtNum, getMe, go, haptic, hideMainButton, mainButton, onLeave, pageHeader,
   renderMath, toast, updateMainButton,
 } from '../core.js';
 import { animateRings, badge, confetti, countdown, emptyState, icon, iconBox, ring } from '../ui.js';
@@ -306,37 +306,49 @@ function showResult(view, test, sub, already, review, questions, retake) {
   const unanswered = wrong ? wrong.filter((n) => !sub.answers[n]).length : 0;
   const byNum = Object.fromEntries((questions || []).map((q) => [q.num, q]));
 
-  view.innerHTML = pageHeader(esc(test.title), `Kod: <span class="mono">${test.code}</span>`) + `
-    <div class="card px-5 pb-6 pt-7 text-center">
-      <div class="${already ? '' : 'pop'} mx-auto mb-3 grid h-11 w-11 place-items-center rounded-full ${already ? 'bg-fg/5 text-muted' : 'bg-ok/15 text-ok'}">${icon(already ? 'clipboard-check' : 'check', 24)}</div>
-      <div class="text-[17px] font-bold tracking-tight">${already ? 'Siz bu testni yechgansiz' : 'Javobingiz qabul qilindi!'}</div>
-      <div class="mb-5 mt-0.5 text-xs text-muted">${fmtDate(sub.submitted_at)}</div>
-      ${ring(sub.percent, { sub: `<span class="mono text-base font-bold text-fg">${score}</span><span class="mono"> / ${total}</span>` })}
-      <div class="mt-5 flex flex-wrap items-center justify-center gap-2">
-        ${wrong ? `${badge(`${total - wrong.length} to'g'ri`, 'ok', 'check')}${badge(`${wrong.length - unanswered} xato`, 'bad', 'x')}${unanswered ? badge(`${unanswered} javobsiz`, 'muted', 'circle-help') : ''}` : ''}
+  examOn(view);
+  const mmss = (sec) => `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
+  const pct = sub.percent;
+  const level = pct >= 86 ? "A'lo" : pct >= 71 ? 'Yaxshi' : pct >= 56 ? 'Qoniqarli' : 'Qoniqarsiz';
+  const okCount = wrong ? total - wrong.length : Math.round((pct / 100) * total);
+  view.innerHTML = examHead(test, `${already ? 'Siz bu testni yechgansiz' : 'Javobingiz qabul qilindi'} · kod <span class="mono">${test.code}</span>`) + `
+    <section class="ex-card ex-result">
+      <h2 class="ex-res-title">Natija</h2>
+      <p class="ex-res-who"><span id="resWho"></span>${sub.duration_s != null ? `sarflangan vaqt: ${mmss(sub.duration_s)}` : fmtDate(sub.submitted_at)}</p>
+      ${ring(pct, { size: 196, stroke: 14, sub: '<span class="ex-res-lbl">O\'ZLASHTIRISH</span>' })}
+      <span class="ex-level">${level}</span>
+      ${wrong ? `<div class="ex-stats">
+        <div class="ex-stat ok"><b>${okCount}</b><span>to'g'ri javob</span></div>
+        <div class="ex-stat bad"><b>${wrong.length}</b><span>xato javob</span></div></div>` : ''}
+      <p class="ex-res-ball">To'plangan ball: <b>${score} / ${total}</b></p>
+      <div class="flex flex-wrap items-center justify-center gap-2">
         ${sub.bonus ? badge(`${sub.bonus > 0 ? '+' : ''}${fmtNum(sub.bonus)} bonus`, 'accent', 'sparkles') : ''}
         ${sub.late ? badge('Kechikkan', 'warn', 'alarm-clock') : ''}
         ${retake && retake.max > 1 ? badge(`Urinish ${retake.used}/${retake.max}`, 'accent', 'repeat') : ''}
+        ${unanswered ? badge(`${unanswered} javobsiz`, 'muted', 'circle-help') : ''}
       </div>
-    </div>
-    ${retake?.allowed ? `<div class="card mt-3 p-4"><div class="mb-1 text-[15px] font-bold">Natijadan qoniqmadingizmi?</div>
-      <div class="mb-3 text-xs text-muted">Yana <b class="text-fg">${retake.max - retake.used} ta</b> urinish bor. Eng yaxshi natijangiz hisobga olinadi${sub.best_percent !== undefined && retake.used > 1 ? ` (hozirgi eng yaxshi: ${fmtNum(sub.best_percent)}%)` : ''}.</div>
-      <button class="btn btn-primary w-full" id="retake">${icon('repeat', 18)} Qayta urinish</button></div>` : ''}
+      ${wrong && wrong.length ? `<div class="ex-wrongs"><div>Xato qilingan savollar:</div><div>${wrong.map((n) => `<b>${n}</b>`).join('')}</div></div>`
+        : wrong ? '<div class="ex-wrongs ex-allok">Barcha savollar to\'g\'ri yechilgan!</div>' : ''}
+    </section>
+    ${retake?.allowed ? `<section class="ex-card mt-3"><div class="ex-h2 !text-[17px]">Natijadan qoniqmadingizmi?</div>
+      <p class="ex-note !mb-3 !mt-1">Yana <b>${retake.max - retake.used} ta</b> urinish bor. Eng yaxshi natijangiz hisobga olinadi${sub.best_percent !== undefined && retake.used > 1 ? ` (hozirgi eng yaxshi: ${fmtNum(sub.best_percent)}%)` : ''}.</p>
+      <button class="ex-btn w-full" id="retake">${icon('repeat', 18)} Qayta urinish</button></section>` : ''}
 
-    ${wrong ? `<div class="card mt-3 p-4">
+    ${wrong ? `<section class="ex-card mt-3">
       <div class="mb-3 flex items-center justify-between"><div class="flex items-center gap-2 text-[15px] font-bold">${icon('layout-grid', 18)} Savollar xaritasi</div>
         <span class="text-xs text-muted">bosing — tahlil</span></div>
       <div class="qmap" id="qmap">${Array.from({ length: total }, (_, i) => i + 1).map((n) =>
         `<button class="qcell ${wrongSet.has(n) ? (sub.answers[n] ? 'bad' : 'na') : 'ok'}" data-n="${n}">${n}</button>`).join('')}</div>
       <div id="qdetail" class="mt-3"></div>
-    </div>` : `<div class="card mt-3 flex items-start gap-3 p-4 text-sm text-muted">${icon('eye', 18)}<span>Ustoz xatolarni ko'rsatishni o'chirgan. To'g'ri javoblar test yakunlangandan keyin ochiladi.</span></div>`}
+    </section>` : `<div class="ex-card mt-3 flex items-start gap-3 text-sm">${icon('eye', 18)}<span class="ex-note !m-0">Ustoz xatolarni ko'rsatishni o'chirgan. To'g'ri javoblar test yakunlangandan keyin ochiladi.</span></div>`}
 
-    ${review ? `<button class="btn btn-primary mt-3 w-full" data-go="review/${test.id}">${icon('list-checks', 18)} To'g'ri javoblar va xatolarim</button>`
-      : `<div class="mt-3 flex items-start gap-2.5 rounded-2xl bg-fg/[.04] p-3.5 text-xs leading-relaxed text-muted">${icon('lock', 16)}<span>To'g'ri javoblar ustoz testni yakunlagandan keyin «Natijalarim» bo'limida ko'rinadi.</span></div>`}
+    ${review ? `<button class="ex-btn mt-3 w-full" data-go="review/${test.id}">${icon('list-checks', 18)} To'g'ri javoblar va xatolarim</button>`
+      : `<div class="ex-note mt-3 flex items-start gap-2.5">${icon('lock', 16)}<span>To'g'ri javoblar ustoz testni yakunlagandan keyin «Natijalarim» bo'limida ko'rinadi.</span></div>`}
     <div class="mt-3 grid grid-cols-2 gap-3">
-      <button class="btn btn-ghost" data-go="results">${icon('chart-column', 18)} Natijalarim</button>
-      <button class="btn btn-ghost" data-go="">${icon('house', 18)} Bosh sahifa</button>
+      <button class="ex-btn ex-ghost" data-go="results">${icon('chart-column', 18)} Natijalarim</button>
+      <button class="ex-btn ex-ghost" data-go="">${icon('house', 18)} Bosh sahifa</button>
     </div>`;
+  getMe().then((me) => { const w = view.querySelector('#resWho'); if (w && me?.name) w.textContent = `${me.name.toUpperCase()} · `; }).catch(() => {});
 
   animateRings(view);
   $('#retake', view)?.addEventListener('click', () => { startScreen(view, test, { late: false }, retake); window.scrollTo(0, 0); });

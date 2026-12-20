@@ -216,9 +216,9 @@ html.guard-hide #app { visibility: hidden; }
 
 /* ═══════════ Imtihon ko'rinishi (test yechish): bordo sahifa, logo, oltin taymer, bitta savol ═══════════
    Mavzudan qat'i nazar har doim bordo; suv belgisi yo'q. */
-html.exam-on { --bg: 58 3 6; --card: 86 10 15; --card2: 101 18 24; --fg: 247 236 224; --muted: 217 191 174; --accent: 143 212 58; --onaccent: 31 58 5;
+html.exam-on, :root[data-theme="light"].exam-on { --bg: 58 3 6; --card: 86 10 15; --card2: 101 18 24; --fg: 247 236 224; --muted: 217 191 174; --accent: 143 212 58; --onaccent: 31 58 5; --ok: 143 212 58; --bad: 255 138 92; --warn: 255 179 107; --gold: 230 185 58;
   --line: rgba(255, 255, 255, .14); --line-strong: rgba(255, 255, 255, .24); --line-top: rgba(255, 255, 255, .14); color-scheme: dark; }
-html.exam-on body { background: radial-gradient(900px 380px at 50% -120px, #6a0b12, rgb(58 3 6) 70%) no-repeat rgb(58 3 6); }
+html.exam-on body, :root[data-theme="light"].exam-on body { background: radial-gradient(900px 380px at 50% -120px, #6a0b12, rgb(58 3 6) 70%) no-repeat rgb(58 3 6); }
 .exam { --gold: 230 185 58; --gold2: 244 211 107; font-family: 'Plus Jakarta Sans', -apple-system, Roboto, sans-serif; }
 .exam .ex-top { display: flex; align-items: center; gap: 1rem; padding: .25rem 0 1.1rem; }
 .exam .ex-top img { width: 72px; height: 72px; border-radius: 16px; flex: none; box-shadow: 0 0 0 1px rgba(255, 255, 255, .16), 0 10px 26px -10px rgba(0, 0, 0, .7); }
@@ -300,3 +300,21 @@ body.has-tabbar #app { padding-bottom: 7rem; }
 .mk-toggle.on { background: rgb(var(--accent)); border-color: rgb(var(--accent)); color: rgb(var(--onaccent)); }
 .exam .mk-toggle { background: rgba(255,255,255,.06); border-color: rgba(255,255,255,.28); color: rgb(var(--fg)); }
 .exam .mk-toggle.on { background: rgb(var(--gold)); border-color: rgb(var(--gold)); color: #3a0306; }
+
+/* Natija ekrani (yuborilgach): bordo panel, oltin sarlavha, yashil halqa — har ikkala mavzuda bir xil */
+.exam .ex-result { text-align: center; display: grid; gap: .9rem; justify-items: center; }
+.exam .ex-res-title { margin: 0; font-family: Georgia, 'Times New Roman', serif; font-size: 1.7rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: rgb(var(--gold2)); }
+.exam .ex-res-who { margin: -.4rem 0 0; font-size: .85rem; color: rgb(var(--muted)); letter-spacing: .02em; }
+.exam .ex-res-lbl { font-size: .72rem; letter-spacing: .14em; color: rgb(var(--muted)); font-weight: 600; }
+.exam .ring-track { stroke: rgb(var(--card2)); }
+.exam .ex-level { display: inline-block; padding: .4rem 1.1rem; border-radius: 999px; font-weight: 800; background: rgb(var(--gold)); color: #3a0306; }
+.exam .ex-stats { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: .7rem; }
+.exam .ex-stat { background: rgb(58 3 6); border-radius: 14px; padding: .85rem .5rem; }
+.exam .ex-stat b { display: block; font: 800 1.9rem 'JetBrains Mono', monospace; }
+.exam .ex-stat span { font-size: .78rem; color: rgb(var(--muted)); }
+.exam .ex-stat.ok b { color: rgb(var(--ok)); } .exam .ex-stat.bad b { color: rgb(var(--bad)); }
+.exam .ex-res-ball { margin: 0; font-size: .9rem; color: rgb(var(--muted)); } .exam .ex-res-ball b { color: rgb(var(--fg)); }
+.exam .ex-wrongs { width: 100%; color: rgb(var(--fg)); font-size: 1rem; }
+.exam .ex-wrongs b { display: inline-block; min-width: 34px; padding: 3px 8px; margin: 3px; border-radius: 9px; background: #7a1a1a; color: #ffd7cf; border: 1px solid #c0392b; font-variant-numeric: tabular-nums; }
+.exam .ex-allok { color: rgb(var(--ok)); font-weight: 700; }
+.exam .badge { border: 1px solid rgba(255,255,255,.15); }

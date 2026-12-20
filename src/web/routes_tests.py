@@ -271,6 +271,8 @@ def _own_submission(t: dict, sub: dict) -> dict:
     mx = max_attempts_of(t)
     return {"correct": sub["correct"], "total": sub["total"], "bonus": sub.get("bonus", 0),
             "percent": sub["percent"], "late": sub.get("is_late", False), "submitted_at": sub["submitted_at"],
+            "duration_s": (max(0, int((sub["submitted_at"] - sub["started_at"]).total_seconds()))
+                           if sub.get("started_at") and sub.get("submitted_at") else None),
             "answers": sub["answers"], "wrong": sub["wrong"] if t.get("show_mistakes") else None,
             "attempt_no": sub.get("attempt_no", sub.get("attempts_used", 1)), "max_attempts": mx,
             "best_percent": sub.get("best_percent", sub["percent"]),
