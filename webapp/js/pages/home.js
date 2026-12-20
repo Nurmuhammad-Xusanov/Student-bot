@@ -46,7 +46,7 @@ function bindMyName(view, me) {
     if (b.dataset.myname === 'edit') {
       box.innerHTML = `<div class="flex gap-2"><input class="input !min-h-[40px]" id="mn" maxlength="60" value="${esc(me.name)}" autocomplete="off">
         <button class="btn btn-primary btn-sm shrink-0" data-myname="save">Saqlash</button></div>
-        <div class="mt-1 text-[11px] text-muted">Familiya va ism, masalan: Aliyev Vali</div>`;
+        <div class="mt-1 text-[11px] text-muted">Familiya va ism, masalan: Karimov Aziz</div>`;
       box.querySelector('#mn').focus();
       return;
     }

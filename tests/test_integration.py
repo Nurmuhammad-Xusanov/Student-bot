@@ -741,7 +741,7 @@ def test_real_name_required(env, api):
         assert asyncio.run(repo.get_user(uid)) is None or not asyncio.run(repo.get_user(uid)).get("full_name")
     s.clear(); feed(env, msg_update(uid, "Karimov Sardor"))
     assert asyncio.run(repo.get_user(uid))["full_name"] == "Karimov Sardor"
-    assert all(name_problem(n) is None for n in ("Aliyev Vali", "G'ulom Ro'ziyev", "Азиз Каримов", "Kim Anna"))
+    assert all(name_problem(n) is None for n in ("Karimov Aziz", "G'ulom Ro'ziyev", "Азиз Каримов", "Kim Anna"))
     assert name_problem("Nega yozish kerak") == "junk" and name_problem("Ali") and name_problem("Bilmayman") == "words" and name_problem("Ali Ali") == "format"
     # o'zgartirishda ham shu qoida
     feed(env, msg_update(uid, "⚙️ Sozlamalar"))

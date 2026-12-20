@@ -115,7 +115,7 @@ async def cb_name(cq: CallbackQuery, state: FSMContext) -> None:
 async def name_input(msg: Message, state: FSMContext, user: dict, role: str) -> None:
     name = " ".join(msg.text.split())
     if name_problem(name):
-        await msg.answer("❗️ Haqiqiy ism-familiyangizni yozing: avval familiya, keyin ism (masalan: Aliyev Vali). Raqam, belgi yoki gap mumkin emas. Qaytadan yozing:")
+        await msg.answer("❗️ Haqiqiy ism-familiyangizni yozing: avval familiya, keyin ism (masalan: Karimov Aziz). Raqam, belgi yoki gap mumkin emas. Qaytadan yozing:")
         return
     await state.clear()
     await repo.rename_user(msg.from_user.id, name, user.get("group_ids") or [])

@@ -11,7 +11,7 @@ REG_PROMPT = ("👋 <b>Assalomu alaykum!</b>\n"
               "✍️ Boshlash uchun <b>Ism va familiyangizni</b> yozing\n"
               "<i>masalan: Ali Valiyev</i>")
 
-NAME_INVALID = ("❗️ <b>Haqiqiy ism-familiyangizni</b> yozing: avval familiya, keyin ism.\n<i>masalan: Aliyev Vali</i>\n\n"
+NAME_INVALID = ("❗️ <b>Haqiqiy ism-familiyangizni</b> yozing: avval familiya, keyin ism.\n<i>masalan: Karimov Aziz</i>\n\n"
                 "Raqam, belgi, savol yoki gap yozmang. Ustozingiz sizni shu ism bilan taniydi va natijalaringiz shu nom bilan saqlanadi.")
 
 STUDENT_HOWTO = (

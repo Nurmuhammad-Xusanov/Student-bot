@@ -27,7 +27,7 @@ class NameBody(BaseModel):
     name: str = Field(min_length=1, max_length=80)
 
 
-NAME_HELP = "Haqiqiy ism-familiya yozing: avval familiya, keyin ism (masalan: Aliyev Vali). Raqam, belgi yoki gap mumkin emas."
+NAME_HELP = "Haqiqiy ism-familiya yozing: avval familiya, keyin ism (masalan: Karimov Aziz). Raqam, belgi yoki gap mumkin emas."
 
 
 async def _managed_group(gid: str, actor: Actor) -> dict:

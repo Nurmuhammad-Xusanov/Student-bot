@@ -27,7 +27,7 @@ from src.services.test_flow import create_test  # noqa: E402
 
 STUDENTS = ["Ali Valiyev", "Zarina Karimova", "Bobur Toshmatov", "Madina Rahimova", "Jasur Qodirov",
             "Nilufar Ismoilova", "Sardor Yusupov", "Dilnoza Ahmedova", "Otabek Nazarov", "Shahnoza Ergasheva"]
-STUDENTS2 = ["Bahodirova Laziza", "Bahodirova Laziza", "Sevara Abdullayeva", "Begoyim Sunnatullayeva", "Javlon Abdumannopov"]
+STUDENTS2 = ["Feruza Rahimova", "Feruza Rahimova", "Sevinch Qodirova", "Jahongir Aliyev", "Bekzod Hamidov"]   # ismdosh juftlik — takror-ism ogohlantirishini ko'rsatish uchun (to'qima ismlar)
 BASE_ID = 9_100_000_001
 BASE_ID2 = 9_100_000_101
 # Har bir o'quvchining "kuchi" (to'g'ri javob ehtimoli) — natijalar turlicha chiqishi uchun

@@ -64,7 +64,7 @@ function nameEditor(box, initial, save) {
   const edit = () => {
     box.innerHTML = `<div class="flex gap-2"><input class="input !min-h-[40px]" id="nm" maxlength="60" value="${esc(cur)}" autocomplete="off">
       <button class="btn btn-primary btn-sm shrink-0" data-nm="save">Saqlash</button></div>
-      <div class="mt-1 text-[11px] text-muted">Familiya va ism, masalan: Aliyev Vali</div>`;
+      <div class="mt-1 text-[11px] text-muted">Familiya va ism, masalan: Karimov Aziz</div>`;
     box.querySelector('#nm').focus();
   };
   box.onclick = async (e) => {
