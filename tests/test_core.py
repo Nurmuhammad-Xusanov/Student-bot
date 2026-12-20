@@ -143,3 +143,15 @@ def test_backup_encode_roundtrip():
     from src.services.backup import decode, encode
     v = {"a": datetime(2026, 1, 2, 3, 4, tzinfo=timezone.utc), "b": [{"c": datetime(2026, 5, 5, tzinfo=timezone.utc)}], "d": 1}
     assert decode(encode(v)) == v
+
+
+def test_ranking_block_shows_everyone():
+    """Reytingda hamma o'quvchi ko'rinadi (13, 14, 15-o'rinlar tushib qolmasin)."""
+    from datetime import datetime
+    from src.core.grading import rank
+    from src.services.texts import ranking_block
+    subs = [{"student_id": i, "student_name": f"Familiya{i} Ism", "percent": 100 - i, "submitted_at": datetime(2026, 1, 1, 12, i % 60)} for i in range(1, 31)]
+    rows = ranking_block(rank(subs), me_id=8)
+    assert len(rows) == 30 and not any(r == "…" for r in rows)
+    assert rows[7].startswith("<b>8. ▶") and rows[12].startswith("13.") and rows[13].startswith("14.") and rows[14].startswith("15.")
+    assert len(ranking_block(rank(subs * 5))) < 150     # juda katta guruhda ham xabar cheksiz o'smaydi
