@@ -25,36 +25,36 @@ _swept_until = None   # shu vaqtgacha bo'lgan muddatlar ko'rib chiqilgan (instan
 
 
 def student_deadline_text(test: dict, group: dict, n_members: int, ranked: list[tuple[int, dict]],
-                          non_solvers: list[tuple[int, str]], me: int, late_ok: bool) -> str:
+                          non_solvers: list[tuple[int, str]], me: int, late_ok: bool, close_at_=None) -> str:
     """Muddat tugadi — guruhning HAR BIR a'zosiga (botga start bosgan o'quvchi/ota-ona): o'zi nechanchi o'rinda yoki bajarmaganmi,
     topshirganlar reytingi va hamma bajarmaganlar («bajarmadi») ro'yxati."""
     mine = next(((pl, s) for pl, s in ranked if s["student_id"] == me), None)
     head = ("⏰ <b>Muddat tugadi</b>" if mine else "🚨 <b>MUDDAT O'TDI!</b>")
     lines = [head,
-             f"<blockquote>📝 {esc(test['title'])} · <code>#{test['code']}</code>\n👥 {esc(group['name'])} · {n_members} ta o'quvchi\n"
+             f"<blockquote>📝 {esc(test['title'])} · <code>#{test['code']}</code>\n👥 {esc(group['name'])}\n"
              f"🕒 Muddat: {fmt_dt(test.get('deadline'))}</blockquote>"]
-    if mine:
-        lines.append(f"✅ Sizning natijangiz: <b>{mine[1]['percent']:g}%</b> · 🏆 O'rningiz: <b>{mine[0]}</b> / {len(ranked)}")
-    else:
+    if not mine:
+        # Topshirmaganga faqat ogohlantirish + topshirish tugmasi (kim ishlagani ko'rsatilmaydi — natijalar test yopilganda boradi)
         lines += ["❌ Siz bu uyga vazifani <b>o'z vaqtida bajarmadingiz</b> — natijangiz hozircha <b>0</b>.",
                   "⚠️ Bu haqda ustozingizga xabar berildi."]
+        if late_ok:
+            end = f" <b>{fmt_dt(close_at_)}</b> gacha" if close_at_ else ""
+            lines += ["", f"⏰ Ustoz kechikib topshirishga ruxsat bergan: <b>hoziroq bajaring</b>{end}. Natija «kechikkan» deb belgilanadi.",
+                      f"🔑 Tugma ochilmasa, kodni botga yuboring: <code>{test['code']}</code>"]
+        else:
+            lines += ["", "Vazifalarni muddatida topshirish — sizning mas'uliyatingiz. Keyingi safar bunday holat takrorlanmasin!"]
+        return "\n".join(lines)
+    lines.append(f"✅ Sizning natijangiz: <b>{mine[1]['percent']:g}%</b> · 🏆 O'rningiz: <b>{mine[0]}</b> / {len(ranked)}")
     if ranked:
         lines += ["", "📊 <b>Topshirganlar</b> <i>(eng yaxshi natija bo'yicha)</i>", *texts.ranking_block(ranked, me)]
     if non_solvers:
         lines += ["", f"❌ <b>Bajarmaganlar ({len(non_solvers)})</b> <i>— o'z vaqtida topshirmadi</i>"]
         for uid, name in sorted(non_solvers, key=lambda x: x[1].lower())[:25]:
-            txt = f"❌ {'▶ ' if uid == me else ''}{esc(texts.short_name(name))} — bajarmadi"
-            lines.append(f"<b>{txt}</b>" if uid == me else txt)
+            lines.append(f"❌ {esc(texts.short_name(name))} — bajarmadi")
         if len(non_solvers) > 25:
             lines.append(f"… va yana {len(non_solvers) - 25} ta")
     else:
         lines += ["", "🎉 Guruhdagi hamma o'quvchi topshirgan!"]
-    if not mine:
-        if late_ok:
-            lines += ["", "⏰ Ustoz kechikib topshirishga ruxsat bergan: <b>hoziroq bajaring</b>. Natija «kechikkan» deb belgilanadi.",
-                      f"🔑 Tugma ochilmasa, kodni botga yuboring: <code>{test['code']}</code>"]
-        else:
-            lines += ["", "Vazifalarni muddatida topshirish — sizning mas'uliyatingiz. Keyingi safar bunday holat takrorlanmasin!"]
     return "\n".join(lines)
 
 
@@ -120,7 +120,7 @@ async def process_missed_deadlines(*, min_interval_s: float = 120, force: bool =
                           if int(u) != t["owner_id"] and (int(u) in solved or int(u) in missing_ids)]
             sent = 0
             for uid in recipients:   # topshirganga ham, topshirmaganga ham — o'rni/bajarmaganligi + hamma bajarmaganlar
-                text = student_deadline_text(t, group, n_members, ranked, missing, uid, late_ok)
+                text = student_deadline_text(t, group, n_members, ranked, missing, uid, late_ok, close_at(t))
                 kb = webapp_kb("📱 Hozir topshirish", f"solve/{t['code']}") if (late_ok and uid in missing_ids) else None
                 sent += await send_safe(bot, uid, text, reply_markup=kb)
                 await asyncio.sleep(BROADCAST_DELAY)
