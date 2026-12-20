@@ -1,6 +1,6 @@
 // Test boshqaruv paneli: kod bloki, reyting (medal + progress), xatolar tahlili (eng qiyin 3 savol), kalit, sozlamalar, yakunlash.
 import {
-  $, api, confirmDialog, esc, fmtDate, fmtNum, getMe, haptic, isoToLocal, localToIso, heroHeader, renderMath, shareLink, toast,
+  $, api, confirmDialog, esc, fmtDate, fmtNum, getMe, go, haptic, isoToLocal, localToIso, heroHeader, renderMath, shareLink, toast,
 } from '../core.js';
 import { OPTION_LABELS, attemptsRow, switchRow } from '../forms.js';
 import { animateRings, badge, icon, iconBox, medal, pctTone } from '../ui.js';
@@ -42,6 +42,8 @@ export default async function panel(view, tid) {
         <button class="btn btn-ghost btn-sm" data-copy="${esc(link)}">${icon('link', 16)}<span>Havola</span></button>
         <button class="btn btn-primary btn-sm" data-a="share">${icon('send', 16)}<span>Ulashish</span></button>
       </div>
+      <button class="btn btn-ghost btn-sm mt-2 w-full" data-a="copy">${icon('copy', 16)}<span>Boshqa guruhga ham berish</span></button>
+      <div id="copybox"></div>
       <button class="btn btn-ghost btn-sm mt-2 w-full" data-a="pdf">${icon('file-text', 16)}<span>PDF hisobot (botga yuborish)</span></button>
       <div class="mt-4 grid grid-cols-3 gap-2 border-t border-line pt-4 text-center">
         <div><div class="mono text-xl font-bold">${data.ranking.length}</div><div class="mt-1 text-[11px] font-medium text-muted">yechgan</div></div>
@@ -237,6 +239,30 @@ export default async function panel(view, tid) {
         try { const r = await api('POST', `/tests/${t.id}/resend-results`); haptic('success'); toast(`O'quvchilarga yuborildi: ${r.sent} ta xabar`, 'ok'); }
         catch (err) { haptic('error'); toast(err.message, 'bad'); }
         a.disabled = false; break;
+      }
+      case 'copy': {
+        const box = $('#copybox', view);
+        if (box.innerHTML) { box.innerHTML = ''; break; }
+        const { groups } = await api('GET', '/groups');
+        const free = groups.filter((g) => g.id !== t.group_id);
+        box.innerHTML = free.length ? `<div class="mt-2 space-y-2 rounded-2xl border border-line p-3">
+            <select class="input" id="cp-group">${free.map((g) => `<option value="${g.id}">${esc(g.name)}</option>`).join('')}</select>
+            <label class="label !mb-0 mt-1">Tugash vaqti (ixtiyoriy)</label>
+            <input class="input" type="datetime-local" id="cp-deadline">
+            <button class="btn btn-primary w-full" data-a="copy-go">${icon('send', 16)} Berish va xabar yuborish</button></div>`
+          : '<div class="mt-2 text-center text-xs text-muted">Boshqa guruh yo\'q — avval guruh yarating.</div>';
+        break;
+      }
+      case 'copy-go': {
+        const gid = $('#cp-group', view).value, dl = $('#cp-deadline', view).value;
+        if (!await confirmDialog("Test tanlangan guruhga YANGI vazifa sifatida beriladi va o'quvchilarga xabar yuboriladi. Davom etasizmi?")) return;
+        a.disabled = true;
+        try {
+          const r = await api('POST', `/tests/${t.id}/copy`, { group_id: gid, deadline: dl ? localToIso(dl) : null });
+          haptic('success'); toast(`Berildi: kod ${r.test.code} · ${r.notified.sent}/${r.notified.total} o'quvchiga xabar`, 'ok');
+          go(`test/${r.test.id}`);
+        } catch (err) { haptic('error'); toast(err.message, 'bad'); a.disabled = false; }
+        break;
       }
       case 'pdf': {
         a.disabled = true;

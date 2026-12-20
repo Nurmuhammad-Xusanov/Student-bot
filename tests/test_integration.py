@@ -928,6 +928,31 @@ def test_deadline_reminders(env, api):
     assert run(repo.get_test(t1["id"])).get("remind_3h") and run(repo.get_test(t1["id"])).get("remind_1h")
 
 
+def test_copy_test_to_another_group(env, api):
+    """Testni boshqa guruhga bir bosishda berish: yangi kod, bir xil savollar/kalit, alohida natijalar, guruhga xabar; begona ustoz qila olmaydi."""
+    from datetime import timedelta
+    from src.core.test_draft import from_quick_key
+    from src.db import repo
+    from src.services.test_flow import create_test
+    _, _, s = env
+    run = asyncio.run
+    g1, g2 = run(repo.create_group(ADMIN, "Nusxa A")), run(repo.create_group(ADMIN, "Nusxa B"))
+    stu = 8101
+    register(env, stu, "Nusxa Oquvchi"); run(repo.add_member(g2["id"], stu, "Nusxa Oquvchi"))
+    t = run(create_test(from_quick_key("Asl test", {1: "a", 2: "b", 3: "c"}), owner_id=ADMIN, group_id=g1["id"], options={"max_attempts": 2}))
+    dl = (repo.now() + timedelta(days=2)).isoformat()
+    assert api("POST", f"/api/tests/{t['id']}/copy", TEACHER2, json={"group_id": g2["id"]}).status_code in (403, 404)
+    assert api("POST", f"/api/tests/{t['id']}/copy", ADMIN, json={"group_id": g1["id"]}).status_code == 400      # o'sha guruhga qayta berib bo'lmaydi
+    s.clear()
+    r = api("POST", f"/api/tests/{t['id']}/copy", ADMIN, json={"group_id": g2["id"], "deadline": dl})
+    assert r.status_code == 200 and r.json()["notified"]["total"] == 1
+    new = r.json()["test"]
+    assert new["id"] != t["id"] and new["code"] != t["code"] and new["title"] == "Asl test" and new["max_attempts"] == 2 and new["group_id"] == g2["id"]
+    assert run(repo.get_key(new["id"])) == run(repo.get_key(t["id"])) and run(repo.get_test(new["id"]))["stats"]["submissions"] == 0
+    assert "Asl test" in s.alltext(stu) and str(new["code"]) in s.alltext(stu)
+    assert new["id"] in run(repo.get_group(g2["id"]))["test_ids"] and new["id"] not in run(repo.get_group(g1["id"]))["test_ids"]
+
+
 def test_final_ranking_for_students(env, api):
     """Test yakunlanganda o'quvchi: eng yaxshi natijasi + o'rni + butun guruh reytingi; reyting tartibi (urinish → vaqt);
     ilovada to'liq natijalar; ustoz qayta yuborishi."""

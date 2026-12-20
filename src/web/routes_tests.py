@@ -412,6 +412,34 @@ async def test_report(tid: str, actor: Actor = Depends(teacher_actor)) -> dict:
     return {"ok": True, "participants": n}
 
 
+class CopyBody(BaseModel):
+    group_id: str | None = None
+    deadline: datetime | None = None
+
+
+@router.post("/tests/{tid}/copy")
+async def copy_test(tid: str, body: CopyBody, actor: Actor = Depends(teacher_actor)) -> dict:
+    """Testni (savollar, kalit, sozlamalar) YANGI test sifatida boshqa guruhga beradi — yangi kod, alohida natijalar; guruhga xabar ketadi."""
+    t = await _managed_test(tid, actor)
+    group = await _check_group(body.group_id, actor)
+    if group and group["id"] == t.get("group_id"):
+        raise HTTPException(400, "Bu test allaqachon shu guruhga berilgan.")
+    content, key = await asyncio.gather(repo.get_content(tid, t.get("content_parts", 0)), repo.get_key(tid))
+    meta = {k: t[k] for k in ("title", "keyboard_type", "question_count", "question_types", "options_count", "has_text", "source") if k in t}
+    meta.update({"owner_id": actor.uid, "group_id": group["id"] if group else None, "kind": "homework" if group else "public",
+                 "deadline": _check_deadline(body.deadline), "copied_from": tid,
+                 **{k: t.get(k, v) for k, v in DEFAULT_OPTIONS.items()}})
+    new = await repo.create_test(meta, content, key)
+    notified = {"sent": 0, "total": 0}
+    if group:
+        try:
+            async with bot_session() as bot:
+                notified = await announce_homework(bot, new, group)
+        except Exception:  # noqa: BLE001 — xabar ketmasa ham test yaratilgan
+            log.exception("copy announce failed")
+    return {"test": _test_out(new), "notified": notified}
+
+
 @router.post("/tests/{tid}/resend-results")
 async def resend_results(tid: str, actor: Actor = Depends(teacher_actor)) -> dict:
     """Yakunlangan test natijalari va guruh reytingini o'quvchilarga qayta yuboradi (10 daqiqada 1 marta)."""
