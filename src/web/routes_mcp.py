@@ -9,7 +9,7 @@ import asyncio
 import hashlib
 import logging
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request, Response
@@ -30,6 +30,7 @@ router = APIRouter()
 LIMITER = DistributedLimiter("mcp", capacity=60, per_seconds=3600)   # ustoz tokeni bo'yicha soatiga 60 ta amal
 FAIL = DistributedLimiter("mcpfail", capacity=20, per_seconds=60)    # noto'g'ri havola bilan urinishlar (IP bo'yicha)
 
+TOKEN_TTL = timedelta(days=90)
 SUPPORTED = ("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25")
 TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{20,80}$")
 
@@ -196,7 +197,9 @@ async def _handle(uid: int, msg: dict) -> dict | None:
 async def mcp(token: str, request: Request) -> Response:
     ip = client_ip(request)
     user = await repo.get_user_by_mcp_hash(_token_hash(token)) if TOKEN_RE.match(token) else None
-    if not user or not is_teacher(effective_role(int(user["id"]), user)):
+    created = (user or {}).get("mcp_created")
+    expired = bool(created) and (repo.now() - created) > TOKEN_TTL   # havola 90 kundan keyin o'zi bekor bo'ladi (yangisini yaratish kerak)
+    if not user or expired or not is_teacher(effective_role(int(user["id"]), user)):
         if not await FAIL.hit(ip):
             raise HTTPException(429, "Juda ko'p urinish.")
         raise HTTPException(404, "Topilmadi")   # noto'g'ri/bekor qilingan havola yoki ustozlik tugagan

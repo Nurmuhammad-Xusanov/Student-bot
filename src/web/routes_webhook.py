@@ -36,6 +36,17 @@ def _update_user(data: dict) -> tuple[int | None, str | None]:
     return None, None
 
 
+AUTH_FAIL = DistributedLimiter("authfail", capacity=10, per_seconds=60)   # noto'g'ri maxfiy kalit bilan urinishlar (IP bo'yicha)
+
+
+async def _deny(request: Request, status: int, detail: str) -> HTTPException:
+    """Noto'g'ri maxfiy kalit: urinishlar IP bo'yicha cheklanadi (kalitni terib topishga qarshi) — oshsa 429."""
+    from src.web.limits import client_ip
+    if not await AUTH_FAIL.hit(client_ip(request)):
+        return HTTPException(429, "Juda ko'p urinish.")
+    return HTTPException(status, detail)
+
+
 def _eq(a: str, b: str) -> bool:
     return bool(a) and bool(b) and hmac.compare_digest(a.encode(), b.encode())
 
@@ -78,7 +89,7 @@ async def warm() -> dict:
 @router.post("/webhook")
 async def webhook(request: Request, x_telegram_bot_api_secret_token: str = Header(default="")) -> dict:
     if not _eq(x_telegram_bot_api_secret_token, get_settings().webhook_secret):
-        raise HTTPException(403, "forbidden")
+        raise await _deny(request, 403, "forbidden")
     data = await request.json()
     uid, cq_id = _update_user(data)
     async with bot_session() as bot:
@@ -103,10 +114,10 @@ async def webhook(request: Request, x_telegram_bot_api_secret_token: str = Heade
 
 
 @router.get("/set-webhook")
-async def set_webhook(key: str = "") -> dict:
+async def set_webhook(request: Request, key: str = "") -> dict:
     s = get_settings()
     if not _eq(key, s.setup_key):
-        raise HTTPException(403, "forbidden")
+        raise await _deny(request, 403, "forbidden")
     async with bot_session() as bot:
         url = f"{s.public_url}/api/webhook"
         await bot.set_webhook(url, secret_token=s.webhook_secret, drop_pending_updates=True,
@@ -118,10 +129,10 @@ async def set_webhook(key: str = "") -> dict:
 
 
 @router.get("/cron/close-expired")
-async def cron_close_expired(authorization: str = Header(default="")) -> dict:
+async def cron_close_expired(request: Request, authorization: str = Header(default="")) -> dict:
     """Vercel Cron (kuniga 1 marta): muddati o'tgan testlarni yakunlash + to'xtab qolgan xabarlarni davom ettirish."""
     if not _eq(authorization, f"Bearer {get_settings().cron_secret}"):
-        raise HTTPException(401, "unauthorized")
+        raise await _deny(request, 401, "unauthorized")
     resumed: list = []
     async with bot_session() as bot:
         try:  # avval zaxira (tez), keyin testlarni yopish

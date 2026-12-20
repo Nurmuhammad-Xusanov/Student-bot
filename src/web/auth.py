@@ -32,7 +32,10 @@ def validate_init_data(init_data: str, bot_token: str, max_age: int = MAX_AGE_S,
     expected = hmac.new(secret, check_string.encode(), hashlib.sha256).hexdigest()
     if not received or not hmac.compare_digest(expected, received):
         raise InitDataError("imzo noto'g'ri")
-    auth_date = int(fields.get("auth_date", "0") or 0)
+    try:
+        auth_date = int(fields.get("auth_date", "0") or 0)
+    except ValueError as e:
+        raise InitDataError("auth_date noto'g'ri") from e
     if (now or time.time()) - auth_date > max_age:
         raise InitDataError("initData eskirgan")
     try:

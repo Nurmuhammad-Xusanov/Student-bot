@@ -31,7 +31,8 @@ PUBLIC = {"/api/health", "/api/warm"}  # ochiq: javobda hech qanday ma'lumot yo'
 def _routes():
     from fastapi.routing import APIRoute
     from src.main import app
-    return app, [r for r in app.routes if isinstance(r, APIRoute) and r.path.startswith("/api")]
+    from tests.routes_util import api_routes
+    return app, [r for r in api_routes(app) if r.path.startswith("/api")]
 
 
 def test_every_route_declares_auth():
@@ -58,6 +59,8 @@ def test_all_routes_reject_unauthenticated():
             limits.UNAUTH.local._buckets.clear(); limits.HEAVY.local._buckets.clear(); limits.GENERAL.local._buckets.clear()
             from src.web import routes_mcp
             routes_mcp.FAIL.local._buckets.clear()
+            from src.web import routes_webhook
+            routes_webhook.AUTH_FAIL.local._buckets.clear()
             resp = c.request(method, url, json={}, headers={"X-Telegram-Init-Data": "", "X-Telegram-Bot-Api-Secret-Token": "x"})
             want = SELF_AUTH.get(r.path, 401)
             if isinstance(want, dict):

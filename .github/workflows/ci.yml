@@ -14,6 +14,10 @@ jobs:
           python-version: "3.12"
       - name: Maxfiy kalitlar repoga tushmaganini tekshirish
         run: python scripts/check_secrets.py --all
+      - name: Zaif bog'liqliklar (pip-audit)
+        run: |
+          pip install pip-audit
+          pip-audit -r requirements.txt
       - name: Testlar (Firestore emulyatorisiz; integratsion testlar o'tkazib yuboriladi)
         run: |
           pip install -r requirements.txt pytest httpx
