@@ -940,6 +940,10 @@ def test_missed_deadline_warning(env, api):
     assert res["tests"] >= 1 and res["warned"] >= 1
     assert "MUDDAT O'TDI" in s.alltext(b) and "Muddatli vazifa" in s.alltext(b)
     assert "MUDDAT O'TDI" not in s.alltext(a) and "MUDDAT O'TDI" not in s.alltext(c)
+    # Topshirgan ham xabar oladi: o'rni + kim bajarmagan; topshirmagan — «bajarmadi» + hamma bajarmaganlar ro'yxati
+    assert "Muddat tugadi" in s.alltext(a) and "O'rningiz: <b>1</b> / 1" in s.alltext(a) and "Topshirmagan O." in s.alltext(a) and "bajarmadi" in s.alltext(a)
+    assert "▶ Topshirmagan O. — bajarmadi" in s.alltext(b) and "Topshirgan O." in s.alltext(b)
+    assert s.alltext(c) == "" or "Muddat" not in s.alltext(c)                  # muddatdan keyin qo'shilgan o'quvchiga yuborilmaydi
     assert "Topshirmagan Oquvchi" in s.alltext(TEACHER) and "1/3" in s.alltext(TEACHER)
     # Ikkinchi marta yuborilmaydi
     s.clear()

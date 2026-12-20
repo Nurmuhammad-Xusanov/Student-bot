@@ -9,8 +9,10 @@ from datetime import timedelta
 from html import escape as esc
 
 from src.bot.keyboards import webapp_kb
+from src.core.grading import rank
 from src.db import repo
 from src.services.messaging import BROADCAST_DELAY, send_safe
+from src.services import texts
 from src.services.texts import fmt_dt
 
 log = logging.getLogger(__name__)
@@ -21,23 +23,37 @@ _last_run = 0.0
 _swept_until = None   # shu vaqtgacha bo'lgan muddatlar ko'rib chiqilgan (instansiya ichida)
 
 
-def student_warning(test: dict, group: dict, late_ok: bool) -> str:
-    lines = [
-        "🚨 <b>MUDDAT O'TDI!</b>",
-        "<blockquote>"
-        f"📝 {esc(test['title'])} · <code>#{test['code']}</code>\n"
-        f"👥 {esc(group['name'])}\n"
-        f"🕒 Muddat: {fmt_dt(test.get('deadline'))}"
-        "</blockquote>",
-        "❌ Siz bu uyga vazifani <b>o'z vaqtida bajarmadingiz</b> — natijangiz hozircha <b>0</b>.",
-        "⚠️ Bu haqda ustozingizga xabar berildi.",
-    ]
-    if late_ok:
-        lines += ["", "⏰ Ustoz kechikib topshirishga ruxsat bergan: <b>hoziroq bajaring</b>. Natija «kechikkan» deb belgilanadi.",
-                  f"🔑 Tugma ochilmasa, kodni botga yuboring: <code>{test['code']}</code>"]
+def student_deadline_text(test: dict, group: dict, n_members: int, ranked: list[tuple[int, dict]],
+                          non_solvers: list[tuple[int, str]], me: int, late_ok: bool) -> str:
+    """Muddat tugadi — guruhning HAR BIR a'zosiga (botga start bosgan o'quvchi/ota-ona): o'zi nechanchi o'rinda yoki bajarmaganmi,
+    topshirganlar reytingi va hamma bajarmaganlar («bajarmadi») ro'yxati."""
+    mine = next(((pl, s) for pl, s in ranked if s["student_id"] == me), None)
+    head = ("⏰ <b>Muddat tugadi</b>" if mine else "🚨 <b>MUDDAT O'TDI!</b>")
+    lines = [head,
+             f"<blockquote>📝 {esc(test['title'])} · <code>#{test['code']}</code>\n👥 {esc(group['name'])} · {n_members} ta o'quvchi\n"
+             f"🕒 Muddat: {fmt_dt(test.get('deadline'))}</blockquote>"]
+    if mine:
+        lines.append(f"✅ Sizning natijangiz: <b>{mine[1]['percent']:g}%</b> · 🏆 O'rningiz: <b>{mine[0]}</b> / {len(ranked)}")
     else:
-        lines += ["", "Vazifalarni muddatida topshirish — sizning mas'uliyatingiz. "
-                      "Keyingi safar bunday holat takrorlanmasin!"]
+        lines += ["❌ Siz bu uyga vazifani <b>o'z vaqtida bajarmadingiz</b> — natijangiz hozircha <b>0</b>.",
+                  "⚠️ Bu haqda ustozingizga xabar berildi."]
+    if ranked:
+        lines += ["", "📊 <b>Topshirganlar</b> <i>(eng yaxshi natija bo'yicha)</i>", *texts.ranking_block(ranked, me)]
+    if non_solvers:
+        lines += ["", f"❌ <b>Bajarmaganlar ({len(non_solvers)})</b> <i>— o'z vaqtida topshirmadi</i>"]
+        for uid, name in sorted(non_solvers, key=lambda x: x[1].lower())[:25]:
+            txt = f"❌ {'▶ ' if uid == me else ''}{esc(texts.short_name(name))} — bajarmadi"
+            lines.append(f"<b>{txt}</b>" if uid == me else txt)
+        if len(non_solvers) > 25:
+            lines.append(f"… va yana {len(non_solvers) - 25} ta")
+    else:
+        lines += ["", "🎉 Guruhdagi hamma o'quvchi topshirgan!"]
+    if not mine:
+        if late_ok:
+            lines += ["", "⏰ Ustoz kechikib topshirishga ruxsat bergan: <b>hoziroq bajaring</b>. Natija «kechikkan» deb belgilanadi.",
+                      f"🔑 Tugma ochilmasa, kodni botga yuboring: <code>{test['code']}</code>"]
+        else:
+            lines += ["", "Vazifalarni muddatida topshirish — sizning mas'uliyatingiz. Keyingi safar bunday holat takrorlanmasin!"]
     return "\n".join(lines)
 
 
@@ -96,10 +112,15 @@ async def process_missed_deadlines(*, min_interval_s: float = 120, force: bool =
                     continue   # ustoz, topshirgan yoki muddatdan keyin qo'shilgan o'quvchi
                 missing.append((uid, m.get("name") or ""))
             late_ok = bool(t.get("accept_late"))
-            text = student_warning(t, group, late_ok)
-            kb = webapp_kb("📱 Hozir topshirish", f"solve/{t['code']}") if late_ok else None
+            ranked = rank(subs)
+            n_members = len([1 for u in (group.get("members") or {}) if int(u) != t["owner_id"]])
+            missing_ids = {u for u, _ in missing}
+            recipients = [int(u) for u in (group.get("members") or {})
+                          if int(u) != t["owner_id"] and (int(u) in solved or int(u) in missing_ids)]
             sent = 0
-            for uid, _ in missing:
+            for uid in recipients:   # topshirganga ham, topshirmaganga ham — o'rni/bajarmaganligi + hamma bajarmaganlar
+                text = student_deadline_text(t, group, n_members, ranked, missing, uid, late_ok)
+                kb = webapp_kb("📱 Hozir topshirish", f"solve/{t['code']}") if (late_ok and uid in missing_ids) else None
                 sent += await send_safe(bot, uid, text, reply_markup=kb)
                 await asyncio.sleep(BROADCAST_DELAY)
             if missing:
