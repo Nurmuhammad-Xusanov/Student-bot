@@ -79,3 +79,10 @@ async def super_actor(x_telegram_init_data: str = Header(default="")) -> Actor:
     if actor.role != SUPER_ADMIN:
         raise HTTPException(403, "Bu bo'lim faqat super-admin uchun.")
     return actor
+
+
+async def parent_actor(x_telegram_init_data: str = Header(default="")) -> Actor:
+    actor = await current_actor(x_telegram_init_data)
+    if not actor.user.get("children"):
+        raise HTTPException(403, "Bu bo'lim faqat ota-onalar uchun.")
+    return actor

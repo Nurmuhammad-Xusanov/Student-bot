@@ -12,7 +12,8 @@ from src.config import get_settings
 DESCRIPTION = (
     "📚 Test va uyga vazifa boti\n\n"
     "👨‍🎓 O'quvchi: ustoz bergan kod bilan test yeching va natijani darhol ko'ring.\n"
-    "👨‍🏫 Ustoz: test tuzing (qo'lda, AI/JSON yoki matn bilan), guruh jurnali va hisobotlarni yuriting.\n\n"
+    "👨‍🏫 Ustoz: test tuzing (qo'lda, AI/JSON yoki matn bilan), guruh jurnali va hisobotlarni yuriting.\n"
+    "👪 Ota-ona: farzandingizning vazifa va natijalaridan xabardor bo'ling.\n\n"
     "Boshlash uchun START tugmasini bosing."
 )
 SHORT_DESCRIPTION = "Test yechish va uyga vazifalarni nazorat qilish boti — o'quvchilar va ustozlar uchun."

@@ -1,5 +1,5 @@
 // Guruh jurnali (test panelidagi Reyting uslubida): ko'rsatkichlar, taqsimot, eng yaxshi uchlik, o'quvchilar ro'yxati + eksport.
-import { $, api, confirmDialog, esc, fmtNum, go, haptic, heroHeader, toast } from '../core.js';
+import { $, api, confirmDialog, copyText, esc, fmtNum, go, haptic, heroHeader, shareLink, toast } from '../core.js';
 import { avatar, emptyState, icon, iconBox, medal, pctTone } from '../ui.js';
 
 const SORTS = [['avg', "O'rtacha %"], ['name', 'Ism'], ['missing', 'Bajarilmagan']];
@@ -129,7 +129,10 @@ export default async function dashboard(view, gid) {
           <button class="btn btn-ghost btn-sm" data-a="xlsx">${icon('file-spreadsheet', 16)}<span>Excel</span></button>
           <button class="btn btn-ghost btn-sm" data-a="csv">${icon('download', 16)}<span>CSV</span></button>
         </div>
-
+        <div class="mt-2 grid grid-cols-2 gap-2">
+          <button class="btn btn-ghost btn-sm" data-a="gpl">${icon('users-round', 16)}<span>Ota-onalar havolasi</span></button>
+          <button class="btn btn-primary btn-sm" data-a="gpls">${icon('send', 16)}<span>Ulashish</span></button>
+        </div>
       </div>
 
       ${manage()}
@@ -164,6 +167,14 @@ export default async function dashboard(view, gid) {
       if (!await confirmDialog(`«${group.name}» guruhi o'chirilsinmi? A'zolar chiqariladi, havola ishlamaydi. Natijalar saqlanadi.`)) return;
       try { await api('DELETE', `/groups/${group.id}`); haptic('success'); toast("Guruh o'chirildi", 'ok'); go('dashboard', { replace: true }); }
       catch (err) { haptic('error'); toast(err.message, 'bad'); }
+      return;
+    }
+    if (a === 'gpl' || a === 'gpls') {
+      try {
+        const { link } = await api('GET', `/groups/${group.id}/parent-link`);
+        if (a === 'gpl') { await copyText(link); haptic('success'); toast("Ota-onalar havolasi nusxalandi", 'ok'); }
+        else shareLink(link, `${group.name}: farzandingiz natijalari botga kelishi uchun shu havolani bosing, ro'yxatdan farzandingizni tanlang`);
+      } catch (err) { haptic('error'); toast(err.message, 'bad'); }
       return;
     }
     if (a === 'xlsx' || a === 'csv') {
