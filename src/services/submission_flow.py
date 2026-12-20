@@ -14,8 +14,21 @@ from src.services.messaging import send_safe
 from src.services.roles import SUPER_ADMIN
 
 
+LATE_DEFAULT = timedelta(hours=4)   # kechikib topshirishga ruxsat berilgan testda: muddatdan keyin yana shuncha vaqt qabul qilinadi
 TIME_LIMIT_MIN = 60      # har bir o'quvchiga test boshlangandan shuncha vaqt beriladi
 GRACE_S = 45             # tarmoq kechikishi uchun qo'shimcha (avto-yuborish shu oraliqda qabul qilinadi)
+
+
+def close_at(test: dict):
+    """Test javob qabul qilishni tugatadigan vaqt. Kechikishga ruxsatsiz — muddatning o'zi; ruxsatli — ustoz belgilagan `late_until`
+    yoki (belgilanmasa) muddat + 4 soat. Muddatsiz test — None. Muddat o'tishi bilan faqat ogohlantirish ketadi, yopilish keyin."""
+    dl = test.get("deadline")
+    if not dl:
+        return None
+    if not test.get("accept_late"):
+        return dl
+    lu = test.get("late_until")
+    return lu if lu and lu > dl else dl + LATE_DEFAULT
 
 
 def max_attempts_of(test: dict) -> int:
@@ -69,6 +82,8 @@ def check_access(test: dict, uid: int, user: dict, role: str) -> Access:
     late = bool(test.get("deadline") and test["deadline"] < repo.now())
     if late and not test.get("accept_late"):
         return Access(False, f"Test muddati tugagan ({texts.fmt_dt(test['deadline'])}).", "deadline")
+    if late and repo.now() > close_at(test):
+        return Access(False, f"Kechikib topshirish ham yopilgan ({texts.fmt_dt(close_at(test))}).", "closed")
     return Access(True, is_late=late)
 
 

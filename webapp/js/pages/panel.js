@@ -186,6 +186,10 @@ export default async function panel(view, tid) {
         <div class="flex gap-2"><input class="input" type="datetime-local" id="s-deadline" value="${isoToLocal(t.deadline)}">
         <button class="ibtn" data-a="deadline" aria-label="Saqlash">${icon('save', 20)}</button></div>
         ${t.deadline ? `<button class="mt-2.5 flex items-center gap-1.5 text-sm font-medium text-bad" data-a="clear-deadline">${icon('x', 14)} Muddatni olib tashlash</button>` : ''}</div>
+      ${t.accept_late && t.deadline ? `<div><label class="label">Kechikib qabul qilish tugashi</label>
+        <div class="flex gap-2"><input class="input" type="datetime-local" id="s-late" value="${isoToLocal(t.close_at)}">
+        <button class="ibtn" data-a="late-until" aria-label="Saqlash">${icon('save', 20)}</button></div>
+        <div class="mt-1.5 text-xs leading-snug text-muted">Muddat o'tgach topshirmaganlarga darhol ogohlantirish ketadi; shu vaqtgacha kechikib topshirish mumkin, keyin test o'zi yopiladi va natijalar yuboriladi (belgilanmasa — muddatdan 4 soat keyin).</div></div>` : ''}
     </div>
     <div class="card divide-y divide-line px-4">${Object.entries(OPTION_LABELS).map(([k, l]) => switchRow(k, t[k], l)).join('')}${attemptsRow(t.max_attempts || 1)}</div>`;
 
@@ -245,6 +249,12 @@ export default async function panel(view, tid) {
         const v = $('#s-deadline', view).value;
         if (!v) { toast('Vaqtni tanlang', 'bad'); return; }
         await patch({ deadline: localToIso(v) }, 'Tugash vaqti saqlandi');
+        break;
+      }
+      case 'late-until': {
+        const v = $('#s-late', view).value;
+        if (!v) { toast('Vaqtni tanlang', 'bad'); return; }
+        await patch({ late_until: localToIso(v) }, 'Qabul qilish tugashi saqlandi');
         break;
       }
       case 'clear-deadline': await patch({ clear_deadline: true }, 'Muddat olib tashlandi'); break;

@@ -56,7 +56,7 @@ function startScreen(view, test, access, retake, expiredBefore = false) {
           ? `Urinishlar: <b>${(retake?.used || 0) + 1}/${test.max_attempts}</b> — eng yaxshi natijangiz hisobga olinadi.`
           : 'Har bir testga faqat <b>1 marta</b> javob berish mumkin.'}</span></li>
         <li>${icon('eye', 18)}<span>Sahifadan chiqsangiz, savollar yopiladi va bu natijada ko'rsatiladi.</span></li>
-        ${test.deadline ? `<li>${icon('alarm-clock', 18)}<span>Test muddati: <b>${fmtDate(test.deadline)}</b>${access.late ? ' · ' + badge('Kechikkan', 'warn') : ''}</span></li>` : ''}
+        ${test.deadline ? `<li>${icon('alarm-clock', 18)}<span>Test muddati: <b>${fmtDate(test.deadline)}</b>${access.late ? ' · ' + badge('Kechikkan', 'warn') : ''}${test.accept_late && test.close_at ? `<br>Kechikib topshirish <b>${fmtDate(test.close_at)}</b> gacha (kechikkan deb belgilanadi)` : ''}</span></li>` : ''}
       </ul>
       <button class="ex-btn" id="begin">${icon('play', 18)} Boshlash</button>
     </section>`;

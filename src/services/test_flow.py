@@ -65,53 +65,89 @@ async def finish_test(bot: Bot, test: dict) -> dict:
     return await run_broadcast(bot, test)
 
 
-async def _send_final(bot: Bot, test: dict, sub: dict, place: int, n: int, ranked: list, key: dict | None, gname: str) -> None:
-    lines = texts.final_student_lines(test, sub, place, n, key, ranked, gname)
+def non_solvers_of(test: dict, group: dict | None, solved: set[int]) -> list[tuple[int, str]]:
+    """Guruhda testni topshirmaganlar (ustoz va muddatdan KEYIN qo'shilganlar hisobga olinmaydi)."""
+    if not group:
+        return []
+    dl = test.get("deadline")
+    out = []
+    for uid_s, m in (group.get("members") or {}).items():
+        uid = int(uid_s)
+        joined = m.get("joined_at")
+        if uid == test["owner_id"] or uid in solved or (dl and joined and joined > dl):
+            continue
+        out.append((uid, m.get("name") or ""))
+    return out
+
+
+async def _send_final(bot: Bot, test: dict, sub: dict, place: int, n: int, ranked: list, key: dict | None, gname: str,
+                      non_solvers: list[tuple[int, str]] | None = None) -> None:
+    lines = texts.final_student_lines(test, sub, place, n, key, ranked, gname, non_solvers)
     kb = webapp_kb("📱 To'liq natijalar", f"ranking/{test['id']}") if test.get("group_id") else None
     await send_chunks(bot, sub["student_id"], texts.chunk(lines), reply_markup=kb)
 
 
+async def _send_final_nonsolver(bot: Bot, test: dict, uid: int, n_members: int, ranked: list,
+                                non_solvers: list[tuple[int, str]], gname: str) -> None:
+    lines = texts.final_nonsolver_lines(test, n_members, ranked, non_solvers, uid, gname)
+    await send_chunks(bot, uid, texts.chunk(lines), reply_markup=webapp_kb("📱 To'liq natijalar", f"ranking/{test['id']}"))
+
+
+async def _recipients(test: dict):
+    subs = await repo.list_test_submissions(test["id"])
+    ranked = rank(subs)
+    group = await repo.get_group(test["group_id"]) if test.get("group_id") else None
+    non = non_solvers_of(test, group, {int(s["student_id"]) for s in subs})
+    key = await repo.get_key(test["id"]) if test.get("reveal_key") else None
+    n_members = len([1 for u in ((group or {}).get("members") or {}) if int(u) != test["owner_id"]])
+    return ranked, non, key, group, n_members
+
+
+async def _send_item(bot: Bot, test: dict, i: int, ranked: list, non: list, key, gname: str, n_members: int) -> None:
+    n = len(ranked)
+    if i < n:
+        place, sub = ranked[i]
+        await _send_final(bot, test, sub, place, n, ranked, key, gname, non)
+    else:
+        uid = non[i - n][0]
+        await _send_final_nonsolver(bot, test, uid, n_members, ranked, non, gname)
+
+
 async def run_broadcast(bot: Bot, test: dict) -> dict:
-    """Yechgan har bir o'quvchiga: eng yaxshi natija + o'rin + butun guruh reytingi (+ reveal_key bo'lsa to'liq kalit).
-    Vaqt byudjeti tugasa — cursor saqlanadi va 'partial' qaytadi (keyin davom ettiriladi)."""
+    """Yakunlangan test: har bir o'quvchiga eng yaxshi natija + o'rin + butun guruh reytingi, TOPSHIRMAGANLARGA esa qizil
+    «BAJARMADINGIZ» xabari; hammada «Bajarmaganlar» ro'yxati ko'rinadi. Vaqt byudjeti tugasa — cursor saqlanadi ('partial')."""
     bc = test.get("broadcast") or {}
     if bc.get("status") != "partial":
         return {"status": "done", "sent": bc.get("cursor", 0), "total": bc.get("total", 0)}
-
-    subs = await repo.list_test_submissions(test["id"])
-    ranked = rank(subs)
-    key = await repo.get_key(test["id"]) if test.get("reveal_key") else None
-    n = len(ranked)
-    group = await repo.get_group(test["group_id"]) if test.get("group_id") else None
+    ranked, non, key, group, n_members = await _recipients(test)
     gname = group["name"] if group else ""
+    total = len(ranked) + len(non)
     start = time.monotonic()
     i = int(bc.get("cursor", 0))
-    while i < n:
+    while i < total:
         if time.monotonic() - start > BROADCAST_BUDGET_S:
-            await repo.update_test(test["id"], {"broadcast": {"status": "partial", "cursor": i, "total": n}})
-            log.info("broadcast %s paused at %s/%s", test["id"], i, n)
-            return {"status": "partial", "sent": i, "total": n}
-        place, sub = ranked[i]
-        await _send_final(bot, test, sub, place, n, ranked, key, gname)
+            await repo.update_test(test["id"], {"broadcast": {"status": "partial", "cursor": i, "total": total}})
+            log.info("broadcast %s paused at %s/%s", test["id"], i, total)
+            return {"status": "partial", "sent": i, "total": total}
+        await _send_item(bot, test, i, ranked, non, key, gname, n_members)
         await asyncio.sleep(BROADCAST_DELAY)
         i += 1
-        if i % CURSOR_SAVE_EVERY == 0 and i < n:
+        if i % CURSOR_SAVE_EVERY == 0 and i < total:
             await repo.update_test(test["id"], {"broadcast.cursor": i})
-    await repo.update_test(test["id"], {"broadcast": {"status": "done", "cursor": n, "total": n}})
-    return {"status": "done", "sent": n, "total": n}
+    await repo.update_test(test["id"], {"broadcast": {"status": "done", "cursor": total, "total": total}})
+    return {"status": "done", "sent": total, "total": total}
 
 
 async def resend_final_to_students(bot: Bot, test: dict) -> int:
-    """Yakunlangan test natijalarini o'quvchilarga qayta yuboradi (yangi ko'rinishda: guruh reytingi bilan). Yuborilganlar soni."""
-    ranked = rank(await repo.list_test_submissions(test["id"]))
-    key = await repo.get_key(test["id"]) if test.get("reveal_key") else None
-    group = await repo.get_group(test["group_id"]) if test.get("group_id") else None
+    """Yakunlangan test natijalarini qayta yuboradi (topshirmaganlarga ham). Yuborilganlar soni."""
+    ranked, non, key, group, n_members = await _recipients(test)
+    total = len(ranked) + len(non)
     start, sent = time.monotonic(), 0
-    for place, sub in ranked:
+    for i in range(total):
         if time.monotonic() - start > BROADCAST_BUDGET_S:
-            log.warning("resend final %s cut at %s/%s", test["id"], sent, len(ranked))
+            log.warning("resend final %s cut at %s/%s", test["id"], sent, total)
             break
-        await _send_final(bot, test, sub, place, len(ranked), ranked, key, group["name"] if group else "")
+        await _send_item(bot, test, i, ranked, non, key, group["name"] if group else "", n_members)
         sent += 1
         await asyncio.sleep(BROADCAST_DELAY)
     return sent

@@ -19,7 +19,7 @@ from src.services.integrity import analyze
 from src.services.overview import student_pending
 from src.services.report_flow import send_report
 from src.services.roles import can_manage
-from src.services.submission_flow import (SubmitError, attempt_state, check_access, max_attempts_of, submit,
+from src.services.submission_flow import (SubmitError, attempt_state, check_access, close_at, max_attempts_of, submit,
                                           time_limit_min)
 from src.services.test_flow import DEFAULT_OPTIONS, announce_homework, create_test, finish_test, run_broadcast
 from src.web.auth import Actor, current_actor, teacher_actor
@@ -74,6 +74,8 @@ class TestPatch(BaseModel):
     reveal_key: bool | None = None
     notify: bool | None = None
     accept_late: bool | None = None
+    late_until: datetime | None = None          # kechikib qabul qilish tugaydigan vaqt (muddatdan keyin)
+    clear_late_until: bool = False
     max_attempts: int | None = Field(None, ge=1, le=3)
 
 
@@ -91,7 +93,7 @@ def _test_out(t: dict) -> dict:
         "kind": t.get("kind"), "source": t.get("source"), "keyboard_type": t["keyboard_type"],
         "question_count": t["question_count"], "question_types": t["question_types"],
         "options_count": t["options_count"], "has_text": t.get("has_text", False),
-        "deadline": t.get("deadline"), "time_limit_min": time_limit_min(t), "status": t["status"], "created_at": t.get("created_at"),
+        "deadline": t.get("deadline"), "close_at": close_at(t), "time_limit_min": time_limit_min(t), "status": t["status"], "created_at": t.get("created_at"),
         **{k: t.get(k, v) for k, v in DEFAULT_OPTIONS.items()},
         "stats": {"submissions": n, "avg": round(st.get("sum_percent", 0) / n, 1) if n else None},
         "broadcast": t.get("broadcast"),
@@ -442,7 +444,10 @@ async def group_ranking(tid: str, actor: Actor = Depends(current_actor)) -> dict
              "attempts": best_attempt_no(s),
              "duration_s": (max(0, int((s["submitted_at"] - s["started_at"]).total_seconds()))
                             if s.get("started_at") and s.get("submitted_at") else None)} for pl, s in ranked]
+    from src.services.test_flow import non_solvers_of
+    non = non_solvers_of(t, group, {int(s["student_id"]) for s in subs})
     return {"test": {"id": tid, "title": t["title"], "code": t["code"], "question_count": t["question_count"]},
+            "non_solvers": [{"student_id": u, "name": nm, "me": u == actor.uid} for u, nm in sorted(non, key=lambda x: x[1].lower())],
             "group": group["name"] if group else "", "ranking": rows, "n": n,
             "avg": round(sum(s["percent"] for _, s in ranked) / n, 1) if n else None}
 
@@ -461,8 +466,17 @@ async def patch_test(tid: str, body: TestPatch, actor: Actor = Depends(teacher_a
         fields["missed_notified"] = False   # muddat o'zgardi — yangi muddat o'tganda ogohlantirish qayta ishlaydi
     if body.clear_deadline:
         fields["deadline"] = None
+        fields["late_until"] = None
     elif body.deadline is not None:
         fields["deadline"] = _check_deadline(body.deadline)
+    if body.clear_late_until:
+        fields["late_until"] = None
+    elif body.late_until is not None:
+        lu = body.late_until if body.late_until.tzinfo else body.late_until.replace(tzinfo=timezone.utc)
+        dl = fields.get("deadline") or t.get("deadline")
+        if not dl or lu <= dl:
+            raise HTTPException(400, "Qabul qilish tugashi muddatdan keyin bo'lishi kerak.")
+        fields["late_until"] = lu
     if fields:
         await repo.update_test(tid, fields)
         t.update(fields)

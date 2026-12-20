@@ -13,7 +13,11 @@ export default async function ranking(view, tid) {
   const me = d.ranking.find((r) => r.me);
   const tone = me ? pctTone(me.percent) : 'muted';
   const diff = me && d.avg !== null ? me.percent - d.avg : null;
-  const top = me ? `<div class="card mb-3 border-accent/50 p-4">
+  const iMissed = (d.non_solvers || []).some((x) => x.me);
+  const top = iMissed ? `<div class="card mb-3 border-bad bg-bad/10 p-4 text-center">
+    <div class="text-[11px] font-bold uppercase tracking-widest text-bad">Natija</div>
+    <div class="mt-1 text-xl font-extrabold text-bad">🔴 SIZ BU TESTNI BAJARMADINGIZ</div>
+    <div class="mt-1 text-xs text-muted">Natijangiz 0. Uyga vazifani o'z vaqtida topshirish — sizning mas'uliyatingiz.</div></div>` : me ? `<div class="card mb-3 border-accent/50 p-4">
     <div class="text-[17px] font-bold">Sizning natijangiz</div>
     <div class="text-xs text-muted">Eng yaxshi urinish${me.attempts > 1 ? ` (${me.attempts}-urinishda)` : ''}</div>
     <div class="mt-3 grid grid-cols-2 gap-2 text-center">
@@ -36,5 +40,9 @@ export default async function ranking(view, tid) {
           <span class="bar mt-1.5 block"><i style="width:${r.percent}%;background:rgb(var(--${tn}))"></i></span>
           <span class="mono mt-1 flex gap-2.5 text-[11px] text-muted"><span>${fmtNum(r.correct + (r.bonus || 0))}/${r.total}</span>${t ? `<span>⏱ ${t}</span>` : ''}${r.attempts > 1 ? `<span>🔁 ${r.attempts}-urinish</span>` : ''}</span></span></div>`;
     }).join('')}</div>
+    ${(d.non_solvers || []).length ? `<div class="mb-2 mt-5 flex items-center gap-2 text-[15px] font-bold text-bad">${icon('circle-x', 18)} Bajarmaganlar (${d.non_solvers.length})</div>
+      <div class="space-y-2">${d.non_solvers.map((x) => `<div class="card flex items-center justify-between gap-3 border-bad/40 bg-bad/10 p-3 ${x.me ? 'border-bad' : ''}">
+        <span class="truncate text-sm font-semibold">${esc(x.name)}${x.me ? ' <span class="badge b-bad !px-1.5 !py-0 !text-[9px]">SIZ</span>' : ''}</span>
+        <span class="shrink-0 rounded-md bg-bad/20 px-2 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-bad">Bajarmadi</span></div>`).join('')}</div>` : ''}
     <div class="mt-4 text-center text-xs text-muted">Faqat shu test berilgan guruh a'zolariga ko'rinadi.</div>`;
 }

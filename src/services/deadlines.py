@@ -13,6 +13,7 @@ from src.core.grading import rank
 from src.db import repo
 from src.services.messaging import BROADCAST_DELAY, send_safe
 from src.services import texts
+from src.services.submission_flow import close_at
 from src.services.texts import fmt_dt
 
 log = logging.getLogger(__name__)
@@ -137,7 +138,6 @@ async def process_missed_deadlines(*, min_interval_s: float = 120, force: bool =
     return stats
 
 
-LATE_GRACE = timedelta(hours=24)       # kechikib topshirishga ruxsat berilgan testlar — muddatdan 24 soat o'tgach yopiladi
 SILENT_AFTER = timedelta(days=5)       # muddatidan 5 kundan ortiq o'tgan test jimgina yopiladi (eski natijalar xabari yuborilmaydi)
 CLOSE_BUDGET_S = 40
 _last_close = 0.0
@@ -157,12 +157,13 @@ async def close_expired_tests(bot, *, require_notified: bool = False, min_interv
     for t in await repo.list_expired_active(now):
         if time.monotonic() - start > CLOSE_BUDGET_S:
             break
-        if t.get("accept_late") and t["deadline"] > now - LATE_GRACE:
+        end = close_at(t)   # kechikishga ruxsatli test: muddatdan keyin qabul qilish tugagach yopiladi
+        if end is None or end > now:
             continue
         if require_notified and t.get("group_id") and not t.get("missed_notified"):
             continue
         try:   # bitta test xatosi qolganlarini yopishga to'sqinlik qilmasin
-            if t["deadline"] < now - SILENT_AFTER:
+            if end < now - SILENT_AFTER:
                 await repo.update_test(t["id"], {"status": "finished", "finished_at": now,
                                                  "broadcast": {"status": "done", "cursor": 0, "total": 0}})
             else:

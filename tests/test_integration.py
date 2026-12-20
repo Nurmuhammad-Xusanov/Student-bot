@@ -860,6 +860,36 @@ def test_hardening_limits(env, api):
     assert c.post(f"/api/mcp/{token}", json=ping).status_code == 404
 
 
+def test_late_window_and_close_time(env, api):
+    """Muddat (ogohlantirish) ≠ yopilish: kechikishga ruxsatli testda muddatdan keyin qabul qilish ochiq, close_at'dan keyin yopiq."""
+    from datetime import timedelta
+    from src.core.test_draft import from_quick_key
+    from src.db import repo
+    from src.services.submission_flow import close_at
+    from src.services.test_flow import create_test
+    run = asyncio.run
+    g = run(repo.create_group(ADMIN, "Kechikish oynasi"))
+    u = 7961
+    register(env, u, "Kechikkan Bola"); run(repo.add_member(g["id"], u, "Kechikkan Bola"))
+    now = repo.now()
+    t = run(create_test(from_quick_key("Oyna testi", {1: "a", 2: "b"}), owner_id=ADMIN, group_id=g["id"], options={"accept_late": True}))
+    run(repo.update_test(t["id"], {"deadline": now - timedelta(hours=1)}))
+    tt = run(repo.get_test(t["id"]))
+    assert abs((close_at(tt) - (tt["deadline"] + timedelta(hours=4))).total_seconds()) < 1          # standart: muddat + 4 soat
+    assert api("POST", f"/api/tests/by-code/{t['code']}/start", u).status_code == 200                # muddatdan keyin ham qabul qilinadi
+    run(repo.update_test(t["id"], {"late_until": now - timedelta(minutes=10)}))                      # ustoz bergan oyna 10 daqiqa oldin tugagan
+    r = api("POST", f"/api/tests/by-code/{t['code']}/start", u)
+    assert r.status_code == 400 and "yopilgan" in r.json()["detail"]
+    run(repo.update_test(t["id"], {"deadline": now - timedelta(hours=6), "late_until": now - timedelta(hours=7)}))   # oyna muddatdan OLDIN — e'tiborsiz: muddat+4 soat (ham o'tgan)
+    assert api("POST", f"/api/tests/by-code/{t['code']}/start", u).status_code == 400
+    # ustoz yopilish vaqtini o'zi belgilaydi
+    p = api("PATCH", f"/api/tests/{t['id']}", ADMIN, json={"late_until": (now - timedelta(hours=7)).isoformat()})
+    assert p.status_code == 400                                                                      # muddatdan oldin bo'lishi mumkin emas
+    ok = api("PATCH", f"/api/tests/{t['id']}", ADMIN, json={"late_until": (now + timedelta(hours=1)).isoformat()})
+    assert ok.status_code == 200 and ok.json()["test"]["close_at"] is not None
+    assert api("POST", f"/api/tests/by-code/{t['code']}/start", u).status_code == 200
+
+
 def test_final_ranking_for_students(env, api):
     """Test yakunlanganda o'quvchi: eng yaxshi natijasi + o'rni + butun guruh reytingi; reyting tartibi (urinish → vaqt);
     ilovada to'liq natijalar; ustoz qayta yuborishi."""
@@ -870,8 +900,8 @@ def test_final_ranking_for_students(env, api):
     _, _, s = env
     run = asyncio.run
     g = run(repo.create_group(ADMIN, "Yakuniy reyting"))
-    kid, other, outsider = 7801, 7802, 7803
-    for u, nm in ((kid, "Bola Birinchi"), (other, "Bola Ikkinchi")):
+    kid, other, outsider, lazy = 7801, 7802, 7803, 7804
+    for u, nm in ((kid, "Bola Birinchi"), (other, "Bola Ikkinchi"), (lazy, "Dangasa Bola")):
         register(env, u, nm); run(repo.add_member(g["id"], u, nm))
     register(env, outsider, "Begona Bola")
     t = run(create_test(from_quick_key("Yakunlangan vazifa", {1: "a", 2: "b"}), owner_id=ADMIN, group_id=g["id"], options={"max_attempts": 2}))
@@ -893,14 +923,19 @@ def test_final_ranking_for_students(env, api):
     txt = s.alltext(other)
     assert "Test yakunlandi" in txt and "Guruh natijalari" in txt and "2 urinish" in txt and "O'rningiz: <b>2</b> / 2" in txt
     assert "Bola B." in s.alltext(kid) and "▶" in s.alltext(kid)                           # o'zi ajratilgan, boshqalar qisqartirilgan
+    # topshirmagan: qizil «BAJARMADINGIZ»; topshirganlarda ham «Bajarmaganlar» ro'yxati
+    assert "SIZ BU TESTNI BAJARMADINGIZ" in s.alltext(lazy) and "▶ Dangasa B. — BAJARMADI" in s.alltext(lazy)
+    assert "BAJARMAGANLAR (1)" in s.alltext(kid) and "Dangasa B. — BAJARMADI" in s.alltext(kid)
     # ilovada to'liq natijalar: guruh a'zosi ko'radi, begona ko'rmaydi
     rk = api("GET", f"/api/tests/{t['id']}/ranking", kid).json()
     assert rk["n"] == 2 and [r["me"] for r in rk["ranking"]] == [True, False] and rk["ranking"][1]["attempts"] == 2
+    assert [x["name"] for x in rk["non_solvers"]] == ["Dangasa Bola"]
+    assert api("GET", f"/api/tests/{t['id']}/ranking", lazy).json()["non_solvers"][0]["me"] is True
     assert api("GET", f"/api/tests/{t['id']}/ranking", outsider).status_code == 403
     # ustoz qayta yuboradi
     s.clear()
     r = api("POST", f"/api/tests/{t['id']}/resend-results", ADMIN)
-    assert r.status_code == 200 and r.json()["sent"] == 2 and "Guruh natijalari" in s.alltext(kid)
+    assert r.status_code == 200 and r.json()["sent"] == 3 and "Guruh natijalari" in s.alltext(kid)
     assert api("POST", f"/api/tests/{t['id']}/resend-results", ADMIN).status_code == 429
     assert api("POST", f"/api/tests/{t['id']}/resend-results", kid).status_code == 403
 

@@ -228,8 +228,37 @@ def ranking_block(ranked: list[tuple[int, dict]], me_id: int | None = None) -> l
     return rows
 
 
+def nonsolver_block(non_solvers: list[tuple[int, str]], me_id: int | None = None) -> list[str]:
+    """Bajarmaganlar — qizil belgi bilan, hammaga ko'rinadi."""
+    if not non_solvers:
+        return []
+    lines = ["", f"🔴 <b>BAJARMAGANLAR ({len(non_solvers)})</b>"]
+    for uid, name in sorted(non_solvers, key=lambda x: x[1].lower())[:40]:
+        txt = f"🔴 {'▶ ' if uid == me_id else ''}{esc(short_name(name))} — BAJARMADI"
+        lines.append(f"<b>{txt}</b>" if uid == me_id else txt)
+    if len(non_solvers) > 40:
+        lines.append(f"… va yana {len(non_solvers) - 40} ta")
+    return lines
+
+
+def final_nonsolver_lines(test: dict, n_members: int, ranked: list[tuple[int, dict]], non_solvers: list[tuple[int, str]],
+                          me_id: int, group_name: str = "") -> list[str]:
+    """Testni umuman topshirmagan o'quvchiga yakuniy xabar: qizil «BAJARMADINGIZ» + hamma natija va bajarmaganlar."""
+    lines = [
+        "🏁 <b>Test yakunlandi</b>",
+        f"<blockquote>📝 {esc(test['title'])} (#{test['code']})"
+        + (f"\n👥 {esc(group_name)} · {n_members} ta o'quvchi" if group_name else "") + "</blockquote>",
+        "🔴 <b>SIZ BU TESTNI BAJARMADINGIZ</b> — natijangiz <b>0</b>.",
+        "Uyga vazifani o'z vaqtida topshirish — sizning mas'uliyatingiz. Ustozingiz bu haqda xabardor.",
+    ]
+    if ranked:
+        lines += ["", "📊 <b>Topshirganlar</b> <i>(eng yaxshi natija bo'yicha)</i>", *ranking_block(ranked, me_id)]
+    return lines + nonsolver_block(non_solvers, me_id)
+
+
 def final_student_lines(test: dict, sub: dict, place: int, n: int, key: dict | None,
-                        ranked: list[tuple[int, dict]] | None = None, group_name: str = "") -> list[str]:
+                        ranked: list[tuple[int, dict]] | None = None, group_name: str = "",
+                        non_solvers: list[tuple[int, str]] | None = None) -> list[str]:
     """Test yakunlanganda o'quvchiga: eng yaxshi natijasi, o'rni, butun guruh reytingi (+ kalit bo'lsa to'g'ri javoblar)."""
     avg = (sum(s["percent"] for _, s in ranked) / len(ranked)) if ranked else 0
     tries = int(sub.get("attempts_used") or 1)
@@ -242,6 +271,7 @@ def final_student_lines(test: dict, sub: dict, place: int, n: int, key: dict | N
     ]
     if ranked:
         lines += ["", "📊 <b>Guruh natijalari</b> <i>(har kimning eng yaxshi urinishi)</i>", *ranking_block(ranked, sub["student_id"])]
+    lines += nonsolver_block(non_solvers or [], sub["student_id"])
     if key is not None:
         qt = test["question_types"]
         wrong = set(sub["wrong"])
