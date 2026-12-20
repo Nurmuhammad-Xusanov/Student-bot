@@ -145,6 +145,21 @@ def get_user_by_mcp_hash(h: str) -> dict | None:
     return None
 
 
+SEEN_EVERY_S = 3600   # faollik belgisi soatiga ko'pi bilan 1 marta yoziladi (Firestore yozuvlarini tejash)
+
+
+@aio
+def touch_user(uid: int, user: dict | None) -> None:
+    """Foydalanuvchi faolligini (last_seen_at) yozadi — faqat oxirgi yozuvga 1 soatdan ko'p bo'lgan bo'lsa. Qo'shimcha o'qish yo'q."""
+    if not user or not user.get("full_name"):
+        return
+    last = user.get("last_seen_at")
+    if last and (now() - last).total_seconds() < SEEN_EVERY_S:
+        return
+    db().collection(USERS).document(str(uid)).update({"last_seen_at": now()})
+    user["last_seen_at"] = now()
+
+
 @aio
 def rename_student_everywhere(uid: int, full_name: str, group_ids: list[str]) -> None:
     """Ustoz o'quvchi ismini to'g'rilaganda: profil, guruh a'zolari va avvalgi natijalardagi ism ham yangilanadi."""
@@ -506,6 +521,30 @@ def claim_missed_notice(tid: str) -> bool:
         return True
 
     return run(client.transaction())
+
+
+@aio
+def claim_flag(tid: str, field: str) -> bool:
+    """Atomik bir martalik belgi (masalan, eslatma yuborilgan): True — shu jarayon birinchi bo'lib belgiladi."""
+    client = db()
+    ref = client.collection(TESTS).document(tid)
+
+    @transactional
+    def run(tx) -> bool:
+        snap = ref.get(transaction=tx)
+        if not snap.exists or (snap.to_dict() or {}).get(field):
+            return False
+        tx.update(ref, {field: True})
+        return True
+
+    return run(client.transaction())
+
+
+@aio
+def list_deadline_between(lo: datetime, hi: datetime) -> list[dict]:
+    """Muddati (lo, hi] oralig'idagi testlar (bitta maydon bo'yicha oraliq — indeks shart emas)."""
+    q = (db().collection(TESTS).where(filter=_where("deadline", ">", lo)).where(filter=_where("deadline", "<=", hi)))
+    return [_d(s) for s in q.stream()]
 
 
 @aio

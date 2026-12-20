@@ -181,3 +181,67 @@ async def close_expired_tests(bot, *, require_notified: bool = False, min_interv
             log.exception("resume broadcast %s failed", t.get("id"))
             await alert_admin(bot, f"xabarni davom ettirish #{t.get('code')}", e)
     return done
+
+
+# ───────────── muddatdan OLDIN eslatma: topshirmaganlarga «Hozir ishlash» tugmali xabar ─────────────
+REMIND_STAGES = ((1, "remind_1h"), (3, "remind_3h"))   # (soat, belgi) — yaqini birinchi tekshiriladi
+_last_remind = 0.0
+
+
+def reminder_text(test: dict, group: dict, hours_left: float) -> str:
+    left = f"{int(hours_left * 60)} daqiqa" if hours_left < 1 else f"taxminan {round(hours_left)} soat"
+    return "\n".join([
+        "⏳ <b>Uyga vazifa muddati yaqinlashmoqda</b>",
+        f"<blockquote>📝 {esc(test['title'])} · <code>#{test['code']}</code>\n👥 {esc(group['name'])}\n"
+        f"🕒 Muddat: {fmt_dt(test.get('deadline'))} · <b>{left} qoldi</b></blockquote>",
+        "Siz bu vazifani <b>hali topshirmagansiz</b>. Hoziroq ishlang 👇",
+        f"🔑 Tugma ochilmasa, kodni botga yuboring: <code>{test['code']}</code>",
+    ])
+
+
+async def process_reminders(*, min_interval_s: float = 120, force: bool = False) -> dict:
+    """Muddatiga 3 soat va 1 soat qolganda topshirmagan o'quvchilarga eslatma. Bot kech «uyg'ongan» bo'lsa (masalan 40 daqiqa qolganda) —
+    faqat eng yaqin bosqich yuboriladi. Test eslatma vaqtidan keyin yaratilgan bo'lsa — o'sha bosqich o'tkazib yuboriladi."""
+    global _last_remind
+    if not force and time.monotonic() - _last_remind < min_interval_s:
+        return {"tests": 0, "reminded": 0, "skipped": True}
+    _last_remind = time.monotonic()
+    now = repo.now()
+    out = {"tests": 0, "reminded": 0}
+    upcoming = [t for t in await repo.list_deadline_between(now, now + timedelta(hours=REMIND_STAGES[-1][0]))
+                if t.get("status") == "active" and t.get("group_id")]
+    if not upcoming:
+        return out
+    from src.bot.loader import bot_session
+    async with bot_session() as bot:
+        for t in upcoming:
+            left_h = (t["deadline"] - now).total_seconds() / 3600
+            stage = next(((h, f) for h, f in REMIND_STAGES if left_h <= h), None)
+            if not stage or t.get(stage[1]):
+                continue
+            created = t.get("created_at")
+            if created and created > t["deadline"] - timedelta(hours=stage[0]):   # test shu bosqich vaqtidan keyin yaratilgan
+                await repo.claim_flag(t["id"], stage[1])
+                continue
+            if not await repo.claim_flag(t["id"], stage[1]):
+                continue
+            for h, f in REMIND_STAGES:          # yaqinroq bosqich yuborilsa, uzoqrog'i qayta yuborilmasin
+                if h >= stage[0]:
+                    await repo.claim_flag(t["id"], f)
+            group, subs = await asyncio.gather(repo.get_group(t["group_id"]), repo.list_test_submissions(t["id"]))
+            if not group or group.get("is_archived"):
+                continue
+            solved = {int(s["student_id"]) for s in subs}
+            text = reminder_text(t, group, left_h)
+            kb = webapp_kb("📱 Hozir ishlash", f"solve/{t['code']}")
+            sent = 0
+            for uid_s, m in (group.get("members") or {}).items():
+                uid = int(uid_s)
+                if uid == t["owner_id"] or uid in solved:
+                    continue
+                sent += await send_safe(bot, uid, text, reply_markup=kb)
+                await asyncio.sleep(BROADCAST_DELAY)
+            out["tests"] += 1
+            out["reminded"] += sent
+            log.info("reminder %s (%sh): %s sent", t["id"], stage[0], sent)
+    return out

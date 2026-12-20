@@ -17,7 +17,7 @@ from src.db import repo
 from src.services.alerts import alert_admin
 from src.services.backup import send_backup
 from src.services.bot_profile import apply_bot_profile
-from src.services.deadlines import close_expired_tests, process_missed_deadlines
+from src.services.deadlines import close_expired_tests, process_missed_deadlines, process_reminders
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api")
@@ -75,6 +75,10 @@ async def warm() -> dict:
     except Exception:  # noqa: BLE001 — warm hech qachon yiqilmasin
         log.exception("missed-deadline check failed")
         missed = {}
+    try:   # muddatiga 3 soat / 1 soat qolgan testlar: topshirmaganlarga eslatma
+        await process_reminders()
+    except Exception:  # noqa: BLE001
+        log.exception("reminder check failed")
     closed: list = []
     try:   # muddati o'tgan testlarni o'zi yakunlash (instansiyada 5 daqiqada 1 martadan ko'p emas)
         from src.services import deadlines

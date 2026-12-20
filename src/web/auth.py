@@ -67,6 +67,10 @@ async def current_actor(x_telegram_init_data: str = Header(default="")) -> Actor
     user = await repo.get_user(uid)
     if not user or not user.get("full_name"):
         raise HTTPException(403, "Avval botda /start bosib ro'yxatdan o'ting.")
+    try:
+        await repo.touch_user(uid, user)
+    except Exception:  # noqa: BLE001 — faollik belgisi xatosi so'rovni to'xtatmasin
+        pass
     return Actor(uid=uid, user=user, role=effective_role(uid, user))
 
 

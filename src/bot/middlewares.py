@@ -24,6 +24,10 @@ class UserMiddleware(BaseMiddleware):
         if chat is not None and chat.type != "private":
             return None   # bot faqat shaxsiy chatda ishlaydi (guruh/kanalga qo'shib qo'yilsa — jim turadi)
         user = await repo.get_user(tg_user.id)
+        try:
+            await repo.touch_user(tg_user.id, user)
+        except Exception:  # noqa: BLE001 — faollik belgisi xatosi botni to'xtatmasin
+            pass
         data["user"] = user
         data["role"] = effective_role(tg_user.id, user)
 

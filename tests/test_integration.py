@@ -890,6 +890,44 @@ def test_late_window_and_close_time(env, api):
     assert api("POST", f"/api/tests/by-code/{t['code']}/start", u).status_code == 200
 
 
+def test_deadline_reminders(env, api):
+    """Muddatiga 3 soat / 1 soat qolganda faqat topshirmaganlarga «Hozir ishlash» tugmali eslatma; takrorlanmaydi; kech yaratilgan test uchun o'tkazib yuboriladi."""
+    from datetime import timedelta
+    from src.core.test_draft import from_quick_key
+    from src.db import repo
+    from src.services.deadlines import process_reminders
+    from src.services.test_flow import create_test
+    _, _, s = env
+    run = asyncio.run
+    g = run(repo.create_group(ADMIN, "Eslatma guruhi"))
+    done, todo = 7971, 7972
+    for u, nm in ((done, "Topshirgan Eslatma"), (todo, "Topshirmagan Eslatma")):
+        register(env, u, nm); run(repo.add_member(g["id"], u, nm))
+    now = repo.now()
+
+    def mk(title, left_h, created_ago_h):
+        t = run(create_test(from_quick_key(title, {1: "a", 2: "b"}), owner_id=ADMIN, group_id=g["id"],
+                            deadline=now + timedelta(hours=left_h)))
+        run(repo.update_test(t["id"], {"created_at": now - timedelta(hours=created_ago_h), "missed_notified": True}))
+        return t
+    t3 = mk("Uch soatlik", 2.5, 24)
+    api("POST", f"/api/tests/by-code/{t3['code']}/start", done)
+    api("POST", f"/api/tests/by-code/{t3['code']}/submit", done, json={"answers": {"1": "a", "2": "b"}})
+    t1 = mk("Bir soatlik", 0.7, 24)
+    late_created = mk("Kech yaratilgan", 2.0, 0.1)          # 3 soatlik bosqich vaqtidan keyin yaratilgan
+    far = mk("Uzoq muddat", 10, 24)
+    s.clear()
+    res = run(process_reminders(force=True))
+    txt = s.alltext(todo)
+    assert "Uch soatlik" in txt and "Bir soatlik" in txt and "Uzoq muddat" not in txt and "Kech yaratilgan" not in txt
+    assert "Uch soatlik" not in s.alltext(done) and "Bir soatlik" in s.alltext(done) and res["reminded"] == 3   # topshirgan 3 soatlikni olmaydi
+    assert "hali topshirmagansiz" in txt and "qoldi" in txt
+    s.clear()
+    assert run(process_reminders(force=True))["reminded"] == 0                    # qayta yuborilmaydi
+    # 1 soatlik bosqich yuborilganda 3 soatlik ham belgilanadi (kech «uyg'ongan» bot ikki marta yozmaydi)
+    assert run(repo.get_test(t1["id"])).get("remind_3h") and run(repo.get_test(t1["id"])).get("remind_1h")
+
+
 def test_final_ranking_for_students(env, api):
     """Test yakunlanganda o'quvchi: eng yaxshi natijasi + o'rni + butun guruh reytingi; reyting tartibi (urinish → vaqt);
     ilovada to'liq natijalar; ustoz qayta yuborishi."""
