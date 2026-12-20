@@ -202,6 +202,23 @@ def list_teachers() -> list[dict]:
 
 
 @aio
+def claim_user_week(uid: int, week: str) -> bool:
+    """Atomik: haftalik xulosa shu hafta uchun faqat bir marta yuboriladi."""
+    client = db()
+    ref = client.collection(USERS).document(str(uid))
+
+    @transactional
+    def run(tx) -> bool:
+        snap = ref.get(transaction=tx)
+        if not snap.exists or (snap.to_dict() or {}).get("digest_week") == week:
+            return False
+        tx.update(ref, {"digest_week": week})
+        return True
+
+    return run(client.transaction())
+
+
+@aio
 def update_user_setting(uid: int, key: str, value: Any) -> None:
     db().collection(USERS).document(str(uid)).update({f"settings.{key}": value})
 

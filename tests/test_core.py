@@ -169,3 +169,46 @@ def test_user_controlled_text_is_html_escaped_in_messages():
     for out in (texts.new_homework(test, group), "\\n".join(texts.final_student_lines(test, sub, 1, 1, None, [(1, sub)], group["name"])),
                 texts.teacher_notify(test, sub, group)):
         assert '<a href' not in out and "&lt;a href" in out, out[:120]
+
+
+def test_hardest_questions_summary():
+    from src.services.texts import hardest_block
+    test = {"title": "T", "code": 1, "question_types": "cccc"}
+    subs = [{"wrong": [2, 3]}, {"wrong": [2]}, {"wrong": [2, 4]}, {"wrong": []}, {"wrong": [3]}]
+    out = "\n".join(hardest_block(test, subs, [{"num": 2, "text": "$2+2$ nechaga teng?"}]))
+    assert "2-savol" in out and "3/5" in out and "60%" in out and "takrorlash" in out and "4-savol" not in out   # 4-savolda faqat 20% xato
+    assert "2+2 nechaga teng" in out                                                                           # savol matni qisqa ko'rsatiladi (LaTeX belgisiz)
+    assert "Qiyin savollar yo'q" in "\n".join(hardest_block(test, [{"wrong": []}] * 5))
+    assert hardest_block(test, subs[:2]) == []                                                                 # 3 tadan kam yechgan bo'lsa xulosa yo'q
+
+
+def _matrix():
+    """4 ta uyga vazifa (eng yangisi #4); a — hammasini o'z vaqtida; b — oxirgi 2 tasini bajarmagan; c — biri kechikkan."""
+    def cell(st, pct=None, late=False):
+        return {"status": st, "percent": pct, "late": late} if st == "done" else {"status": st}
+    tests = [{"id": f"t{i}", "homework": True, "deadline": f"2026-12-{10 + i:02d}T12:00:00+00:00", "created_at": f"2026-12-{9 + i:02d}T12:00:00+00:00"} for i in range(1, 5)]
+    students = [
+        {"id": 1, "name": "A Alo", "cells": {f"t{i}": cell("done", 90) for i in range(1, 5)}},
+        {"id": 2, "name": "B Bajarmagan", "cells": {"t1": cell("done", 80), "t2": cell("done", 80), "t3": cell("missing"), "t4": cell("missing")}},
+        {"id": 3, "name": "C Kech", "cells": {"t1": cell("done", 100), "t2": cell("done", 70), "t3": cell("done", 70, late=True), "t4": cell("done", 60)}},
+        {"id": 4, "name": "D Kutayotgan", "cells": {"t1": cell("done", 50), "t2": cell("done", 50), "t3": cell("done", 50), "t4": {"status": "pending"}}},
+    ]
+    return {"tests": tests, "students": students}
+
+
+def test_streak_risk_board_and_badges():
+    from datetime import datetime, timezone
+    from src.services import progress as pr
+    m = _matrix()
+    hw = pr._hw_sorted(m)
+    s = {x["id"]: x for x in m["students"]}
+    assert [t["id"] for t in hw] == ["t4", "t3", "t2", "t1"]
+    assert pr.streak_of(s[1], hw) == 4 and pr.streak_of(s[2], hw) == 0
+    assert pr.streak_of(s[3], hw) == 1            # t4 vaqtida, t3 kechikkan — shu yerda uziladi
+    assert pr.streak_of(s[4], hw) == 3            # pending (t4) hisobga olinmaydi
+    assert pr.missed_in_row(s[2], hw) == 2 and pr.missed_in_row(s[1], hw) == 0 and pr.missed_in_row(s[4], hw) == 0
+    board = pr.month_board(m, hw, datetime(2026, 12, 20, tzinfo=timezone.utc))
+    assert [r["id"] for r in board] == [1, 3, 2, 4] or [r["id"] for r in board][0] == 1
+    assert board[0]["place"] == 1 and board[0]["avg"] == 90.0
+    assert any("100%" in b for b in pr.badges_of(s[3], 1, 2, 4, hw, True)) and pr.badges_of(s[1], 4, 1, 4, hw, False)[0].startswith("🔥 3")
+    assert pr.badges_of(s[1], 4, 1, 4, hw, False)[-1].startswith("🥇")

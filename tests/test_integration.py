@@ -953,6 +953,52 @@ def test_copy_test_to_another_group(env, api):
     assert new["id"] in run(repo.get_group(g2["id"]))["test_ids"] and new["id"] not in run(repo.get_group(g1["id"]))["test_ids"]
 
 
+def test_progress_risk_streak_and_weekly_digest(env, api):
+    """Xavfdagi o'quvchilar (ketma-ket 2+ bajarmagan), streak, oylik reyting va ustozga haftalik xulosa."""
+    from datetime import timedelta
+    from src.core.test_draft import from_quick_key
+    from src.db import repo
+    from src.services.progress import process_weekly_digest
+    from src.services.test_flow import create_test
+    _, _, s = env
+    run = asyncio.run
+    g = run(repo.create_group(ADMIN, "Taraqqiyot guruhi"))
+    good, bad = 8201, 8202
+    for u, nm in ((good, "Yaxshi Oquvchi"), (bad, "Xavfdagi Oquvchi")):
+        register(env, u, nm); run(repo.add_member(g["id"], u, nm))
+    from google.cloud.firestore_v1.field_path import FieldPath
+    from src.db.client import db
+    now = repo.now()
+    old = now - timedelta(days=20)
+    db().collection("groups").document(g["id"]).update({FieldPath("members", str(u), "joined_at").to_api_repr(): old for u in (good, bad)})
+    tests = []
+    for i, days in enumerate((3, 2, 1)):
+        t = run(create_test(from_quick_key(f"Vazifa {i + 1}", {1: "a", 2: "b"}), owner_id=ADMIN, group_id=g["id"]))
+        run(repo.update_test(t["id"], {"deadline": now - timedelta(days=days), "created_at": now - timedelta(days=days + 1), "missed_notified": True}))
+        tests.append(t)
+
+    def submit(t, uid, nm, pct, late=False):
+        run(repo.create_submission({"test_id": t["id"], "test_code": t["code"], "test_title": t["title"], "group_id": g["id"], "owner_id": ADMIN,
+                                    "student_id": uid, "student_name": nm, "answers": {"1": "a"}, "wrong": [], "correct": 2, "total": 2,
+                                    "bonus": 0, "percent": pct, "source": "webapp", "submitted_at": now - timedelta(days=1), "is_late": late}))
+    for t in tests:
+        submit(t, good, "Yaxshi Oquvchi", 100.0)
+    submit(tests[0], bad, "Xavfdagi Oquvchi", 50.0)                      # keyingi ikkitasini bajarmagan → xavfda
+    r = api("GET", f"/api/groups/{g['id']}/progress", ADMIN).json()
+    assert [(x["name"], x["missed"]) for x in r["at_risk"]] == [("Xavfdagi Oquvchi", 2)] and r["week"]["tests"] >= 2
+    assert api("GET", f"/api/groups/{g['id']}/progress", STUDENT).status_code == 403
+    mine = [x for x in api("GET", "/api/my/progress", good).json()["groups"] if x["id"] == g["id"]][0]
+    assert mine["streak"] == 3 and mine["place"] == 1 and any("🔥" in b for b in mine["badges"]) and any("100%" in b for b in mine["badges"])
+    assert [x["id"] for x in api("GET", "/api/my/progress", bad).json()["groups"] if x["id"] == g["id"]][0] == g["id"]
+    # haftalik xulosa ustozga: xavfdagi ko'rsatiladi, haftasiga 1 marta
+    s.clear()
+    assert run(process_weekly_digest(force=True)) >= 1
+    txt = s.alltext(ADMIN)
+    assert "Haftalik xulosa" in txt and "Xavfdagi Oquvchi" in txt and "Xavfda" in txt
+    s.clear()
+    assert run(process_weekly_digest(force=True)) == 0 and s.alltext(ADMIN) == ""
+
+
 def test_final_ranking_for_students(env, api):
     """Test yakunlanganda o'quvchi: eng yaxshi natijasi + o'rni + butun guruh reytingi; reyting tartibi (urinish → vaqt);
     ilovada to'liq natijalar; ustoz qayta yuborishi."""

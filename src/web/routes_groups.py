@@ -83,6 +83,15 @@ async def kick_member(gid: str, uid: int, actor: Actor = Depends(teacher_actor))
     return {"ok": True}
 
 
+@router.get("/groups/{gid}/progress")
+async def group_progress_route(gid: str, actor: Actor = Depends(teacher_actor)) -> dict:
+    """Xavfdagi o'quvchilar (ketma-ket 2+ vazifani bajarmagan), oylik reyting va haftalik ko'rsatkichlar."""
+    from src.services.progress import group_progress
+    g = await _managed_group(gid, actor)
+    p = await group_progress(g)
+    return {"at_risk": p["at_risk"], "board": p["board"][:30], "week": p["week"], "homework": p["homework"]}
+
+
 @router.get("/groups/{gid}/matrix")
 async def group_matrix(gid: str, actor: Actor = Depends(teacher_actor)) -> dict:
     return await mx.build_matrix(await _managed_group(gid, actor))

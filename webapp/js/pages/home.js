@@ -60,10 +60,16 @@ function bindMyName(view, me) {
 
 // ───────────── O'QUVCHI ─────────────
 async function studentHome(view, me) {
-  const [{ results }, { pending }] = await Promise.all([
+  const [{ results }, { pending }, { groups: prog }] = await Promise.all([
     api('GET', '/my/results').catch(() => ({ results: [] })),
     api('GET', '/my/pending').catch(() => ({ pending: [] })),
+    api('GET', '/my/progress').catch(() => ({ groups: [] })),
   ]);
+  const progCard = prog.length ? prog.map((g) => `<button class="tap card mb-3 flex w-full items-center gap-3 p-3.5 text-left" data-go="board/${g.id}">
+      <span class="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-gold/15 text-xl">${g.streak ? '🔥' : '🏆'}</span>
+      <span class="min-w-0 flex-1"><span class="block text-[15px] font-bold">${g.streak ? `${g.streak} ta ketma-ket vazifa` : 'Oylik reyting'}${g.place ? ` · ${g.place}/${g.board_n}-o'rin` : ''}</span>
+        <span class="block truncate text-xs text-muted">${esc(g.name)}${g.badges.length ? ' · ' + esc(g.badges.join(' · ')) : ''}</span></span>
+      <span class="text-muted">${icon('chevron-right', 18)}</span></button>`).join('') : '';
   const n = results.length;
   const avg = n ? results.reduce((s, r) => s + r.percent, 0) / n : null;
   const tone = pctTone(avg);
@@ -74,7 +80,7 @@ async function studentHome(view, me) {
         <span class="min-w-0 flex-1"><span class="block truncate text-[15px] font-semibold">${esc(t.title)}</span>
           <span class="block truncate text-xs text-muted">${t.group ? esc(t.group) + ' · ' : ''}${t.deadline ? fmtDate(t.deadline) + (t.late ? ' · o\'tib ketgan' : ' gacha') : 'muddat belgilanmagan'}</span></span>
         <span class="text-muted">${icon('chevron-right', 18)}</span></button>`).join('')}</div></div>` : '';
-  view.innerHTML = wrap(`${header(me)}${hw}
+  view.innerHTML = wrap(`${header(me)}${hw}${progCard}
     <div class="card mb-3 p-4">
       <div class="flex items-end justify-between">
         <div><div class="text-xs font-medium text-muted">O'rtacha natija</div>

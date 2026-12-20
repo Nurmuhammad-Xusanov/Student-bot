@@ -8,7 +8,7 @@ export default async function dashboard(view, gid) {
   const { groups } = await api('GET', '/groups');
   if (!groups.length) return noGroups(view);
   const group = groups.find((g) => g.id === gid) || groups[0];
-  const m = await api('GET', `/groups/${group.id}/matrix`);
+  const [m, prog] = await Promise.all([api('GET', `/groups/${group.id}/matrix`), api('GET', `/groups/${group.id}/progress`).catch(() => null)]);
   let sort = 'avg';
   let newOpen = false;
 
@@ -132,6 +132,11 @@ export default async function dashboard(view, gid) {
 
       </div>
 
+      ${prog?.at_risk?.length ? `<div class="card mb-3 border-bad/40 bg-bad/5 p-4">
+        <div class="mb-2 flex items-center gap-2 text-[15px] font-bold text-bad">${icon('triangle-alert', 18)} Xavfda (${prog.at_risk.length})</div>
+        <div class="mb-2 text-xs text-muted">Ketma-ket 2 va undan ko'p uyga vazifani bajarmagan o'quvchilar</div>
+        ${prog.at_risk.map((r) => `<button class="flex w-full items-center justify-between gap-3 border-t border-line py-2 text-left text-sm first:border-0" data-go="student/${r.id}">
+          <span class="truncate font-semibold">${esc(r.name)}</span><span class="badge b-bad shrink-0">${r.missed} ta ketma-ket</span></button>`).join('')}</div>` : ''}
       ${manage()}
       ${!m.students.length ? emptyState({ art: 'group', title: "Guruhda hali o'quvchi yo'q", text: "Taklif havolasini o'quvchilarga yuboring — ular bosganda avtomatik qo'shiladi.",
           cta: `<button class="btn btn-primary" data-copy="${esc(group.invite_link)}">${icon('link', 18)}<span>Havolani nusxalash</span></button>` })

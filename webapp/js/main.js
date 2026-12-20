@@ -14,6 +14,7 @@ import students from './pages/students.js';
 import users, { userDetail } from './pages/users.js';
 import attempts from './pages/attempts.js';
 import ranking from './pages/ranking.js';
+import board from './pages/board.js';
 
 // Ustoz sahifalari: o'quvchi ochsa — bosh sahifa (backend baribir 403 qaytaradi)
 const teacherOnly = (page) => async (view, ...args) => {
@@ -59,6 +60,7 @@ const adminOnly = (page) => async (view, ...args) => {
   return me.role === 'super_admin' ? page(view, ...args) : home(view);
 };
 route('ranking', ranking, 'detail');
+route('board', board, 'detail');
 route('users', adminOnly(users), 'list');
 route('user', adminOnly(userDetail), 'detail');
 

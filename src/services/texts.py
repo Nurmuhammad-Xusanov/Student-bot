@@ -172,6 +172,28 @@ def ranking_lines(test: dict, ranked: list[tuple[int, dict]], title: str = "📊
     return head + qblock(rows, per=15)
 
 
+def hardest_block(test: dict, subs: list[dict], content: list[dict] | None = None, threshold: float = 0.4, min_solvers: int = 3) -> list[str]:
+    """Ustoz uchun avtomatik xulosa: o'quvchilarning kamida 40% xato qilgan eng qiyin savollar (ko'pi bilan 3 ta) va takrorlash tavsiyasi."""
+    n = len(subs)
+    if n < min_solvers:
+        return []
+    miss: dict[int, int] = {}
+    for s in subs:
+        for q in s.get("wrong") or []:
+            miss[q] = miss.get(q, 0) + 1
+    hard = sorted(((q, c) for q, c in miss.items() if c / n >= threshold), key=lambda x: (-x[1], x[0]))[:3]
+    if not hard:
+        return ["", "✅ <b>Qiyin savollar yo'q</b> — hech bir savolda 40% dan ko'p xato bo'lmagan. Mavzu yaxshi o'zlashtirilgan."]
+    by_num = {q.get("num"): q for q in (content or [])}
+    lines = ["", "🎯 <b>Eng qiyin savollar</b>"]
+    for q, c in hard:
+        snip = " ".join(str((by_num.get(q) or {}).get("text") or "").replace("$", "").split())[:60]
+        lines.append(f"• <b>{q}-savol</b> — {c}/{n} o'quvchi xato ({round(c / n * 100)}%)" + (f": <i>{esc(snip)}</i>" if snip else ""))
+    nums = ", ".join(str(q) for q, _ in hard)
+    lines.append(f"💡 <b>{nums}-savollar mavzusini</b> sinfda qayta tushuntirish yoki takrorlash tavsiya etiladi.")
+    return lines
+
+
 def mistakes_lines(test: dict, subs: list[dict]) -> list[str]:
     total = len(test["question_types"])
     n = len(subs)

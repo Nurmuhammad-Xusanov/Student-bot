@@ -36,6 +36,7 @@ def _update_user(data: dict) -> tuple[int | None, str | None]:
     return None, None
 
 
+_digest_at = -1e9
 AUTH_FAIL = DistributedLimiter("authfail", capacity=10, per_seconds=60)   # noto'g'ri maxfiy kalit bilan urinishlar (IP bo'yicha)
 
 
@@ -79,6 +80,14 @@ async def warm() -> dict:
         await process_reminders()
     except Exception:  # noqa: BLE001
         log.exception("reminder check failed")
+    try:   # ustozlarga haftalik xulosa (dushanba 08:00 dan keyin, haftasiga 1 marta; asosan kunlik cron / warm chaqiradi)
+        global _digest_at
+        if now - _digest_at > 600:
+            _digest_at = now
+            from src.services.progress import process_weekly_digest
+            await process_weekly_digest()
+    except Exception:  # noqa: BLE001
+        log.exception("weekly digest failed")
     closed: list = []
     try:   # muddati o'tgan testlarni o'zi yakunlash (instansiyada 5 daqiqada 1 martadan ko'p emas)
         from src.services import deadlines

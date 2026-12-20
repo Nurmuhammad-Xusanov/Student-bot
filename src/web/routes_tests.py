@@ -161,6 +161,24 @@ def review_status(t: dict) -> tuple[bool, str]:
     return True, ""
 
 
+@router.get("/my/progress")
+async def my_progress(actor: Actor = Depends(current_actor)) -> dict:
+    """O'quvchi uchun: har bir guruhda ketma-ket vazifalar (streak), oylik reyting o'rni, nishonlar va oylik reyting."""
+    from src.services.progress import group_progress
+    groups = await repo.get_groups(actor.user.get("group_ids") or [])
+    out = []
+    for g in groups.values():
+        if g.get("is_archived") or g["owner_id"] == actor.uid:
+            continue
+        p = await group_progress(g)
+        mine = p["members"].get(actor.uid)
+        if not mine:
+            continue
+        out.append({"id": g["id"], "name": g["name"], **mine, "board_n": len(p["board"]),
+                    "board": [{**r, "me": r["id"] == actor.uid} for r in p["board"][:30]]})
+    return {"groups": out}
+
+
 @router.get("/my/pending")
 async def my_pending(actor: Actor = Depends(current_actor)) -> dict:
     """O'quvchiga berilgan, hali yechilmagan uyga vazifalar (guruh testlari)."""

@@ -61,7 +61,13 @@ async def finish_test(bot: Bot, test: dict) -> dict:
         await repo.update_test(test["id"], {"status": "finished", "finished_at": repo.now(),
                                             "broadcast": test["broadcast"]})
         ranked = rank(subs)
-        await send_chunks(bot, test["owner_id"], texts.chunk(texts.ranking_lines(test, ranked, "🏁 Yakuniy natijalar")))
+        try:   # eng qiyin savollar bo'yicha avtomatik xulosa
+            content = await repo.get_content(test["id"], test.get("content_parts", 0))
+            hardest = texts.hardest_block(test, subs, content)
+        except Exception:  # noqa: BLE001 — xulosa chiqmasa ham reyting yuboriladi
+            log.exception("hardest block failed")
+            hardest = []
+        await send_chunks(bot, test["owner_id"], texts.chunk(texts.ranking_lines(test, ranked, "🏁 Yakuniy natijalar") + hardest))
     return await run_broadcast(bot, test)
 
 
