@@ -13,6 +13,7 @@ GENERAL = DistributedLimiter("general", capacity=60, per_seconds=60)
 HEAVY = DistributedLimiter("heavy", capacity=15, per_seconds=60)
 UNAUTH = DistributedLimiter("unauth", capacity=20, per_seconds=60)
 
+MAX_BODY = 2_000_000   # bayt: eng katta haqiqiy so'rov — test JSON importi (Telegram yangilanishlari ham ancha kichik)
 SKIP = ("/api/webhook", "/api/cron/", "/api/health", "/api/set-webhook", "/api/warm", "/api/mcp/")  # /warm Firestore'ga o'zi 60 s da 1 marta tegadi
 HEAVY_PARTS = ("/students/", "/matrix", "/export", "/results", "/import", "/finish", "/broadcast", "/by-code/")
 
@@ -41,6 +42,12 @@ def limiter_key(request: Request) -> tuple[str, bool]:
 class RateLimitMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         path = request.url.path
+        if path.startswith("/api/"):   # ulkan so'rovlar tanasi (DoS) — o'qib ham o'tirmaymiz
+            try:
+                if int(request.headers.get("content-length") or 0) > MAX_BODY:
+                    return JSONResponse({"detail": "So'rov hajmi juda katta."}, status_code=413)
+            except ValueError:
+                return JSONResponse({"detail": "Noto'g'ri so'rov."}, status_code=400)
         if not path.startswith("/api/") or path.startswith(SKIP):
             return await call_next(request)
         key, authed = limiter_key(request)

@@ -406,7 +406,8 @@ def test_student_cannot_reach_any_teacher_route(env, api):
             acc.append(x.call); deps(x, acc)
         return acc
 
-    routes = [r for r in app.routes if isinstance(r, APIRoute) and teacher_actor in deps(r.dependant, [])]
+    from tests.routes_util import api_routes
+    routes = [r for r in api_routes(app) if teacher_actor in deps(r.dependant, [])]
     assert len(routes) >= 15
     for r in routes:
         url = re.sub(r"\{[^}]+\}", "1", r.path)
@@ -806,6 +807,59 @@ def test_expired_tests_auto_close(env, api):
     assert run(go()) == []                                                       # qayta ishga tushirish hech narsani takrorlamaydi
 
 
+def test_cross_tenant_isolation(env, api):
+    """Bir ustoz boshqa ustozning guruhi, testi, o'quvchisi va natijalariga TEGA OLMAYDI (IDOR yo'q)."""
+    from datetime import timedelta
+    from src.core.test_draft import from_quick_key
+    from src.db import repo
+    from src.services.test_flow import create_test
+    run = asyncio.run
+    g = run(repo.create_group(TEACHER, "Begona guruh"))
+    sid = 8001
+    register(env, sid, "Himoyalangan Bola"); run(repo.add_member(g["id"], sid, "Himoyalangan Bola"))
+    t = run(create_test(from_quick_key("Himoyalangan test", {1: "a", 2: "b"}), owner_id=TEACHER, group_id=g["id"]))
+    api("POST", f"/api/tests/by-code/{t['code']}/start", sid)
+    api("POST", f"/api/tests/by-code/{t['code']}/submit", sid, json={"answers": {"1": "a", "2": "b"}})
+    subid = repo.submission_id(t["id"], sid)
+    attackers = [TEACHER2, STUDENT, OUTSIDER]
+    calls = [
+        ("GET", f"/api/groups/{g['id']}/matrix", None), ("POST", f"/api/groups/{g['id']}/export?fmt=csv", None),
+        ("DELETE", f"/api/groups/{g['id']}/members/{sid}", None), ("DELETE", f"/api/groups/{g['id']}", None),
+        ("GET", f"/api/students/{sid}", None), ("GET", f"/api/students/{sid}/tests/{t['id']}", None),
+        ("PUT", f"/api/students/{sid}/name", {"name": "Buzilgan Ism"}), ("POST", f"/api/submissions/{subid}/bonus", {"delta": 5}),
+        ("PATCH", f"/api/tests/{t['id']}", {"title": "Buzilgan"}), ("POST", f"/api/tests/{t['id']}/finish", None),
+        ("POST", f"/api/tests/{t['id']}/broadcast", None), ("POST", f"/api/tests/{t['id']}/report", None),
+        ("POST", f"/api/tests/{t['id']}/resend-results", None), ("GET", f"/api/tests/{t['id']}/results", None),
+        ("GET", f"/api/tests/{t['id']}/students/{sid}/attempts", None), ("GET", f"/api/tests/{t['id']}/ranking", None),
+    ]
+    for who in attackers:
+        for method, url, body in calls:
+            r = api(method, url, who, json=body) if body is not None else api(method, url, who)
+            assert r.status_code in (403, 404), f"{who} {method} {url} → {r.status_code}"
+    # hech narsa o'zgarmagan
+    assert run(repo.get_test(t["id"]))["status"] == "active" and run(repo.get_test(t["id"]))["title"] == "Himoyalangan test"
+    assert run(repo.get_user(sid))["full_name"] == "Himoyalangan Bola" and str(sid) in run(repo.get_group(g["id"]))["members"]
+    assert (run(repo.get_submission(subid)) or {}).get("bonus", 0) == 0
+
+
+def test_hardening_limits(env, api):
+    """Ulkan so'rov tanasi rad etiladi; noto'g'ri initData 401; MCP havolasi 90 kundan keyin o'zi bekor bo'ladi."""
+    from datetime import timedelta
+    from fastapi.testclient import TestClient
+    from src.db import repo
+    from src.db.client import db
+    from src.main import app
+    c = TestClient(app)
+    big = c.post("/api/tests/import", content=b"x" * 2_500_000, headers={"Content-Type": "application/json", "X-Telegram-Init-Data": ""})
+    assert big.status_code == 413
+    assert c.get("/api/me", headers={"X-Telegram-Init-Data": "auth_date=abc&hash=" + "0" * 64}).status_code == 401
+    token = asyncio.run(repo.set_mcp_token(ADMIN, True))
+    ping = {"jsonrpc": "2.0", "id": 1, "method": "ping"}
+    assert c.post(f"/api/mcp/{token}", json=ping).status_code == 200
+    db().collection("users").document(str(ADMIN)).update({"mcp_created": repo.now() - timedelta(days=91)})
+    assert c.post(f"/api/mcp/{token}", json=ping).status_code == 404
+
+
 def test_final_ranking_for_students(env, api):
     """Test yakunlanganda o'quvchi: eng yaxshi natijasi + o'rni + butun guruh reytingi; reyting tartibi (urinish → vaqt);
     ilovada to'liq natijalar; ustoz qayta yuborishi."""
@@ -1183,7 +1237,8 @@ def test_fuzz_api_routes(env):
               {"max_attempts": 99}, {"deadline": "yesterday"}, {"group_id": "g_x", "title": "t", "questions": [{}]}, {"away": {"count": -1}}]
     skip = ("/api/webhook", "/api/cron/", "/api/set-webhook", "/api/health", "/api/warm")
     bad = []
-    for r in app.routes:
+    from tests.routes_util import api_routes
+    for r in api_routes(app):
         if not isinstance(r, APIRoute) or r.path.startswith(skip):
             continue
         params = re.findall(r"\{(\w+)\}", r.path)
@@ -1191,7 +1246,7 @@ def test_fuzz_api_routes(env):
         for p in params:
             is_int = any(x in p for x in ("code", "sid", "uid", "pid", "student_id")) and p not in ("sid_str",)
             ann = {pp.name: pp for pp in r.dependant.path_params}.get(p)
-            is_int = ann is not None and getattr(ann.field_info, "annotation", None) is int or (ann is not None and ann.type_ is int)
+            is_int = ann is not None and any(getattr(x, "annotation", None) is int for x in (ann, getattr(ann, "field_info", None))) or (ann is not None and getattr(ann, "type_", None) is int)
             pools.append(ints if is_int else strs)
         for combo in itertools.islice(itertools.product(*pools), 8):
             path = r.path

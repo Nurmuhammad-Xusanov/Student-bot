@@ -155,3 +155,17 @@ def test_ranking_block_shows_everyone():
     assert len(rows) == 30 and not any(r == "…" for r in rows)
     assert rows[7].startswith("<b>8. ▶") and rows[12].startswith("13.") and rows[13].startswith("14.") and rows[14].startswith("15.")
     assert len(ranking_block(rank(subs * 5))) < 150     # juda katta guruhda ham xabar cheksiz o'smaydi
+
+
+def test_user_controlled_text_is_html_escaped_in_messages():
+    """Test nomi / guruh nomi / ism Telegram xabarlarida HTML sifatida talqin qilinmasin (teg inyeksiyasi yo'q)."""
+    from datetime import datetime
+    from src.services import texts
+    evil = '<a href="tg://user?id=1">bos</a><b>'
+    test = {"title": evil, "code": 123456, "question_types": "cc", "deadline": None, "owner_id": 1, "status": "active"}
+    group = {"name": evil}
+    sub = {"student_id": 1, "student_name": evil, "percent": 50.0, "correct": 1, "total": 2, "bonus": 0, "attempts_used": 1,
+           "wrong": [2], "answers": {}, "submitted_at": datetime(2026, 1, 1), "is_late": False, "attempt_no": 1}
+    for out in (texts.new_homework(test, group), "\\n".join(texts.final_student_lines(test, sub, 1, 1, None, [(1, sub)], group["name"])),
+                texts.teacher_notify(test, sub, group)):
+        assert '<a href' not in out and "&lt;a href" in out, out[:120]

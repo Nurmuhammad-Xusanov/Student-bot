@@ -54,7 +54,7 @@ def _claude_text(url: str | None, connected: bool) -> tuple[str, InlineKeyboardM
                 "3. Nomi: <i>Ibratli Study</i>, manzil: yuqoridagi havola → Saqlash\n\n"
                 "Keyin Claude'ga yozing, masalan: <i>«7-sinf uchun kasrlar bo'yicha 10 ta savoldan test tuz va 7-A guruhga yubor»</i>. "
                 "Claude yuborishdan oldin sizdan tasdiq so'raydi.\n\n"
-                "Havola faqat shu xabarda ko'rsatiladi — saqlab qo'ying.")
+                "Havola faqat shu xabarda ko'rsatiladi — saqlab qo'ying. <b>90 kundan keyin</b> xavfsizlik uchun o'zi bekor bo'ladi (yangisini yarating).")
     elif connected:
         text = ("🤖 <b>Claude ulangan</b>\n\nHavola xavfsizlik uchun qayta ko'rsatilmaydi. Yangisini yaratsangiz, eskisi ishlamay qoladi "
                 "(Claude'dagi konnektorni yangilash kerak bo'ladi).")
