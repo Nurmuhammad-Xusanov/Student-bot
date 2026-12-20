@@ -209,7 +209,8 @@ def short_name(name: str) -> str:
 
 
 def ranking_block(ranked: list[tuple[int, dict]], me_id: int | None = None) -> list[str]:
-    """Guruh reytingi: birinchi 12 ta, o'zi (ajratilgan) va oxirgi 3 ta — xabar uzun bo'lib ketmasin."""
+    """Guruh reytingi: HAMMA o'quvchi (o'zi ajratilgan). Xabar Telegram limitiga sig'masa, send_chunks uni bo'laklarga ajratadi;
+    faqat 120 tadan ko'p bo'lsagina o'rtasi qisqartiriladi."""
     medals = {1: "🥇", 2: "🥈", 3: "🥉"}
 
     def line(pl: int, s: dict) -> str:
@@ -218,12 +219,12 @@ def ranking_block(ranked: list[tuple[int, dict]], me_id: int | None = None) -> l
         return f"<b>{txt}</b>" if me else txt
 
     rows = [line(pl, s) for pl, s in ranked]
-    if len(rows) > 16:
+    if len(rows) > 120:
         mine = next((r for r, (_, s) in zip(rows, ranked) if me_id is not None and s["student_id"] == me_id), None)
-        keep = rows[:12]
-        if mine and mine not in keep and mine not in rows[-3:]:
+        keep = rows[:60]
+        if mine and mine not in keep and mine not in rows[-20:]:
             keep += ["…", mine]
-        rows = keep + ["…"] + rows[-3:]
+        rows = keep + ["…"] + rows[-20:]
     return rows
 
 
