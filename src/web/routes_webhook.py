@@ -37,6 +37,7 @@ def _update_user(data: dict) -> tuple[int | None, str | None]:
 
 
 _digest_at = -1e9
+_hook_at = -1e9
 AUTH_FAIL = DistributedLimiter("authfail", capacity=10, per_seconds=60)   # noto'g'ri maxfiy kalit bilan urinishlar (IP bo'yicha)
 
 
@@ -88,6 +89,13 @@ async def warm() -> dict:
             await process_weekly_digest()
     except Exception:  # noqa: BLE001
         log.exception("weekly digest failed")
+    try:   # webhook o'chib qolgan bo'lsa (bot "qotib qoladi") — o'zi tiklaydi; 15 daqiqada 1 marta
+        global _hook_at
+        if now - _hook_at > 900:
+            _hook_at = now
+            await ensure_webhook()
+    except Exception:  # noqa: BLE001
+        log.exception("webhook check failed")
     closed: list = []
     try:   # muddati o'tgan testlarni o'zi yakunlash (instansiyada 5 daqiqada 1 martadan ko'p emas)
         from src.services import deadlines
@@ -124,6 +132,25 @@ async def webhook(request: Request, x_telegram_bot_api_secret_token: str = Heade
             log.exception("update %s failed", data.get("update_id"))
             await alert_admin(bot, "webhook", sys.exc_info()[1])
     return {"ok": True}
+
+
+async def ensure_webhook() -> bool:
+    """Telegram'dagi webhook manzili kutilganidan farq qilsa (masalan, bo'sh) — navbatdagi xabarlarni yo'qotmasdan qayta o'rnatadi.
+    True — tiklandi."""
+    s = get_settings()
+    if not s.public_url:
+        return False
+    url = f"{s.public_url}/api/webhook"
+    async with bot_session() as bot:
+        info = await bot.get_webhook_info()
+        if info.url == url:
+            return False
+        log.warning("webhook %r kutilgan %r emas — qayta o'rnatilmoqda", info.url, url)
+        await bot.set_webhook(url, secret_token=s.webhook_secret, drop_pending_updates=False,
+                              allowed_updates=["message", "callback_query"])
+        from src.services.alerts import alert_admin
+        await alert_admin(bot, "webhook o'chib qolgan edi, avtomatik tiklandi", RuntimeError(f"oldingi manzil: {info.url or '(bo`sh)'}"))
+    return True
 
 
 @router.get("/set-webhook")

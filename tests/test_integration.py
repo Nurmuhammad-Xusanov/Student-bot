@@ -1611,3 +1611,31 @@ def test_fix_report_section(env, api):
     before = len(run(fx.recent(None, 99)))
     feed(env, cb_update(ADMIN, "fxd:go"))
     assert len(run(fx.recent(None, 99))) == before
+
+
+def test_warm_restores_missing_webhook(env, monkeypatch):
+    """Webhook bo'sh/boshqa bo'lsa /api/warm uni o'zi tiklaydi (bot jim qolmasin); to'g'ri bo'lsa tegmaydi."""
+    from aiogram.types import WebhookInfo
+    import src.web.routes_webhook as rw
+    _, bot, s = env
+    calls = []
+
+    async def info_empty(*a, **k):
+        return WebhookInfo(url="", has_custom_certificate=False, pending_update_count=3)
+
+    async def info_ok(*a, **k):
+        return WebhookInfo(url="https://example.test/api/webhook", has_custom_certificate=False, pending_update_count=0)
+
+    async def fake_set(url, **kw):
+        calls.append((url, kw))
+        return True
+
+    monkeypatch.setattr(bot, "get_webhook_info", info_empty)
+    monkeypatch.setattr(bot, "set_webhook", fake_set)
+    from types import SimpleNamespace
+    monkeypatch.setattr(rw, "get_settings", lambda: SimpleNamespace(public_url="https://example.test", webhook_secret="s" * 30))
+    assert asyncio.run(rw.ensure_webhook()) is True
+    assert calls and calls[0][0].endswith("/api/webhook") and calls[0][1]["drop_pending_updates"] is False
+    monkeypatch.setattr(bot, "get_webhook_info", info_ok)
+    calls.clear()
+    assert asyncio.run(rw.ensure_webhook()) is False and not calls
