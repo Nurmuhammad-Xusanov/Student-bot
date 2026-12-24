@@ -11,6 +11,7 @@ class SettingsSt(StatesGroup):
 
 class AdminSt(StatesGroup):
     add_id = State()
+    del_query = State()
 
 
 class GroupSt(StatesGroup):

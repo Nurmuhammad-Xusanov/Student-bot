@@ -16,7 +16,8 @@ META_ACCESS, META_COUNTER = "fix_access", "fix_counter"
 MAX_DAILY = 10
 MAX_ITEMS, MAX_TEXT = 12, 4000
 STATUS_UZ = {"queued": "⏳ navbatda", "running": "⚙️ ishlanmoqda", "pr-ready": "✅ PR tayyor", "failed": "❌ xato",
-             "merged": "🚀 chiqarildi", "closed": "🚫 bekor"}
+             "merged": "🚀 chiqarildi", "closed": "🚫 bekor",
+             "answered": "ℹ️ javob berildi"}
 
 
 def _today() -> str:
@@ -57,47 +58,45 @@ def validate_items(items: list[dict]) -> str | None:
     return None
 
 
-# ── qoralama: alohida hujjat + tranzaksiya. Albom (bir nechta rasm) parallel webhook'larda keladi —
-#    FSM'da «o'qib-qo'shib-yozish» qilinsa, xabarlar bir-birini o'chirib yuboradi; «Fix qil» ikki marta bosilsa ham 2 ta hisobot chiqmaydi.
-def _draft_ref(uid: int):
-    return db().collection(DRAFTS).document(str(int(uid)))
+# ── qoralama: har bir xabar — alohida hujjat (fix_drafts/{uid}/items/{message_id}).
+#    Albom (bir nechta rasm) parallel webhook'larda keladi: bitta ro'yxatga qo'shib yozish xabarlarni yo'qotadi yoki
+#    tranzaksiya qulfida tiqiladi; alohida hujjatlarda to'qnashuv yo'q va tartib saqlanadi.
+def _draft_col(uid: int):
+    return db().collection(DRAFTS).document(str(int(uid))).collection("items")
 
 
 @aio
 def draft_reset(uid: int) -> None:
-    _draft_ref(uid).delete()
+    for snap in _draft_col(uid).stream():
+        snap.reference.delete()
 
 
 @aio
-def draft_add(uid: int, item: dict) -> tuple[list[dict], str | None]:
-    """(qoralama, xato). Chegaradan oshsa xabar qo'shilmaydi."""
-    client = db()
-    ref = _draft_ref(uid)
-
-    @transactional
-    def _go(tx):
-        items = list((ref.get(transaction=tx).to_dict() or {}).get("items") or [])
-        err = validate_items(items + [item])
-        if err:
-            return items, err
-        tx.set(ref, {"items": items + [item], "updated_at": repo.now()})
-        return items + [item], None
-
-    return _go(client.transaction(max_attempts=15))
+def draft_add(uid: int, seq: int, item: dict) -> tuple[list[dict], str | None]:
+    """(qoralama, xato). `seq` — Telegram message_id. Chegaradan oshsa xabar qo'shilmaydi."""
+    col = _draft_col(uid)
+    ref = col.document(f"{int(seq):020d}")
+    ref.set(item)
+    items = [s.to_dict() for s in col.stream()]
+    err = validate_items(items)
+    if err:
+        ref.delete()
+        items.remove(item)
+    return items, err
 
 
 @aio
 def draft_take(uid: int) -> list[dict]:
-    """Qoralamani bir marta oladi (o'qib o'chiradi)."""
+    """Qoralamani bir marta oladi (o'qib o'chiradi) — «Fix qil» ikki marta bosilsa ham bitta hisobot."""
     client = db()
-    ref = _draft_ref(uid)
+    col = _draft_col(uid)
 
     @transactional
     def _go(tx):
-        items = list((ref.get(transaction=tx).to_dict() or {}).get("items") or [])
-        if items:
-            tx.delete(ref)
-        return items
+        snaps = list(col.stream(transaction=tx))
+        for snap in snaps:
+            tx.delete(snap.reference)
+        return [snap.to_dict() for snap in snaps]
 
     return _go(client.transaction())
 

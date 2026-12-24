@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src.db.client import db  # noqa: E402
 
-WIPE = ("submissions", "tests", "groups", "teacher_invites", "test_codes", "fsm", "meta")
+WIPE = ("submissions", "tests", "groups", "teacher_invites", "test_codes", "fsm", "meta", "deleted_users", "fix_drafts")
 
 
 def main() -> None:

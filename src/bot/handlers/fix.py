@@ -92,7 +92,7 @@ async def cmd_grant(msg: Message, command: CommandObject) -> None:
 
 # ── qoralama yig'ish ──
 async def _add(msg: Message, item: dict) -> None:
-    items, err = await fx.draft_add(msg.from_user.id, item)
+    items, err = await fx.draft_add(msg.from_user.id, msg.message_id, item)
     if err:
         await msg.answer(f"⚠️ {err}", reply_markup=draft_kb() if items else None)
         return
@@ -155,8 +155,8 @@ async def cb_go(cq: CallbackQuery, state: FSMContext, user: dict | None) -> None
     try:
         rid = await fx.create_report(cq.from_user.id, items)
     except Exception:   # yozib bo'lmadi — qoralama yo'qolmasin
-        for item in items:
-            await fx.draft_add(cq.from_user.id, item)
+        for n, item in enumerate(items):
+            await fx.draft_add(cq.from_user.id, n, item)
         raise
     await state.clear()
     await cq.message.edit_reply_markup(reply_markup=None)

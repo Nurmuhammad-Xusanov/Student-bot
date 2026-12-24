@@ -1624,9 +1624,10 @@ def test_fix_draft_concurrency_and_edges(env, api):
 
     async def album():
         await fx.draft_reset(ADMIN)
-        res = await asyncio.gather(*[fx.draft_add(ADMIN, {"kind": "image", "text": "", "file_id": f"F{i}"}) for i in range(10)])
+        res = await asyncio.gather(*[fx.draft_add(ADMIN, 500 + i, {"kind": "image", "text": "", "file_id": f"F{i}"}) for i in range(10)])
         assert all(err is None for _, err in res)
         first, second = await asyncio.gather(fx.draft_take(ADMIN), fx.draft_take(ADMIN))
+        assert [x["file_id"] for x in first or second] == [f"F{i}" for i in range(10)]   # tartib saqlanadi
         return sorted([len(first), len(second)])
 
     assert run(album()) == [0, 10]
@@ -1648,6 +1649,48 @@ def test_fix_draft_concurrency_and_edges(env, api):
     first = run(fx.recent(None, 99))[0]
     rid = run(fx.create_report(ADMIN, [{"kind": "text", "text": "yangi"}]))
     assert rid != first["id"] and run(fx.get(first["id"]))["title"] == first["title"]
+
+
+def test_admin_deletes_student(env, api):
+    """🗑 Faqat super-admin; tasdiqsiz o'chmaydi; natija/statistika/guruh tozalanadi, nusxa qoladi; ustoz o'chirilmaydi."""
+    from src.db import client, repo
+    from src.services import user_delete
+    _, _, s = env
+    run = asyncio.run
+    gid = run(repo.create_group(TEACHER, "O'chirish guruhi"))["id"]
+    victim = 777001
+    run(repo.register_user(victim, "Aliyev Vali", None))
+    run(repo.add_member(gid, victim, "Aliyev Vali"))
+    client.db().collection("tests").document("t_del").set({"owner_id": TEACHER, "stats": {"submissions": 1, "sum_percent": 80.0}})
+    client.db().collection("submissions").document(f"t_del_{victim}").set({"test_id": "t_del", "student_id": victim, "percent": 80.0})
+    client.db().collection("tests").document("t_del").collection("attempts").document(str(victim)).set({"no": 1})
+
+    ref = client.db().collection("users").document(str(victim))
+    for who in (STUDENT, TEACHER):   # begona: tugma ishlamaydi
+        feed(env, cb_update(who, f"a:del_ok:{victim}:0"))
+    assert ref.get().exists
+    s.clear(); feed(env, msg_update(ADMIN, "/admin"))
+    assert ("🗑 O'quvchini o'chirish", "a:del:0:0") in buttons(s, ADMIN)
+    feed(env, cb_update(ADMIN, "a:del:0:0")); feed(env, msg_update(ADMIN, "aliyev vali"))
+    assert any(d == f"a:del_ask:{victim}:0" for _, d in buttons(s, ADMIN))
+    feed(env, cb_update(ADMIN, f"a:del_ask:{victim}:0"))
+    assert "butunlay o'chirilsinmi" in s.alltext(ADMIN) or any("butunlay" in str(c.get("text")) for c in s.calls)
+    assert ref.get().exists          # tasdiqsiz o'chmaydi
+    feed(env, cb_update(ADMIN, f"a:del_ok:{victim}:0"))
+    assert not ref.get().exists
+    assert not client.db().collection("submissions").document(f"t_del_{victim}").get().exists
+    assert not client.db().collection("tests").document("t_del").collection("attempts").document(str(victim)).get().exists
+    assert client.db().collection("tests").document("t_del").get().to_dict()["stats"] == {"submissions": 0, "sum_percent": 0.0}
+    g = run(repo.get_group(gid))
+    assert str(victim) not in g["members"] and g["member_count"] == 0
+    arch = list(client.db().collection(user_delete.ARCHIVE).stream())
+    assert len(arch) == 1 and arch[0].to_dict()["user"]["full_name"] == "Aliyev Vali"
+    assert len(list(arch[0].reference.collection("submissions").stream())) == 1
+    # ustoz va super-admin o'chirilmaydi
+    for who in (TEACHER, ADMIN):
+        assert run(user_delete.delete_student(who, ADMIN)) is None
+    client.db().collection("tests").document("t_del").delete()
+    run(repo.archive_group(gid))
 
 
 def test_bot_profile_synced_after_text_change(env, monkeypatch):

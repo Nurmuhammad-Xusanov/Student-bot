@@ -6,7 +6,7 @@ from datetime import datetime
 from html import escape as esc
 
 from aiogram import Bot, F, Router
-from aiogram.filters import Command
+from aiogram.filters import Command, CommandObject
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 from aiogram.utils.keyboard import InlineKeyboardBuilder
@@ -17,6 +17,7 @@ from src.bot.middlewares import SuperAdminFilter
 from src.bot.states import AdminSt
 from src.config import get_settings
 from src.db import repo
+from src.services import user_delete
 from src.services.backup import send_backup
 from src.services.messaging import send_safe
 from src.services.roles import STUDENT, TEACHER, TEACHER_DURATIONS
@@ -57,6 +58,7 @@ async def _panel() -> tuple[str, InlineKeyboardMarkup]:
             b.button(text=f"♾ {name[:25]} — umrbod qilish", callback_data=AdminCb(action="forever", uid=int(t["id"])))
     b.button(text="➕ ID orqali ustoz qo'shish", callback_data=AdminCb(action="add"))
     b.button(text="🔗 Bir martalik taklif havolasi", callback_data=AdminCb(action="genmenu"))
+    b.button(text="🗑 O'quvchini o'chirish", callback_data=AdminCb(action="del"))
     b.button(text="🔄 Yangilash", callback_data=AdminCb(action="refresh"))
     b.adjust(1)
     return "\n".join(lines), b.as_markup()
@@ -169,6 +171,83 @@ async def cb_add_ok(cq: CallbackQuery, callback_data: AdminCb, bot: Bot) -> None
     text, kb = await _panel()
     await cq.message.answer(text, reply_markup=kb)
     await cq.answer()
+
+
+# ── O'quvchini butunlay o'chirish: qidirish → ma'lumotni ko'rish → tasdiqlash ──
+
+DEL_PROMPT = "🗑 <b>O'quvchini o'chirish</b>\n\nIsm-familiyasini yoki Telegram ID'sini yozing:"
+
+
+async def _show_matches(msg: Message, query: str) -> bool:
+    found = await user_delete.find(query)
+    if not found:
+        await msg.answer("🔍 Topilmadi. Ism yoki ID'ni qayta yozing:")
+        return False
+    b = InlineKeyboardBuilder()
+    for u in found:
+        b.button(text=f"{(u.get('full_name') or '—')[:30]} · {u['id']}", callback_data=AdminCb(action="del_ask", uid=int(u["id"])))
+    b.button(text="❌ Bekor qilish", callback_data=AdminCb(action="refresh"))
+    b.adjust(1)
+    await msg.answer("Kimni o'chiramiz?", reply_markup=b.as_markup())
+    return True
+
+
+@router.message(Command("ochir"))
+async def cmd_delete(msg: Message, command: CommandObject, state: FSMContext) -> None:
+    await state.clear()
+    if not (command.args or "").strip() or not await _show_matches(msg, command.args):
+        await state.set_state(AdminSt.del_query)
+        if not (command.args or "").strip():
+            await msg.answer(DEL_PROMPT)
+
+
+@router.callback_query(AdminCb.filter(F.action == "del"))
+async def cb_delete_menu(cq: CallbackQuery, state: FSMContext) -> None:
+    await state.set_state(AdminSt.del_query)
+    await cq.message.answer(DEL_PROMPT)
+    await cq.answer()
+
+
+@router.message(AdminSt.del_query, TEXT_INPUT)
+async def delete_query(msg: Message, state: FSMContext) -> None:
+    if await _show_matches(msg, msg.text):
+        await state.clear()
+
+
+@router.callback_query(AdminCb.filter(F.action == "del_ask"))
+async def cb_delete_ask(cq: CallbackQuery, callback_data: AdminCb) -> None:
+    info = await user_delete.preview(callback_data.uid)
+    if not info:
+        await cq.answer("Bu foydalanuvchi allaqachon yo'q.", show_alert=True)
+        return
+    if info["blocked"]:
+        await cq.answer(info["blocked"], show_alert=True)
+        return
+    u = info["user"]
+    b = InlineKeyboardBuilder()
+    b.button(text="🗑 Ha, butunlay o'chirish", callback_data=AdminCb(action="del_ok", uid=callback_data.uid))
+    b.button(text="⬅️ Yo'q", callback_data=AdminCb(action="refresh"))
+    b.adjust(1)
+    lines = [f"❓ <b>{esc(u.get('full_name') or '—')}</b> butunlay o'chirilsinmi?",
+             f"🆔 <code>{callback_data.uid}</code>" + (f" · @{esc(u['tg_username'])}" if u.get("tg_username") else ""),
+             f"📅 Ro'yxatdan: {fmt_dt(u['created_at']) if u.get('created_at') else '—'}",
+             f"👁 Oxirgi faollik: {fmt_dt(u['last_seen_at']) if u.get('last_seen_at') else '—'}",
+             f"👥 Guruhlar: {esc(', '.join(info['groups'])) or '—'}",
+             f"📝 Topshirgan testlari: {info['submissions']}",
+             "", "Profili, guruh a'zoligi va natijalari o'chadi."]
+    await cq.message.edit_text("\n".join(lines), reply_markup=b.as_markup())
+    await cq.answer()
+
+
+@router.callback_query(AdminCb.filter(F.action == "del_ok"))
+async def cb_delete_ok(cq: CallbackQuery, callback_data: AdminCb) -> None:
+    res = await user_delete.delete_student(callback_data.uid, cq.from_user.id)
+    if not res:
+        await cq.answer("O'chirib bo'lmadi: topilmadi yoki ustoz.", show_alert=True)
+        return
+    await cq.message.edit_text(f"✅ <b>{esc(res['name'])}</b> o'chirildi.\n"
+                               f"Natijalar: {res['submissions']} ta, guruhlar: {res['groups']} ta. Zaxira nusxasi bazada saqlandi.")
+    await cq.answer("O'chirildi")
 
 
 @router.message(Command("backup"))
