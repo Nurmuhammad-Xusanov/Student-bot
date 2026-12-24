@@ -1578,7 +1578,7 @@ def test_fix_report_section(env, api):
     rep = run(fx.get(1))
     assert rep and rep["status"] == "queued" and rep["pending"] and rep["reporter_id"] == ADMIN
     assert [i["kind"] for i in rep["items"]] == ["text", "voice", "image"] and rep["items"][2]["file_id"] == "P_big"
-    assert "#1" in s.alltext(ADMIN) and "navbatga" in s.alltext(ADMIN)
+    assert "#1" in s.alltext(ADMIN) and "Navbatga" in s.alltext(ADMIN)
     # bekor qilish
     feed(env, msg_update(ADMIN, "🛠 Xato / taklif")); feed(env, msg_update(ADMIN, "keraksiz"))
     feed(env, cb_update(ADMIN, "fxd:cancel"))
@@ -1979,3 +1979,26 @@ def test_fix_status_is_plain_for_client(env):
     feed(env, msg_update(ADMIN, "/fix_status"))
     assert "pull/9" in s.alltext(ADMIN) and "PR tayyor" in s.alltext(ADMIN)
     asyncio.run(fx.set_access(client_id, False))
+
+
+def test_fix_flow_keeps_one_status_message(env):
+    """Qoralama xabari bitta; «Fix qil» uni holat xabariga aylantiradi va raqamini ishchi uchun saqlaydi."""
+    from src.bot.keyboards import FixCb
+    from src.services import fixreports as fx
+    _, _, s = env
+    who = 8881
+    register(env, who, "Bitta Xabar")
+    asyncio.run(fx.set_access(who, True))
+    feed(env, msg_update(who, "/fix"))
+    s.clear()
+    feed(env, msg_update(who, "birinchi"))
+    feed(env, msg_update(who, "ikkinchi"))
+    assert [c["method"] for c in s.calls] == ["SendMessage", "DeleteMessage", "SendMessage"]
+    s.clear()
+    feed(env, cb_update(who, FixCb(action="go").pack()))
+    assert [c["method"] for c in s.calls] == ["EditMessageText", "AnswerCallbackQuery"]
+    r = asyncio.run(fx.recent(who, 1))[0]
+    assert r["msgs"] == {str(who): 1} and f"Hisobot #{r['id']}" in html.unescape(s.calls[0]["text"]).replace("<b>", "").replace("</b>", "")
+    asyncio.run(fx.set_status_msg(r["id"], who, 77))
+    assert asyncio.run(fx.get(r["id"]))["msgs"] == {str(who): 77}
+    asyncio.run(fx.set_access(who, False))

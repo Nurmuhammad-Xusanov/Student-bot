@@ -96,37 +96,49 @@ async def cmd_grant(msg: Message, command: CommandObject) -> None:
 
 
 # ── qoralama yig'ish ──
-async def _add(msg: Message, item: dict) -> None:
+async def _draft_message(msg: Message, state: FSMContext, text: str, markup: InlineKeyboardMarkup | None) -> None:
+    """Qoralama xabari chatda BITTA: yangisi pastda chiqadi, eskisi o'chiriladi."""
+    old = (await state.get_data()).get("draft_msg")
+    if old:
+        try:
+            await msg.bot.delete_message(msg.chat.id, old)
+        except Exception:  # noqa: BLE001 — allaqachon o'chirilgan yoki juda eski
+            pass
+    sent = await msg.answer(text, reply_markup=markup)
+    await state.update_data(draft_msg=sent.message_id)
+
+
+async def _add(msg: Message, state: FSMContext, item: dict) -> None:
     items, err = await fx.draft_add(msg.from_user.id, msg.message_id, item)
     if err:
-        await msg.answer(f"⚠️ {err}", reply_markup=draft_kb() if items else None)
+        await _draft_message(msg, state, f"⚠️ {err}", draft_kb() if items else None)
         return
     kinds = {k: sum(1 for i in items if i["kind"] == k) for k in ("text", "voice", "image")}
     parts = [f"{n} ta {name}" for name, n in (("matn", kinds["text"]), ("ovoz", kinds["voice"]), ("rasm", kinds["image"])) if n]
-    await msg.answer(f"📝 Qoralama: {', '.join(parts)}.\nYana qo'shishingiz yoki yuborishingiz mumkin 👇", reply_markup=draft_kb())
+    await _draft_message(msg, state, f"📝 Qoralama: {', '.join(parts)}.\nYana qo'shishingiz yoki yuborishingiz mumkin 👇", draft_kb())
 
 
 @router.message(FixSt.collect, TEXT_INPUT)
-async def got_text(msg: Message) -> None:
-    await _add(msg, {"kind": "text", "text": msg.text.strip()})
+async def got_text(msg: Message, state: FSMContext) -> None:
+    await _add(msg, state, {"kind": "text", "text": msg.text.strip()})
 
 
 @router.message(FixSt.collect, F.voice | F.audio)
-async def got_voice(msg: Message) -> None:
+async def got_voice(msg: Message, state: FSMContext) -> None:
     v = msg.voice or msg.audio
     if (v.duration or 0) > 300 or (v.file_size or 0) > MAX_FILE:
         await msg.answer("⚠️ Ovozli xabar 5 daqiqadan (20 MB dan) oshmasin.")
         return
-    await _add(msg, {"kind": "voice", "text": (msg.caption or "").strip(), "file_id": v.file_id})
+    await _add(msg, state, {"kind": "voice", "text": (msg.caption or "").strip(), "file_id": v.file_id})
 
 
 @router.message(FixSt.collect, F.photo | (F.document & F.document.mime_type.startswith("image/")))
-async def got_image(msg: Message) -> None:
+async def got_image(msg: Message, state: FSMContext) -> None:
     f = msg.photo[-1] if msg.photo else msg.document
     if (f.file_size or 0) > MAX_FILE:
         await msg.answer("⚠️ Rasm 20 MB dan oshmasin.")
         return
-    await _add(msg, {"kind": "image", "text": (msg.caption or "").strip(), "file_id": f.file_id})
+    await _add(msg, state, {"kind": "image", "text": (msg.caption or "").strip(), "file_id": f.file_id})
 
 
 @router.message(FixSt.collect, F.video | F.video_note | F.document | F.sticker | F.animation)
@@ -139,8 +151,7 @@ async def cb_cancel(cq: CallbackQuery, state: FSMContext) -> None:
     if await state.get_state() == FixSt.collect.state:   # eski tugma boshqa oqimni buzmasin
         await state.clear()
         await fx.draft_reset(cq.from_user.id)
-    await cq.message.edit_reply_markup(reply_markup=None)
-    await cq.message.answer("🗑 Qoralama o'chirildi.")
+    await cq.message.edit_text("🗑 Qoralama o'chirildi.")
     await cq.answer()
 
 
@@ -158,16 +169,20 @@ async def cb_go(cq: CallbackQuery, state: FSMContext, user: dict | None) -> None
         await cq.answer("Qoralama bo'sh yoki allaqachon yuborilgan.", show_alert=True)
         return
     try:
-        rid = await fx.create_report(cq.from_user.id, items)
+        rid = await fx.create_report(cq.from_user.id, items, status_msg=cq.message.message_id)
     except Exception:   # yozib bo'lmadi — qoralama yo'qolmasin
         for n, item in enumerate(items):
             await fx.draft_add(cq.from_user.id, n, item)
         raise
     await state.clear()
-    await cq.message.edit_reply_markup(reply_markup=None)
-    await cq.message.answer(f"🛠 Hisobot <b>#{rid}</b> navbatga qo'yildi.\n"
-                            "Tayyor bo'lganda shu yerga yozaman (dasturchining kompyuteri o'chiq bo'lsa, biroz kechikishi mumkin).\n"
-                            "Holat: /fix_status")
+    # Shu xabarning o'zi holat xabariga aylanadi — ishchi (noutbuk) keyingi bosqichlarda ham uni tahrirlaydi
+    text = (f"🛠 <b>Hisobot #{rid}</b>\n\n⏳ Navbatga qo'yildi. Tayyor bo'lganda shu xabar yangilanadi "
+            "(dasturchining kompyuteri o'chiq bo'lsa, biroz kechikishi mumkin).\nHolat: /fix_status")
+    try:
+        await cq.message.edit_text(text)
+    except Exception:  # noqa: BLE001 — tahrirlab bo'lmasa yangi xabar; ishchi endi shuni yangilaydi
+        sent = await cq.message.answer(text)
+        await fx.set_status_msg(rid, cq.from_user.id, sent.message_id)
     await cq.answer("Navbatga qo'yildi")
 
 

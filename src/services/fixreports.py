@@ -126,7 +126,7 @@ async def can_queue_more() -> bool:
 
 
 @aio
-def create_report(uid: int, items: list[dict]) -> int:
+def create_report(uid: int, items: list[dict], status_msg: int | None = None) -> int:
     """Navbatga qo'yadi; tartib raqami (ketma-ket butun son) qaytariladi — branch nomi shundan hosil bo'ladi."""
     client = db()
     counter = client.collection(repo.META).document(META_COUNTER)
@@ -146,9 +146,15 @@ def create_report(uid: int, items: list[dict]) -> int:
     client.collection(FIX).document(str(n)).set({
         "id": n, "reporter_id": int(uid), "created_at": repo.now(), "day": _today(), "status": "queued", "pending": True,
         "items": [{"kind": i["kind"], "text": i.get("text", ""), "file_id": i.get("file_id", "")} for i in items],
-        "title": title, "starts": 0,
+        "title": title, "starts": 0, "msgs": {str(int(uid)): status_msg} if status_msg else {},
     })
     return n
+
+
+@aio
+def set_status_msg(rid: int, chat_id: int, message_id: int) -> None:
+    """Holat xabari raqami: ishchi yangisini yubormasdan shuni tahrirlaydi."""
+    db().collection(FIX).document(str(int(rid))).update({f"msgs.`{int(chat_id)}`": int(message_id)})
 
 
 @aio
