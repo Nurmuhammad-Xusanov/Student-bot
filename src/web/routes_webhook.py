@@ -142,14 +142,14 @@ async def set_webhook(request: Request, key: str = "") -> dict:
 
 
 @router.get("/cron/close-expired")
-async def cron_close_expired(request: Request, authorization: str = Header(default="")) -> dict:
+async def cron_close_expired(request: Request, authorization: str = Header(default=""), fast: int = 0) -> dict:
     """Vercel Cron (kuniga 1 marta): muddati o'tgan testlarni yakunlash + to'xtab qolgan xabarlarni davom ettirish."""
     if not _eq(authorization, f"Bearer {get_settings().cron_secret}"):
         raise await _deny(request, 401, "unauthorized")
     resumed: list = []
     async with bot_session() as bot:
-        try:  # avval zaxira (tez), keyin testlarni yopish
-            backup = await send_backup(bot)
+        try:  # avval zaxira (tez), keyin testlarni yopish (fast=1 — kechqurungi qo'shimcha ishga tushirish: zaxirasiz)
+            backup = {"ok": True, "skipped": True} if fast else await send_backup(bot)
         except Exception as e:  # noqa: BLE001
             log.exception("backup failed")
             await alert_admin(bot, "kunlik zaxira nusxa", e)
