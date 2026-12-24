@@ -79,7 +79,8 @@ def create_report(uid: int, items: list[dict]) -> int:
         return n
 
     n = _next(client.transaction())
-    title = next((" ".join(i["text"].split())[:60] for i in items if i["kind"] in ("text", "voice") and i.get("text")), "(rasm)")
+    title = next((" ".join(i["text"].split())[:60] for i in items if i["kind"] in ("text", "voice") and i.get("text")),
+                 "(ovoz)" if any(i["kind"] == "voice" for i in items) else "(rasm)")
     client.collection(FIX).document(str(n)).set({
         "id": n, "reporter_id": int(uid), "created_at": repo.now(), "day": _today(), "status": "queued", "pending": True,
         "items": [{"kind": i["kind"], "text": i.get("text", ""), "file_id": i.get("file_id", "")} for i in items],

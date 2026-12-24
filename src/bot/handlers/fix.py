@@ -18,6 +18,12 @@ from src.services import fixreports as fx
 
 router = Router(name="fix")
 
+
+def _is_fix_button(text: str | None) -> bool:
+    """Tugma matni emoji variant belgisi (U+FE0F) yoki bo'shliqlar bilan kelishi mumkin (qo'lda yozilganda/nusxalanganda)."""
+    t = "".join(ch for ch in (text or "") if ch not in "\ufe0f\u200d").strip().lower()
+    return t.endswith("xato / taklif") and len(t) <= len("🛠 xato / taklif") + 1
+
 INTRO = ("🛠 <b>Xato / taklif</b>\n\nMuammo yoki yangi imkoniyatni yozing — <b>matn, ovozli xabar, rasm yoki skrinshot</b> "
          "yuborishingiz mumkin. Bir nechta xabarni ketma-ket yuborsangiz, hammasi bitta hisobotga birlashadi.\n"
          "Tayyor bo'lgach <b>🛠 Fix qil</b> tugmasini bosing.")
@@ -48,7 +54,7 @@ async def _status_text(uid: int | None) -> str:
 
 
 @router.message(Command("fix"))
-@router.message(F.text == BTN_FIX)
+@router.message(F.text.func(_is_fix_button))
 async def cmd_fix(msg: Message, state: FSMContext, user: dict | None) -> None:
     if not await _allowed(msg.from_user.id, user):
         await msg.answer(DENIED)

@@ -1565,8 +1565,8 @@ def test_fix_report_section(env, api):
         assert "siz uchun emas" in s.last(who)
         feed(env, msg_update(who, "/fix_ruxsat 5"))
         assert run(fx.access_ids()) == set()
-    # super-admin: qoralama yig'ish
-    s.clear(); feed(env, msg_update(ADMIN, "🛠 Xato / taklif"))
+    # super-admin: qoralama yig'ish (emoji variant belgisi bilan ham ishlashi kerak)
+    s.clear(); feed(env, msg_update(ADMIN, "🛠\ufe0f Xato / taklif"))
     assert "Xato / taklif" in s.last(ADMIN)
     feed(env, msg_update(ADMIN, "Natija chiqmadi"))
     feed(env, media(ADMIN, voice={"file_id": "VOICE1", "file_unique_id": "u1", "duration": 4}))
