@@ -20,6 +20,7 @@ BTN_JOURNAL = "📊 Guruh jurnali"
 BTN_SEARCH = "🔍 O'quvchi qidirish"
 BTN_ADMIN = "🛡 Admin panel"
 BTN_HELP = "ℹ️ Yordam"
+BTN_FIX = "🛠 Xato / taklif"
 
 
 class GroupCb(CallbackData, prefix="g"):
@@ -38,6 +39,15 @@ class AssignCb(CallbackData, prefix="as"):
     gid: str  # "-" → ochiq test, "x" → bekor qilish
 
 
+class FixCb(CallbackData, prefix="fxd"):
+    action: str
+
+
+class FixPrCb(CallbackData, prefix="fx"):
+    action: str   # merge | close
+    rid: int
+
+
 class AdminCb(CallbackData, prefix="a"):
     action: str
     uid: int = 0
@@ -54,8 +64,7 @@ def main_menu(role: str) -> ReplyKeyboardMarkup:
     if is_teacher(role):
         rows = [[BTN_CREATE, BTN_IMPORT], [BTN_GROUPS, BTN_TESTS], [BTN_JOURNAL, BTN_SEARCH],
                 [BTN_SOLVE, BTN_SETTINGS, BTN_HELP]]
-        if role == SUPER_ADMIN:
-            rows.append([BTN_ADMIN])
+        rows.append([BTN_FIX, BTN_ADMIN] if role == SUPER_ADMIN else [BTN_FIX])   # bo'limga ruxsatni handler tekshiradi
     else:
         rows = [[BTN_SOLVE, BTN_RESULTS], [BTN_SETTINGS, BTN_HELP]]
     return ReplyKeyboardMarkup(keyboard=[[KeyboardButton(text=t) for t in r] for r in rows], resize_keyboard=True,
@@ -104,4 +113,4 @@ def test_panel_kb(test: dict) -> InlineKeyboardMarkup:
 
 
 MENU_BUTTONS = {BTN_SOLVE, BTN_RESULTS, BTN_SETTINGS, BTN_CREATE, BTN_IMPORT, BTN_GROUPS, BTN_TESTS, BTN_JOURNAL,
-                BTN_SEARCH, BTN_ADMIN, BTN_HELP}
+                BTN_SEARCH, BTN_ADMIN, BTN_HELP, BTN_FIX}

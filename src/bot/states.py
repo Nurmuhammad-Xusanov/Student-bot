@@ -21,3 +21,7 @@ class TestSt(StatesGroup):
     assign = State()     # data: draft
     deadline = State()   # data: tid
     bonus = State()      # data: tid, uid
+
+
+class FixSt(StatesGroup):
+    collect = State()   # data: items

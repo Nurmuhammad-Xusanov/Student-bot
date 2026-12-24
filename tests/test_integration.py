@@ -1545,3 +1545,69 @@ def test_export_formula_injection_is_neutralised(env):
         for row in ws.iter_rows():
             for c in row:
                 assert c.data_type != "f", (ws.title, c.coordinate, c.value)
+
+
+def test_fix_report_section(env, api):
+    """🛠 Xato / taklif: faqat super-admin va ruxsat berilganlar; matn+ovoz+rasm bitta hisobotga; navbat; PR tugmalari; kunlik limit."""
+    from src.db import client, repo
+    from src.services import fixreports as fx
+    _, _, s = env
+    run = asyncio.run
+
+    def media(uid, **kw):
+        u = msg_update(uid, None)
+        u["message"].update(kw)
+        return u
+
+    # ruxsatsiz: o'quvchi va oddiy ustoz
+    for who in (STUDENT, TEACHER):
+        s.clear(); feed(env, msg_update(who, "🛠 Xato / taklif"))
+        assert "siz uchun emas" in s.last(who)
+        feed(env, msg_update(who, "/fix_ruxsat 5"))
+        assert run(fx.access_ids()) == set()
+    # super-admin: qoralama yig'ish
+    s.clear(); feed(env, msg_update(ADMIN, "🛠 Xato / taklif"))
+    assert "Xato / taklif" in s.last(ADMIN)
+    feed(env, msg_update(ADMIN, "Natija chiqmadi"))
+    feed(env, media(ADMIN, voice={"file_id": "VOICE1", "file_unique_id": "u1", "duration": 4}))
+    feed(env, media(ADMIN, photo=[{"file_id": "P_small", "file_unique_id": "a", "width": 9, "height": 9},
+                                  {"file_id": "P_big", "file_unique_id": "b", "width": 99, "height": 99}], caption="skrinshot"))
+    assert "1 ta matn, 1 ta ovoz, 1 ta rasm" in s.last(ADMIN)
+    assert ("🛠 Fix qil", "fxd:go") in buttons(s, ADMIN)
+    feed(env, cb_update(ADMIN, "fxd:go"))
+    rep = run(fx.get(1))
+    assert rep and rep["status"] == "queued" and rep["pending"] and rep["reporter_id"] == ADMIN
+    assert [i["kind"] for i in rep["items"]] == ["text", "voice", "image"] and rep["items"][2]["file_id"] == "P_big"
+    assert "#1" in s.alltext(ADMIN) and "navbatga" in s.alltext(ADMIN)
+    # bekor qilish
+    feed(env, msg_update(ADMIN, "🛠 Xato / taklif")); feed(env, msg_update(ADMIN, "keraksiz"))
+    feed(env, cb_update(ADMIN, "fxd:cancel"))
+    assert run(fx.get(2)) is None
+    # ruxsat berish → ustoz ham yubora oladi
+    feed(env, msg_update(ADMIN, f"/fix_ruxsat {TEACHER}"))
+    assert run(fx.access_ids()) == {TEACHER}
+    s.clear(); feed(env, msg_update(TEACHER, "/fix")); feed(env, msg_update(TEACHER, "Tugma noto'g'ri"))
+    feed(env, cb_update(TEACHER, "fxd:go"))
+    assert run(fx.get(2))["reporter_id"] == TEACHER
+    # PR tugmalari: begona rad etiladi, ruxsatli — bir marta
+    client.db().collection("fix_reports").document("1").update({"status": "pr-ready", "pending": False})
+    feed(env, cb_update(STUDENT, "fx:merge:1"))
+    assert not run(fx.get(1)).get("action_req")
+    feed(env, cb_update(TEACHER, "fx:merge:1"))
+    d = run(fx.get(1))
+    assert d["action_req"] == "merge" and d["action_by"] == TEACHER and d["pending"]
+    feed(env, cb_update(ADMIN, "fx:close:1"))
+    assert run(fx.get(1))["action_req"] == "merge"      # ikkinchi so'rov o'tmaydi
+    # ruxsatni olib tashlash
+    feed(env, msg_update(ADMIN, f"/fix_ruxsat -{TEACHER}"))
+    assert run(fx.access_ids()) == set()
+    # kunlik limit
+    for _ in range(fx.MAX_DAILY):
+        if not run(fx.can_queue_more()):
+            break
+        run(fx.create_report(ADMIN, [{"kind": "text", "text": "x"}]))
+    assert not run(fx.can_queue_more())
+    feed(env, msg_update(ADMIN, "/fix")); feed(env, msg_update(ADMIN, "limitdan keyin"))
+    before = len(run(fx.recent(None, 99)))
+    feed(env, cb_update(ADMIN, "fxd:go"))
+    assert len(run(fx.recent(None, 99))) == before

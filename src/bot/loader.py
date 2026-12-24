@@ -13,7 +13,7 @@ from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError
 from aiogram.types import ErrorEvent
 
 from src.bot.fsm_storage import FirestoreStorage
-from src.bot.handlers import admin, groups, help as help_handlers, settings, start, student, teacher_tests
+from src.bot.handlers import admin, fix, groups, help as help_handlers, settings, start, student, teacher_tests
 from src.bot.middlewares import UserMiddleware
 from src.bot.session import RetrySession
 from src.config import get_settings
@@ -28,7 +28,7 @@ def _build_dispatcher() -> Dispatcher:
     dp.message.outer_middleware(mw)
     dp.callback_query.outer_middleware(mw)
     # Tartib muhim: aniq holat/tugma handlerlari oldin, umumiy (fallback) — eng oxirida
-    dp.include_routers(start.router, help_handlers.router, admin.router, settings.router, groups.router,
+    dp.include_routers(start.router, help_handlers.router, admin.router, fix.router, settings.router, groups.router,
                        teacher_tests.router, student.router)
     dp.errors.register(_on_error)
     return dp
