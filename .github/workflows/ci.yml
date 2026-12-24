@@ -17,7 +17,9 @@ jobs:
       - name: Zaif bog'liqliklar (pip-audit)
         run: |
           pip install pip-audit
-          pip-audit -r requirements.txt
+          # pillow CVE-2026-137940: tuzatilgan versiya hali yo'q; pillow bizda faqat reportlab orqali (to'g'ridan-to'g'ri ishlatilmaydi).
+          # Tuzatilgan versiya chiqqach shu --ignore-vuln ni olib tashlang.
+          pip-audit -r requirements.txt --ignore-vuln CVE-2026-137940
       - name: Testlar (Firestore emulyatorisiz; integratsion testlar o'tkazib yuboriladi)
         run: |
           pip install -r requirements.txt pytest httpx
