@@ -1,6 +1,7 @@
 """Foydalanuvchini yuklash va rolni aniqlash. Ro'yxatdan o'tmaganlarni ism so'rashga yo'naltirish."""
 from __future__ import annotations
 
+import re
 from typing import Any, Awaitable, Callable
 
 from aiogram import BaseMiddleware
@@ -13,6 +14,8 @@ from src.bot.states import Reg
 from src.db import repo
 from src.services.roles import SUPER_ADMIN, effective_role, is_teacher
 
+_RESERVED_ID = re.compile(r"(^|:)(\.\.?|__[^:]*__)(:|$)|/")   # soxta tugma ma'lumoti Firestore yo'liga tushmasin
+
 
 class UserMiddleware(BaseMiddleware):
     async def __call__(self, handler: Callable[[TelegramObject, dict[str, Any]], Awaitable[Any]],
@@ -23,6 +26,9 @@ class UserMiddleware(BaseMiddleware):
         chat = data.get("event_chat")
         if chat is not None and chat.type != "private":
             return None   # bot faqat shaxsiy chatda ishlaydi (guruh/kanalga qo'shib qo'yilsa — jim turadi)
+        if isinstance(event, CallbackQuery) and _RESERVED_ID.search(event.data or ""):
+            await event.answer()
+            return None
         user = await repo.get_user(tg_user.id)
         try:
             await repo.touch_user(tg_user.id, user)

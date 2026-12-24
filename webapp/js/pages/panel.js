@@ -303,7 +303,8 @@ export default async function panel(view, tid) {
       t.status = 'finished';
       t.broadcast = { status: bc.status, cursor: bc.sent, total: bc.total };
       haptic('success');
-      toast(bc.status === 'done' ? `${bc.total} ta o'quvchiga yuborildi` : `${bc.sent}/${bc.total} yuborildi — davom ettiring`, 'ok');
+      toast(bc.busy ? 'Natijalar hozir yuborilmoqda — birozdan keyin tekshiring'
+        : bc.status === 'done' ? `${bc.total} ta o'quvchiga yuborildi` : `${bc.sent}/${bc.total} yuborildi — davom ettiring`, 'ok');
       render();
     } catch (e) { haptic('error'); toast(e.message, 'bad'); }
   }

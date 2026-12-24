@@ -11,7 +11,8 @@ LETTERS = "abcde"
 
 _QUICK_TEST_RE = re.compile(r"^\s*(?P<title>[^+*\n]{1,100}?)\s*\+\s*(?P<key>[A-Za-z0-9\s]+?)\s*$")
 _QUICK_SUBMIT_RE = re.compile(r"^\s*(?P<code>\d{1,9})\s*\*\s*(?P<ans>[A-Za-z0-9\s]+?)\s*$")
-_PAIR_RE = re.compile(r"(\d+)([a-z])")
+_PAIR_RE = re.compile(r"([0-9]+)([a-z])")
+MAX_NUMBER = 1000   # savol raqami chegarasi: «1a999999999b» milliard elementli to'plam qurib, xotirani tugatardi
 
 
 class KeyParseError(ValueError):
@@ -24,12 +25,14 @@ def parse_key(raw: str, *, require_contiguous: bool) -> dict[int, str]:
     if not s:
         raise KeyParseError("Javoblar bo'sh.")
 
-    if s[0].isdigit():
+    if s[0] in "0123456789":
         pairs = _PAIR_RE.findall(s)
         if "".join(n + l for n, l in pairs) != s:
             raise KeyParseError("Format noto'g'ri. Namuna: 1a2b3c")
         result: dict[int, str] = {}
         for n_str, letter in pairs:
+            if len(n_str) > 4 or int(n_str) > MAX_NUMBER:
+                raise KeyParseError(f"Savol raqami {MAX_NUMBER} dan oshmasin.")
             n = int(n_str)
             if n < 1:
                 raise KeyParseError("Savol raqami 1 dan boshlanadi.")

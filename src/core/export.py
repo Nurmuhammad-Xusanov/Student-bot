@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import io
+import re
 from datetime import datetime
 
 from src.config import get_settings
@@ -13,11 +14,16 @@ DETAIL_HEAD = ["№", "O'quvchi", "Test", "Kod", "Turi", "Holat", "Ball", "Jami"
                "Kechikkan", "Manba", "Muddat", "Ilovadan chiqish (marta)", "Tashqarida (soniya)"]
 
 
+_CTRL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")   # Excel qabul qilmaydigan boshqaruv belgilari
+
+
 def safe(v):
     """CSV/Excel formula injection'dan himoya: «=», «+», «-», «@» bilan boshlanadigan matn formula bo'lib ketmasin
     (o'quvchi ismi yoki test sarlavhasi shunday boshlanishi mumkin)."""
-    if isinstance(v, str) and v and v[0] in "=+-@\t\r":
-        return "'" + v
+    if isinstance(v, str):
+        v = _CTRL.sub("", v)
+        if v and v[0] in "=+-@\t\r":
+            return "'" + v
     return v
 
 

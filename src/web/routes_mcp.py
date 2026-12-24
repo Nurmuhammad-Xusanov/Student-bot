@@ -9,6 +9,7 @@ import asyncio
 import hashlib
 import logging
 import re
+import time
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -30,6 +31,7 @@ router = APIRouter()
 LIMITER = DistributedLimiter("mcp", capacity=60, per_seconds=3600)   # ustoz tokeni bo'yicha soatiga 60 ta amal
 FAIL = DistributedLimiter("mcpfail", capacity=20, per_seconds=60)    # noto'g'ri havola bilan urinishlar (IP bo'yicha)
 
+_BLOCKED: dict[str, float] = {}   # IP → shu vaqtgacha bazaga umuman murojaat qilinmaydi (bepul o'qish limitini himoya)
 TOKEN_TTL = timedelta(days=90)
 SUPPORTED = ("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25")
 TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{20,80}$")
@@ -164,7 +166,8 @@ async def _call_tool(uid: int, name: str, args: dict) -> dict:
 
 
 async def _handle(uid: int, msg: dict) -> dict | None:
-    method, mid, params = msg.get("method"), msg.get("id"), msg.get("params") or {}
+    method, mid, params = msg.get("method"), msg.get("id"), msg.get("params")
+    params = params if isinstance(params, dict) else {}
     if mid is None:   # bildirishnoma (masalan notifications/initialized) — javob kerak emas
         return None
 
@@ -186,7 +189,8 @@ async def _handle(uid: int, msg: dict) -> dict | None:
         if not await LIMITER.hit(f"u{uid}"):
             return result(_err("Juda ko'p so'rov. Birozdan keyin qayta urinib ko'ring."))
         try:
-            return result(await _call_tool(uid, name, params.get("arguments") or {}))
+            args = params.get("arguments")
+            return result(await _call_tool(uid, name, args if isinstance(args, dict) else {}))
         except Exception:  # noqa: BLE001
             log.exception("mcp tool %s failed", name)
             return result(_err("Serverda xatolik. Birozdan keyin qayta urinib ko'ring."))
@@ -196,11 +200,16 @@ async def _handle(uid: int, msg: dict) -> dict | None:
 @router.post("/api/mcp/{token}")
 async def mcp(token: str, request: Request) -> Response:
     ip = client_ip(request)
+    if _BLOCKED.get(ip, 0) > time.monotonic():
+        raise HTTPException(429, "Juda ko'p urinish.")
     user = await repo.get_user_by_mcp_hash(_token_hash(token)) if TOKEN_RE.match(token) else None
     created = (user or {}).get("mcp_created")
     expired = bool(created) and (repo.now() - created) > TOKEN_TTL   # havola 90 kundan keyin o'zi bekor bo'ladi (yangisini yaratish kerak)
     if not user or expired or not is_teacher(effective_role(int(user["id"]), user)):
         if not await FAIL.hit(ip):
+            if len(_BLOCKED) >= 10_000:
+                _BLOCKED.clear()
+            _BLOCKED[ip] = time.monotonic() + 60
             raise HTTPException(429, "Juda ko'p urinish.")
         raise HTTPException(404, "Topilmadi")   # noto'g'ri/bekor qilingan havola yoki ustozlik tugagan
     try:

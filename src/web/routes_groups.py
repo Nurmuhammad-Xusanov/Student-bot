@@ -11,6 +11,7 @@ from src.bot.loader import bot_session
 from src.config import get_settings
 from src.core.export import to_csv, to_xlsx
 from src.core.names import name_problem, normalize
+from src.core.ratelimit import RENAMES
 from src.db import repo
 from src.services import matrix as mx
 from src.services.roles import can_manage
@@ -164,6 +165,8 @@ async def rename_me(body: NameBody, actor: Actor = Depends(current_actor)) -> di
     if name_problem(name):
         raise HTTPException(422, NAME_HELP)
     if name != (actor.user.get("full_name") or ""):
+        if not await RENAMES.hit(str(actor.uid)):
+            raise HTTPException(429, "Ismni juda ko'p o'zgartirdingiz. Bir soatdan keyin urinib ko'ring.")
         await repo.rename_student_everywhere(actor.uid, name, actor.user.get("group_ids") or [])
     return {"name": name}
 

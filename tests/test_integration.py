@@ -1740,3 +1740,222 @@ def test_warm_restores_missing_webhook(env, monkeypatch):
     monkeypatch.setattr(bot, "get_webhook_info", info_ok)
     calls.clear()
     assert asyncio.run(rw.ensure_webhook()) is False and not calls
+
+
+# ───────────── bug hunt regressiyalari ─────────────
+
+def _group_test(owner_id: int, students: list[tuple[int, str]], env, name: str, **kw):
+    from src.core.test_draft import from_quick_key
+    from src.db import repo
+    from src.services.test_flow import create_test
+    g = asyncio.run(repo.create_group(owner_id, name))
+    for u, nm in students:
+        register(env, u, nm)
+        asyncio.run(repo.add_member(g["id"], u, nm))
+    t = asyncio.run(create_test(from_quick_key(name, {1: "a", 2: "b"}), owner_id=owner_id, group_id=g["id"], **kw))
+    return g, t
+
+
+def test_parallel_finish_sends_each_result_once(env, api):
+    """Ikki marta bosish / parallel cron: har o'quvchiga natija va ustozga reyting FAQAT bir marta."""
+    from src.bot.loader import bot_session
+    from src.db import repo
+    from src.services.test_flow import finish_test, run_broadcast
+    _, _, s = env
+    a, b = 8801, 8802
+    _, t = _group_test(ADMIN, [(a, "Parallel Birinchi"), (b, "Parallel Ikkinchi")], env, "Parallel yakun")
+    assert api("POST", f"/api/tests/by-code/{t['code']}/start", a).status_code == 200
+    assert web_submit(api, t["code"], a, {"answers": {"1": "a"}}).status_code == 200
+    s.clear()
+
+    async def race():
+        async with bot_session() as bot:
+            docs = [await repo.get_test(t["id"]) for _ in range(3)]
+            return await asyncio.gather(*[finish_test(bot, d) for d in docs])
+
+    res = asyncio.run(race())
+    assert sum(1 for r in res if not r.get("busy") and r.get("sent") == 2) >= 1
+    for uid in (a, b):
+        assert len([x for x in s.texts(uid) if "Test yakunlandi" in x]) == 1
+    assert len([x for x in s.texts(ADMIN) if "Yakuniy natijalar" in x]) == 1
+
+    # yuborish davom etayotgan paytda (ijara bor) ikkinchi jarayon hech narsa yubormaydi
+    asyncio.run(repo.update_test(t["id"], {"broadcast": {"status": "partial", "cursor": 0, "total": 2}}))
+    assert asyncio.run(repo.claim_broadcast(t["id"]))[0] is True
+    s.clear()
+
+    async def again():
+        async with bot_session() as bot:
+            return await run_broadcast(bot, await repo.get_test(t["id"]))
+
+    assert asyncio.run(again())["busy"] is True and not s.calls
+    asyncio.run(repo.update_test(t["id"], {"broadcast": {"status": "done", "cursor": 2, "total": 2}}))
+    # qayta yuborish: parallel ikki so'rovdan bittasi o'tadi
+    assert asyncio.run(repo.claim_resend(t["id"], 600)) is True and asyncio.run(repo.claim_resend(t["id"], 600)) is False
+
+
+def test_deleted_group_gets_no_missed_messages(env, api):
+    from src.bot.loader import bot_session
+    from src.db import repo
+    from src.services.test_flow import finish_test
+    _, _, s = env
+    lazy = 8811
+    g, t = _group_test(ADMIN, [(lazy, "Arxiv Bola")], env, "Arxivlanadigan")
+    asyncio.run(repo.archive_group(g["id"]))
+    s.clear()
+
+    async def fin():
+        async with bot_session() as bot:
+            return await finish_test(bot, await repo.get_test(t["id"]))
+
+    asyncio.run(fin())
+    assert not s.texts(lazy)
+
+
+def test_deadline_change_rearms_reminders(env, api):
+    from datetime import timedelta
+    from src.db import repo
+    _, t = _group_test(ADMIN, [(8821, "Eslatma Bola")], env, "Eslatma qayta")
+    flags = {"missed_notified": True, "remind_1h": True, "remind_3h": True}
+    asyncio.run(repo.update_test(t["id"], flags))
+    new = (repo.now() + timedelta(days=2)).isoformat()
+    assert api("PATCH", f"/api/tests/{t['id']}", ADMIN, json={"deadline": new}).status_code == 200
+    doc = asyncio.run(repo.get_test(t["id"]))
+    assert not any(doc.get(k) for k in flags)
+    # bot orqali o'zgartirish ham
+    asyncio.run(repo.update_test(t["id"], flags))
+    from src.bot.keyboards import TestCb
+    feed(env, cb_update(ADMIN, TestCb(action="dl", tid=t["id"]).pack()))
+    feed(env, msg_update(ADMIN, "31.12.2099 18:00"))
+    doc = asyncio.run(repo.get_test(t["id"]))
+    assert doc["deadline"].year == 2099 and not any(doc.get(k) for k in flags)
+
+
+def test_big_group_deadline_message_is_chunked(env, api):
+    from src.services import deadlines, texts
+    ranked = [(i, {"student_id": i, "student_name": f"Familiyasiuzun{i} Ismi", "percent": 50}) for i in range(1, 121)]
+    missing = [(1000 + i, f"Bajarmagan{i} Ismi") for i in range(60)]
+    t = {"title": "Katta <guruh>", "code": 111111, "deadline": None}
+    text = deadlines.student_deadline_text(t, {"name": "Katta"}, 180, ranked, missing, 5, False)
+    parts = texts.chunk(text.split("\n"))
+    assert len(text) > 4096 and len(parts) > 1
+    for p in parts:
+        assert len(p) <= 4096 and p.count("<b>") == p.count("</b>") and p.count("<blockquote") == p.count("</blockquote>")
+
+
+def test_setup_key_only_in_header(env):
+    from fastapi.testclient import TestClient
+    from src.main import create_app
+    with TestClient(create_app()) as c:
+        assert c.get("/api/set-webhook?key=setup").status_code == 403
+        assert c.get("/api/set-webhook", headers={"Authorization": "Bearer wrong"}).status_code in (403, 429)
+
+
+def test_mcp_bad_tokens_stop_reading_database(env, monkeypatch):
+    from fastapi.testclient import TestClient
+    from src.db import repo
+    from src.main import create_app
+    from src.web import routes_mcp
+    routes_mcp.FAIL.local._buckets.clear(); routes_mcp._BLOCKED.clear()
+    reads = []
+
+    async def spy(h):
+        reads.append(h)
+        return None
+
+    monkeypatch.setattr(repo, "get_user_by_mcp_hash", spy)
+    with TestClient(create_app()) as c:
+        codes = [c.post("/api/mcp/" + "x" * 30, json={}).status_code for _ in range(60)]
+    assert codes[-1] == 429 and len(reads) <= 25
+    routes_mcp.FAIL.local._buckets.clear(); routes_mcp._BLOCKED.clear()
+
+
+def test_outsider_sees_only_title(env, api):
+    _, t = _group_test(ADMIN, [(8831, "Ichki Bola")], env, "Yopiq vazifa")
+    register(env, 8832, "Tashqi Bola")
+    d = api("GET", f"/api/tests/by-code/{t['code']}", 8832).json()
+    assert d["access"]["code"] == "not_member" and set(d["test"]) == {"code", "title"} and not d["questions"]
+
+
+def test_export_and_import_limits(env, api):
+    from src.core.export import safe
+    from src.core.test_draft import MAX_JSON_BYTES, DraftError, parse_test_json
+    assert safe("=1+1\x01") == "'=1+1" and safe("Ali\x00 Vali") == "Ali Vali"
+    big = {"title": "Katta", "questions": [{"type": "open", "text": "x" * 4000, "answer": "1"}] * (MAX_JSON_BYTES // 3900)}
+    with pytest.raises(DraftError):
+        parse_test_json(big)
+    g, t = _group_test(ADMIN, [(8841, "Eksport Bola")], env, "Belgi\x01li nom")
+    assert api("POST", f"/api/groups/{g['id']}/export?fmt=xlsx", ADMIN).status_code == 200
+
+
+def test_rename_updates_results_and_is_limited(env, api):
+    from src.core.ratelimit import RENAMES
+    from src.db import repo
+    from src.bot.keyboards import SetCb
+    kid = 8851
+    _, t = _group_test(ADMIN, [(kid, "Eski Ismli")], env, "Ism almashtirish")
+    assert api("POST", f"/api/tests/by-code/{t['code']}/start", kid).status_code == 200
+    assert web_submit(api, t["code"], kid, {"answers": {"1": "a"}}).status_code == 200
+    RENAMES.local._buckets.clear()
+    feed(env, cb_update(kid, SetCb(action="name").pack()))
+    feed(env, msg_update(kid, "Yangi Ismli"))
+    sub = asyncio.run(repo.get_submission(repo.submission_id(t["id"], kid)))
+    assert sub["student_name"] == "Yangi Ismli"
+    codes = [api("PUT", "/api/me/name", kid, json={"name": f"Nomer {w}"}).status_code
+             for w in ("Alisher", "Botir", "Sardor", "Jasur", "Anvar", "Doston")]
+    assert 429 in codes and codes[0] == 200
+    RENAMES.local._buckets.clear()
+
+
+def test_static_redirect_rule_hides_sources():
+    """Vercel repo ildizidagi fayllarni ham beradi — manba kodi ochilmasligi kerak (vercel.json redirects)."""
+    import pathlib
+    cfg = json.loads((pathlib.Path(__file__).parent.parent / "vercel.json").read_text())
+    rx = re.compile("^" + cfg["redirects"][0]["source"] + "$")
+    for path in ("/src/config.py", "/requirements.txt", "/firestore.rules", "/.env.example", "/scripts/x.py", "/docs/a.md"):
+        assert rx.match(path), path
+    for path in ("/", "/api/health", "/webapp/", "/webapp", "/webapp/js/core.js", "/404"):
+        assert not rx.match(path), path
+
+
+def test_hostile_numbers_do_not_crash(env):
+    """Fuzz topgan holatlar: juda katta son, «²» belgisi, soxta muddat, milliardlik savol raqami."""
+    from src.bot.keyboards import AdminCb
+    from src.core.key_parser import KeyParseError, parse_key
+    from src.db import repo
+    _, _, s = env
+    for raw in ("1a999999999b", "9" * 4400 + "a", "²a"):
+        with pytest.raises(KeyParseError):
+            parse_key(raw, require_contiguous=True)
+    s.clear()
+    feed(env, msg_update(ADMIN, "/fix_ruxsat 99999999999999999999"))
+    feed(env, cb_update(ADMIN, AdminCb(action="del").pack()))
+    feed(env, msg_update(ADMIN, "²"))
+    feed(env, msg_update(ADMIN, "/cancel"))
+    feed(env, cb_update(ADMIN, AdminCb(action="add_ok", uid=9901, days=10**9).pack()))
+    assert "Kutilmagan xatolik" not in s.alltext(ADMIN)
+    assert not (asyncio.run(repo.get_user(9901)) or {}).get("role") == "teacher"
+
+
+def test_hostile_requests_never_500(env, api):
+    """API fuzz topgan holatlar: band Firestore ID'lari, NaN, 9999-yil, buzuq webhook tanasi."""
+    from fastapi.testclient import TestClient
+    from src.main import app
+    _, t = _group_test(ADMIN, [(8861, "Fuzz Bola")], env, "Fuzz holatlari")
+    assert api("GET", "/api/my/results/__x__", 8861).status_code == 404
+    assert api("DELETE", "/api/groups/__x__", ADMIN).status_code == 404
+    assert api("GET", "/api/tests/%2e%2e/results", ADMIN).status_code == 404
+    assert api("POST", f"/api/tests/by-code/{t['code']}/submit", 8861, content=b'{"answers":NaN}',
+               ).status_code in (400, 422)
+    far = {"deadline": "9999-12-31T23:59:59-12:00"}
+    assert api("PATCH", f"/api/tests/{t['id']}", ADMIN, json=far).status_code == 400
+    for gid in ("__x__", "a/b", ".."):
+        assert api("POST", f"/api/tests/{t['id']}/copy", ADMIN, json={"group_id": gid}).status_code in (400, 403, 404), gid
+    with TestClient(app) as c:
+        for body in (b"", b"[]", b"{", b"[" * 100000):
+            r = c.post("/api/webhook", content=body, headers={"X-Telegram-Bot-Api-Secret-Token": "whsecret"})
+            assert r.status_code == 200, body[:10]
+    _, _, s = env
+    s.clear()
+    feed(env, cb_update(ADMIN, "t:view:__x__:0"))
+    assert "Kutilmagan xatolik" not in s.alltext(ADMIN) and [c["method"] for c in s.calls] == ["AnswerCallbackQuery"]

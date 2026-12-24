@@ -2,6 +2,7 @@
 Faqat super-admin va u ruxsat bergan ID'lar. Kod o'zgartirish noutbukdagi ishchi tomonidan bajariladi (PR orqali)."""
 from __future__ import annotations
 
+import re
 from html import escape as esc
 
 from aiogram import F, Router
@@ -78,7 +79,7 @@ async def cmd_status(msg: Message, user: dict | None) -> None:
 @router.message(Command("fix_ruxsat"), SuperAdminFilter())
 async def cmd_grant(msg: Message, command: CommandObject) -> None:
     arg = (command.args or "").strip()
-    if not arg.lstrip("-").isdigit():
+    if not re.fullmatch(r"-?[0-9]{1,15}", arg):
         ids = await fx.access_ids()
         await msg.answer("Foydalanish: <code>/fix_ruxsat 123456789</code> — ruxsat berish, "
                          "<code>/fix_ruxsat -123456789</code> — olib tashlash.\nHozir ruxsatlilar: "

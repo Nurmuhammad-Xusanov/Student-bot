@@ -11,13 +11,15 @@ from html import escape as esc
 from src.bot.keyboards import webapp_kb
 from src.core.grading import rank
 from src.db import repo
-from src.services.messaging import BROADCAST_DELAY, send_safe
+from src.services.messaging import BROADCAST_DELAY, send_chunks, send_safe
 from src.services import texts
 from src.services.submission_flow import close_at
 from src.services.texts import fmt_dt
 
 log = logging.getLogger(__name__)
 
+# muddat o'zgarganda: ogohlantirish va eslatmalar yangi muddat uchun qayta ishlashi kerak
+DEADLINE_RESET = {"missed_notified": False, "remind_1h": False, "remind_3h": False}
 WINDOW_DAYS = 3        # muddati shuncha kundan oldin o'tgan testlargacha tekshiriladi
 BUDGET_S = 40          # Vercel maxDuration dan oldin to'xtash
 _last_run = 0.0
@@ -122,7 +124,8 @@ async def process_missed_deadlines(*, min_interval_s: float = 120, force: bool =
             for uid in recipients:   # topshirganga ham, topshirmaganga ham — o'rni/bajarmaganligi + hamma bajarmaganlar
                 text = student_deadline_text(t, group, n_members, ranked, missing, uid, late_ok, close_at(t))
                 kb = webapp_kb("📱 Hozir topshirish", f"solve/{t['code']}") if (late_ok and uid in missing_ids) else None
-                sent += await send_safe(bot, uid, text, reply_markup=kb)
+                # katta guruhda reyting bitta xabarga (4096) sig'maydi — qatorlar bo'yicha bo'laklaymiz
+                sent += await send_chunks(bot, uid, texts.chunk(text.split("\n")), reply_markup=kb)
                 await asyncio.sleep(BROADCAST_DELAY)
             if missing:
                 teacher = await repo.get_user(t["owner_id"])

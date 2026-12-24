@@ -145,7 +145,7 @@ async def cb_add(cq: CallbackQuery, state: FSMContext) -> None:
 @router.message(AdminSt.add_id, TEXT_INPUT)
 async def add_id_input(msg: Message, state: FSMContext) -> None:
     raw = msg.text.strip()
-    if not raw.isdigit() or not 3 <= len(raw) <= 15:
+    if not (raw.isascii() and raw.isdigit()) or not 3 <= len(raw) <= 15:
         await msg.answer("❗️ ID faqat raqamlardan iborat bo'lishi kerak. Qaytadan yuboring:")
         return
     uid = int(raw)
@@ -159,6 +159,9 @@ async def add_id_input(msg: Message, state: FSMContext) -> None:
 @router.callback_query(AdminCb.filter(F.action == "add_ok"))
 async def cb_add_ok(cq: CallbackQuery, callback_data: AdminCb, bot: Bot) -> None:
     uid, days = callback_data.uid, callback_data.days or None
+    if days and not 0 < days <= 3650:
+        await cq.answer("Muddat noto'g'ri.", show_alert=True)
+        return
     existing = await repo.get_user(uid)
     until = repo.teacher_until(days)
     await repo.set_role(uid, TEACHER, until)

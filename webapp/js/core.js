@@ -239,13 +239,20 @@ export function fadeIn(el) {
   el.classList.add('page-in');
 }
 
+// Havola bo'lagi API manziliga qo'yiladi — «../», «?», «#» bilan boshqa manzilga burib bo'lmasin
+function safeArg(a) {
+  const v = decodeURIComponent(a);
+  if (/[/\\?#]|^\.{1,2}$/.test(v)) throw new Error("Havola noto'g'ri.");
+  return v;
+}
+
 async function render() {
   cleanups.forEach((f) => { try { f(); } catch { /* */ } });
   cleanups = [];
   hideMainButton();
   const path = current();
   const [name, ...args] = path.split('/');
-  const known = name in routes;
+  const known = Object.prototype.hasOwnProperty.call(routes, name);
   const page = routes[known ? name : ''];
   const app = $('#app');
   const view = document.createElement('div');
@@ -254,7 +261,7 @@ async function render() {
   window.scrollTo(0, 0);
   if (inTelegram) stack.length > 1 ? tg.BackButton.show() : tg.BackButton.hide();
   try {
-    await page(view, ...args.map(decodeURIComponent));
+    await page(view, ...args.map(safeArg));
   } catch (e) {
     console.error(e);
     if (view.isConnected) view.innerHTML = errorBox(e);

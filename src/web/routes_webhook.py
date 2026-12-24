@@ -116,7 +116,12 @@ async def warm() -> dict:
 async def webhook(request: Request, x_telegram_bot_api_secret_token: str = Header(default="")) -> dict:
     if not _eq(x_telegram_bot_api_secret_token, get_settings().webhook_secret):
         raise await _deny(request, 403, "forbidden")
-    data = await request.json()
+    try:
+        data = await request.json()
+    except (ValueError, RecursionError):
+        return {"ok": True}
+    if not isinstance(data, dict):
+        return {"ok": True}
     uid, cq_id = _update_user(data)
     async with bot_session() as bot:
         if uid and not await BOT_LIMIT.hit(str(uid)):
@@ -177,13 +182,14 @@ async def ensure_webhook() -> bool:
 
 
 @router.get("/set-webhook")
-async def set_webhook(request: Request, key: str = "") -> dict:
+async def set_webhook(request: Request, authorization: str = Header(default="")) -> dict:
+    """Kalit URL'da emas, sarlavhada: URL'lar server loglarida va brauzer tarixida qoladi."""
     s = get_settings()
-    if not _eq(key, s.setup_key):
+    if not s.setup_key or not _eq(authorization, f"Bearer {s.setup_key}"):
         raise await _deny(request, 403, "forbidden")
     async with bot_session() as bot:
         url = f"{s.public_url}/api/webhook"
-        await bot.set_webhook(url, secret_token=s.webhook_secret, drop_pending_updates=True,
+        await bot.set_webhook(url, secret_token=s.webhook_secret, drop_pending_updates=False,
                               allowed_updates=["message", "callback_query"])
         await apply_bot_profile(bot)
         info = await bot.get_webhook_info()
@@ -194,7 +200,8 @@ async def set_webhook(request: Request, key: str = "") -> dict:
 @router.get("/cron/close-expired")
 async def cron_close_expired(request: Request, authorization: str = Header(default=""), fast: int = 0) -> dict:
     """Vercel Cron (kuniga 1 marta): muddati o'tgan testlarni yakunlash + to'xtab qolgan xabarlarni davom ettirish."""
-    if not _eq(authorization, f"Bearer {get_settings().cron_secret}"):
+    secret = get_settings().cron_secret
+    if not secret or not _eq(authorization, f"Bearer {secret}"):
         raise await _deny(request, 401, "unauthorized")
     resumed: list = []
     async with bot_session() as bot:

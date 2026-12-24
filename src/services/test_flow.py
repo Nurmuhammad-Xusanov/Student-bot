@@ -54,12 +54,10 @@ async def create_test(draft: TestDraft, *, owner_id: int, group_id: str | None,
 
 async def finish_test(bot: Bot, test: dict) -> dict:
     """Testni yakunlaydi, ustozga reyting yuboradi va o'quvchilarga ommaviy xabarni boshlaydi."""
-    if test["status"] != "finished":
-        subs = await repo.list_test_submissions(test["id"])
-        test["status"] = "finished"
-        test["broadcast"] = {"status": "partial", "cursor": 0, "total": len(subs)}
-        await repo.update_test(test["id"], {"status": "finished", "finished_at": repo.now(),
-                                            "broadcast": test["broadcast"]})
+    subs = await repo.list_test_submissions(test["id"]) if test["status"] != "finished" else []
+    first = test["status"] != "finished" and await repo.claim_finish(test["id"], len(subs))
+    test["status"] = "finished"
+    if first:   # ikki marta bosish / parallel cron: ustozga reyting faqat bir marta ketadi
         ranked = rank(subs)
         try:   # eng qiyin savollar bo'yicha avtomatik xulosa
             content = await repo.get_content(test["id"], test.get("content_parts", 0))
@@ -103,7 +101,8 @@ async def _recipients(test: dict):
     subs = await repo.list_test_submissions(test["id"])
     ranked = rank(subs)
     group = await repo.get_group(test["group_id"]) if test.get("group_id") else None
-    non = non_solvers_of(test, group, {int(s["student_id"]) for s in subs})
+    # o'chirilgan (arxivlangan) guruh a'zolariga «bajarmadingiz» xabari yuborilmaydi
+    non = [] if (group or {}).get("is_archived") else non_solvers_of(test, group, {int(s["student_id"]) for s in subs})
     key = await repo.get_key(test["id"]) if test.get("reveal_key") else None
     n_members = len([1 for u in ((group or {}).get("members") or {}) if int(u) != test["owner_id"]])
     return ranked, non, key, group, n_members
@@ -155,8 +154,10 @@ async def _report_undelivered(bot: Bot, test: dict, failed: list[int], names: di
 async def run_broadcast(bot: Bot, test: dict) -> dict:
     """Yakunlangan test: har bir o'quvchiga eng yaxshi natija + o'rin + butun guruh reytingi, TOPSHIRMAGANLARGA esa qizil
     «BAJARMADINGIZ» xabari; hammada «Bajarmaganlar» ro'yxati ko'rinadi. Vaqt byudjeti tugasa — cursor saqlanadi ('partial')."""
-    bc = test.get("broadcast") or {}
-    if bc.get("status") != "partial":
+    claimed, bc = await repo.claim_broadcast(test["id"])
+    if not claimed:
+        if bc.get("busy"):
+            return {"status": "partial", "sent": bc.get("cursor", 0), "total": bc.get("total", 0), "busy": True}
         return {"status": "done", "sent": bc.get("cursor", 0), "total": bc.get("total", 0)}
     ranked, non, key, group, n_members = await _recipients(test)
     gname = group["name"] if group else ""

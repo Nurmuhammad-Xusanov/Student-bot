@@ -167,7 +167,8 @@ def digest_text(groups: list[dict], now: datetime) -> str | None:
 async def process_weekly_digest(*, force: bool = False) -> int:
     """Har dushanba 08:00 dan keyin (birinchi imkoniyatda) har bir ustozga 1 marta haftalik xulosa. Yuborilganlar soni."""
     from src.bot.loader import bot_session
-    from src.services.messaging import send_safe
+    from src.services.messaging import send_chunks
+    from src.services.texts import chunk
     tz = get_settings().tz
     now = repo.now()
     local = now.astimezone(tz)
@@ -189,5 +190,5 @@ async def process_weekly_digest(*, force: bool = False) -> int:
             groups = [g for g in await repo.list_owner_groups(int(tch["id"])) if g.get("member_count", 0) > 0]
             text = digest_text([await group_progress(g) for g in groups], now) if groups else None
             if text:
-                sent += await send_safe(bot, int(tch["id"]), text)
+                sent += await send_chunks(bot, int(tch["id"]), chunk(text.split("\n")))
     return sent

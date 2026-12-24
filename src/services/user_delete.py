@@ -12,7 +12,7 @@ MAX_FOUND = 10
 async def find(query: str) -> list[dict]:
     """ID yoki ism/familiya bo'yicha."""
     q = query.strip()
-    if q.isdigit():
+    if q.isascii() and q.isdigit() and len(q) <= 15:   # «²» ham isdigit() — int() yiqilardi
         u = await repo.get_user(int(q))
         return [u] if u else []
     return await repo.search_users_global(q, limit=MAX_FOUND)

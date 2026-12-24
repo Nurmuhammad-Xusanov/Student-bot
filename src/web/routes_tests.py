@@ -15,6 +15,7 @@ from src.config import get_settings
 from src.core.test_draft import AI_PROMPTS, DraftError, TestDraft, from_manual, parse_test_json
 from src.db import repo
 from src.services import matrix as mx
+from src.services.deadlines import DEADLINE_RESET
 from src.services.integrity import analyze
 from src.services.overview import student_pending
 from src.services.report_flow import send_report
@@ -123,6 +124,8 @@ def _check_deadline(dl: datetime | None) -> datetime | None:
         dl = dl.replace(tzinfo=timezone.utc)
     if dl <= repo.now():
         raise HTTPException(400, "Tugash vaqti kelajakda bo'lishi kerak.")
+    if dl.year > 2100:   # 9999-yil — vaqt mintaqasiga o'girishda OverflowError
+        raise HTTPException(400, "Tugash vaqti juda uzoq.")
     return dl
 
 
@@ -242,6 +245,8 @@ async def test_for_solving(code: Annotated[int, Path(ge=1, le=999_999_999)], act
     # Savol matnlari faqat testni BOSHLAGAN va vaqti tugamagan o'quvchiga (taymer «Boshlash» bosilganda ketadi)
     content = (await repo.get_content(t["id"], t.get("content_parts", 0))) if can_solve and attempt else []
     test_out = {k: v for k, v in _test_out(t).items() if k not in ("stats", "broadcast", "notify")}
+    if access.code == "not_member" and not sub:   # begona guruh testi: kodni taxmin qilgan odamga tuzilmasi berilmaydi
+        test_out = {"code": t["code"], "title": t["title"]}
     out = {
         "test": test_out,
         "questions": content,  # javobsiz! kalit alohida hujjatda
@@ -464,10 +469,10 @@ async def resend_results(tid: str, actor: Actor = Depends(teacher_actor)) -> dic
     t = await _managed_test(tid, actor)
     if t["status"] != "finished":
         raise HTTPException(400, "Bu faqat yakunlangan testlar uchun.")
-    last = t.get("results_resent_at")
-    if last and (repo.now() - last).total_seconds() < 600:
+    if (t.get("broadcast") or {}).get("status") == "partial":
+        raise HTTPException(409, "Natijalar hali yuborilmoqda. Birozdan keyin qayta urinib ko'ring.")
+    if not await repo.claim_resend(tid, 600):
         raise HTTPException(429, "Natijalar yaqinda yuborilgan. 10 daqiqadan keyin qayta urinib ko'ring.")
-    await repo.update_test(tid, {"results_resent_at": repo.now()})
     from src.services.test_flow import resend_final_to_students
     async with bot_session() as bot:
         sent = await resend_final_to_students(bot, t)
@@ -509,7 +514,7 @@ async def patch_test(tid: str, body: TestPatch, actor: Actor = Depends(teacher_a
             raise HTTPException(400, "Test nomi 1–100 belgi bo'lishi kerak.")
         fields["title"] = title
     if body.clear_deadline or body.deadline is not None:
-        fields["missed_notified"] = False   # muddat o'zgardi — yangi muddat o'tganda ogohlantirish qayta ishlaydi
+        fields.update(DEADLINE_RESET)
     if body.clear_deadline:
         fields["deadline"] = None
         fields["late_until"] = None

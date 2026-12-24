@@ -290,6 +290,8 @@ def create_group(owner_id: int, name: str) -> dict:
 
 @aio
 def get_group(gid: str) -> dict | None:
+    if not gid or "/" in gid or gid in (".", "..") or (gid.startswith("__") and gid.endswith("__")):
+        return None   # so'rov tanasidan kelgan yaroqsiz ID — Firestore 500 bermasin
     return _d(db().collection(GROUPS).document(gid).get())
 
 
@@ -552,6 +554,66 @@ def claim_flag(tid: str, field: str) -> bool:
         if not snap.exists or (snap.to_dict() or {}).get(field):
             return False
         tx.update(ref, {field: True})
+        return True
+
+    return run(client.transaction())
+
+
+BROADCAST_LEASE_S = 90   # Vercel maxDuration (60 s) dan katta: egasi to'xtab qolsa ham ijara o'zi tugaydi
+
+
+@aio
+def claim_finish(tid: str, total: int) -> bool:
+    """Atomik: faol testni «yakunlangan» qiladi. True — shu jarayon yakunladi (ustozga reyting shu jarayon yuboradi)."""
+    client = db()
+    ref = client.collection(TESTS).document(tid)
+
+    @transactional
+    def run(tx) -> bool:
+        snap = ref.get(transaction=tx)
+        if not snap.exists or (snap.to_dict() or {}).get("status") == "finished":
+            return False
+        tx.update(ref, {"status": "finished", "finished_at": now(),
+                        "broadcast": {"status": "partial", "cursor": 0, "total": total}})
+        return True
+
+    return run(client.transaction())
+
+
+@aio
+def claim_broadcast(tid: str) -> tuple[bool, dict]:
+    """Ommaviy xabarni bir vaqtda faqat bitta jarayon yuboradi (aks holda o'quvchilar natijani ikki marta oladi).
+    (True, broadcast) — ijara olindi; (False, broadcast) — tugagan yoki boshqa jarayon yuboryapti (`busy`)."""
+    client = db()
+    ref = client.collection(TESTS).document(tid)
+
+    @transactional
+    def run(tx) -> tuple[bool, dict]:
+        snap = ref.get(transaction=tx)
+        bc = dict(((snap.to_dict() or {}) if snap.exists else {}).get("broadcast") or {})
+        if bc.get("status") != "partial":
+            return False, bc
+        if bc.get("lease") and bc["lease"] > now():
+            return False, {**bc, "busy": True}
+        tx.update(ref, {"broadcast.lease": now() + timedelta(seconds=BROADCAST_LEASE_S)})
+        return True, bc
+
+    return run(client.transaction())
+
+
+@aio
+def claim_resend(tid: str, cooldown_s: int) -> bool:
+    """Natijalarni qayta yuborish: `cooldown_s` ichida faqat bir marta (atomik — ikki marta bosish ikki marta yubormaydi)."""
+    client = db()
+    ref = client.collection(TESTS).document(tid)
+
+    @transactional
+    def run(tx) -> bool:
+        snap = ref.get(transaction=tx)
+        last = ((snap.to_dict() or {}) if snap.exists else {}).get("results_resent_at")
+        if not snap.exists or (last and (now() - last).total_seconds() < cooldown_s):
+            return False
+        tx.update(ref, {"results_resent_at": now()})
         return True
 
     return run(client.transaction())

@@ -161,7 +161,9 @@ def clean_json_text(raw: str) -> str:
 
 
 def load_json(raw: str | bytes | dict) -> Any:
-    if isinstance(raw, (dict, list)):
+    if isinstance(raw, (dict, list)):   # Mini App obyekt ko'rinishida yuborsa ham hajm chegarasi amal qiladi
+        if len(json.dumps(raw, ensure_ascii=False).encode("utf-8", errors="replace")) > MAX_JSON_BYTES:
+            raise DraftError(["JSON hajmi 1 MB dan oshmasligi kerak."])
         return raw
     if isinstance(raw, bytes):
         raw = raw.decode("utf-8-sig", errors="replace")

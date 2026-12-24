@@ -8,6 +8,13 @@
       "includeFiles": "src/**"
     }
   },
+  "redirects": [
+    {
+      "source": "/((?!api/|webapp/|webapp$|404$).+)",
+      "destination": "/404",
+      "permanent": false
+    }
+  ],
   "rewrites": [
     {
       "source": "/api/(.*)",
@@ -52,7 +59,7 @@
       "headers": [
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; connect-src 'self'; frame-ancestors 'self' https://web.telegram.org https://*.telegram.org https://*.t.me; base-uri 'none'; form-action 'self'; object-src 'none'"
+          "value": "default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'self' https://web.telegram.org https://*.telegram.org https://*.t.me; base-uri 'none'; form-action 'self'; object-src 'none'"
         },
         {
           "key": "Strict-Transport-Security",

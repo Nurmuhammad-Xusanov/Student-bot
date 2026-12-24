@@ -39,5 +39,8 @@ def name_problem(name: str) -> str | None:
     return None
 
 
+CHANGE_LIMIT = 5   # bir soatda ism o'zgartirishlar soni (har biri barcha natijalarni qayta yozadi)
+
+
 def is_valid_name(name: str) -> bool:
     return name_problem(name) is None

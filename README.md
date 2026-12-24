@@ -107,7 +107,7 @@ Open the links printed by `dev_seed.py`; nothing is sent to Telegram.
 2. Deploy rules and indexes: `npx firebase-tools deploy --only firestore:rules,firestore:indexes --project <id>`.
 3. **BotFather:** create the bot and copy the token. Get your Telegram ID (for example from @userinfobot) → `SUPER_ADMIN_ID`.
 4. **Vercel:** import the repository, set the variables from `.env.example`, deploy.
-5. Register the webhook once: `https://<project>.vercel.app/api/set-webhook?key=<SETUP_KEY>`.
+5. Register the webhook once: `curl -H "Authorization: Bearer $SETUP_KEY" https://<project>.vercel.app/api/set-webhook` (the key goes in a header so it never lands in URL logs).
 6. Send `/start` to the bot: you become the super-admin. Use `/gen_teacher` to invite teachers.
 7. Create a free pinger (cron-job.org or UptimeRobot) that calls `https://<project>.vercel.app/api/warm` every 5 minutes. Reminders, deadline notices and automatic closing depend on it.
 8. Run the launch checks:

@@ -6,12 +6,15 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
+from google.api_core.exceptions import AlreadyExists
+
 from src.config import get_settings
 from src.db import repo
 from src.db.client import Increment, aio, db, transactional
 from src.services.roles import SUPER_ADMIN, effective_role
 
 FIX, DRAFTS = "fix_reports", "fix_drafts"
+TAKE_LOCK_S = 60
 META_ACCESS, META_COUNTER = "fix_access", "fix_counter"
 MAX_DAILY = 10
 MAX_ITEMS, MAX_TEXT = 12, 4000
@@ -87,18 +90,27 @@ def draft_add(uid: int, seq: int, item: dict) -> tuple[list[dict], str | None]:
 
 @aio
 def draft_take(uid: int) -> list[dict]:
-    """Qoralamani bir marta oladi (o'qib o'chiradi) — «Fix qil» ikki marta bosilsa ham bitta hisobot."""
+    """Qoralamani bir marta oladi (o'qib o'chiradi) — «Fix qil» ikki marta bosilsa ham bitta hisobot.
+    Qulf `create()` bilan olinadi (atomik): so'rovli tranzaksiya parallel chaqiruvlarda qulfda tiqilib xato berardi."""
     client = db()
-    col = _draft_col(uid)
-
-    @transactional
-    def _go(tx):
-        snaps = list(col.stream(transaction=tx))
-        for snap in snaps:
-            tx.delete(snap.reference)
+    lock = client.collection(DRAFTS).document(str(int(uid)))
+    try:
+        lock.create({"at": repo.now()})
+    except AlreadyExists:
+        at = (lock.get().to_dict() or {}).get("at")
+        if at and (repo.now() - at).total_seconds() < TAKE_LOCK_S:
+            return []
+        lock.set({"at": repo.now()})   # oldingi jarayon to'xtab qolgan — qulf eskirgan
+    try:
+        snaps = list(_draft_col(uid).stream())
+        if snaps:
+            batch = client.batch()
+            for snap in snaps:
+                batch.delete(snap.reference)
+            batch.commit()
         return [snap.to_dict() for snap in snaps]
-
-    return _go(client.transaction())
+    finally:
+        lock.delete()
 
 
 @aio

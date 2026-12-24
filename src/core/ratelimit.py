@@ -9,6 +9,8 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass, field
 
+from src.core.names import CHANGE_LIMIT
+
 MAX_KEYS = 20_000
 
 
@@ -120,3 +122,7 @@ class DistributedLimiter:
 
     def retry_after(self, key: str) -> int:
         return max(1, int(self.per_seconds - (time.time() % self.per_seconds)))
+
+
+# ism o'zgartirish (bot va Mini App uchun umumiy): bir soatda 5 marta (core.names.CHANGE_LIMIT)
+RENAMES = DistributedLimiter("rename", capacity=CHANGE_LIMIT, per_seconds=3600)

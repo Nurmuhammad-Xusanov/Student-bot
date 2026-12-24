@@ -13,6 +13,7 @@ from src.bot.filters import TEXT_INPUT
 from src.bot.keyboards import BTN_SETTINGS, SetCb, onoff
 from src.bot.states import SettingsSt
 from src.core.names import name_problem
+from src.core.ratelimit import RENAMES
 from src.db import repo
 from src.services.roles import ROLE_LABELS, is_teacher
 
@@ -118,7 +119,12 @@ async def name_input(msg: Message, state: FSMContext, user: dict, role: str) -> 
         await msg.answer("❗️ Haqiqiy ism-familiyangizni yozing: avval familiya, keyin ism (masalan: Karimov Aziz). Raqam, belgi yoki gap mumkin emas. Qaytadan yozing:")
         return
     await state.clear()
-    await repo.rename_user(msg.from_user.id, name, user.get("group_ids") or [])
+    if name != user.get("full_name"):
+        if not await RENAMES.hit(str(msg.from_user.id)):
+            await msg.answer("⏳ Ismni juda ko'p o'zgartirdingiz. Bir soatdan keyin urinib ko'ring.")
+            return
+        # profil, guruhlar VA avvalgi natijalardagi ism birga yangilanadi (Mini App bilan bir xil)
+        await repo.rename_student_everywhere(msg.from_user.id, name, user.get("group_ids") or [])
     user.update(full_name=name)
     await msg.answer("✅ Ism yangilandi.")
     text, kb = _view(user, role)

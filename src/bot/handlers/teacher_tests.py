@@ -1,6 +1,7 @@
 """Ustoz: test yaratish (matnli kalit, JSON matn/fayl), biriktirish, 📋 Testlarim va test boshqaruv paneli."""
 from __future__ import annotations
 
+import json
 import re
 from datetime import datetime
 from html import escape as esc
@@ -22,6 +23,7 @@ from src.core.key_parser import KeyParseError, parse_quick_test
 from src.core.test_draft import AI_PROMPTS, MAX_JSON_BYTES, DraftError, TestDraft, from_quick_key, parse_test_json
 from src.db import repo
 from src.services import texts
+from src.services.deadlines import DEADLINE_RESET
 from src.services.messaging import send_chunks
 from src.services.report_flow import send_report
 from src.services.roles import can_manage
@@ -77,7 +79,14 @@ async def cb_prompt(cq: CallbackQuery, callback_data: TestCb) -> None:
 
 # ───────────────────────────── yaratish ─────────────────────────────
 
+FSM_DRAFT_MAX = 900_000   # Firestore hujjati 1 MiB dan oshmaydi
+
+
 async def _ask_assign(msg: Message, state: FSMContext, draft: TestDraft) -> None:
+    if len(json.dumps(draft.to_dict(), ensure_ascii=False).encode("utf-8", errors="replace")) > FSM_DRAFT_MAX:
+        await msg.answer("❗️ Bu test chatda saqlash uchun juda katta. Mini App'dagi «📥 JSON import» orqali yuklang.",
+                         reply_markup=webapp_kb("📥 Mini App'da import", "import"))
+        return
     groups = await repo.list_owner_groups(msg.chat.id)
     await state.set_state(TestSt.assign)
     await state.update_data(draft=draft.to_dict())
@@ -150,7 +159,7 @@ async def cb_assign(cq: CallbackQuery, callback_data: AssignCb, state: FSMContex
     group = None
     if callback_data.gid != "-":
         group = await repo.get_group(callback_data.gid)
-        if not can_manage(cq.from_user.id, role, group):
+        if not can_manage(cq.from_user.id, role, group) or group.get("is_archived"):
             await cq.answer("Guruh topilmadi.", show_alert=True)
             return
     await cq.answer("Saqlanmoqda...")
@@ -300,7 +309,7 @@ async def deadline_input(msg: Message, state: FSMContext, role: str) -> None:
             await msg.answer("❗️ Bu vaqt allaqachon o'tib ketgan. Kelajakdagi vaqtni yozing:")
             return
     await state.clear()
-    await repo.update_test(t["id"], {"deadline": dl, "missed_notified": False})   # yangi muddat o'tganda ogohlantirish qayta ishlaydi
+    await repo.update_test(t["id"], {"deadline": dl, **DEADLINE_RESET})
     t["deadline"] = dl
     await msg.answer("✅ Tugash vaqti " + (f"belgilandi: <b>{texts.fmt_dt(dl)}</b>" if dl else "olib tashlandi."))
     await msg.answer(await _card_text(t), reply_markup=test_panel_kb(t))
@@ -379,7 +388,9 @@ async def cb_finish_ok(cq: CallbackQuery, callback_data: TestCb, role: str, bot:
         await cq.message.edit_reply_markup(reply_markup=None)
         res = await (finish_test(bot, t) if callback_data.action == "fin_ok" else run_broadcast(bot, t))
         t = await repo.get_test(t["id"])
-        if res["status"] == "partial":
+        if res.get("busy"):
+            note = "⏳ Natijalar hozir yuborilmoqda. Birozdan keyin qayta tekshiring."
+        elif res["status"] == "partial":
             note = (f"⏳ {res['sent']}/{res['total']} o'quvchiga yuborildi. "
                     "Qolganlariga yuborish uchun «📨 Qolganlarga yuborish» tugmasini bosing.")
         else:
