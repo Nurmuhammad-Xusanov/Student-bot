@@ -10,12 +10,14 @@ from aiogram.types import BotCommand, MenuButtonWebApp, WebAppInfo
 from src.config import get_settings
 
 DESCRIPTION = (
-    "📚 Test va uyga vazifa boti\n\n"
-    "👨‍🎓 O'quvchi: ustoz bergan kod bilan test yeching va natijani darhol ko'ring.\n"
-    "👨‍🏫 Ustoz: test tuzing (qo'lda, AI/JSON yoki matn bilan), guruh jurnali va hisobotlarni yuriting.\n\n"
-    "Boshlash uchun START tugmasini bosing."
+    "🚀 Ibratli Study — bilimingizni har kuni bir pog'ona oshiring!\n\n"
+    "👨‍🎓 O'quvchi: ustoz bergan kod bilan test yeching va natijani darhol biling. "
+    "Ketma-ket vazifa bajaring 🔥, nishon yig'ing 🏅, oylik reytingda ko'tariling 🏆\n\n"
+    "👨‍🏫 Ustoz: test tuzing (qo'lda, AI/JSON yoki matn bilan), "
+    "guruh jurnali va hisobotlar doim qo'l ostingizda 📊\n\n"
+    "👇 START tugmasini bosing!"
 )
-SHORT_DESCRIPTION = "Test yechish va uyga vazifalarni nazorat qilish boti — o'quvchilar va ustozlar uchun."
+SHORT_DESCRIPTION = "🚀 Test yeching, nishon yig'ing, reytingda ko'tariling! O'quvchilar va ustozlar uchun 📚"
 COMMANDS = [
     BotCommand(command="start", description="Boshlash / bosh menyu"),
     BotCommand(command="help", description="Yordam va qo'llanma"),
