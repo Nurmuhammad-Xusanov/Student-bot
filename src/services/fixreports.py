@@ -11,7 +11,8 @@ from src.db import repo
 from src.db.client import Increment, aio, db, transactional
 from src.services.roles import SUPER_ADMIN, effective_role
 
-FIX, META_ACCESS, META_COUNTER = "fix_reports", "fix_access", "fix_counter"
+FIX, DRAFTS = "fix_reports", "fix_drafts"
+META_ACCESS, META_COUNTER = "fix_access", "fix_counter"
 MAX_DAILY = 10
 MAX_ITEMS, MAX_TEXT = 12, 4000
 STATUS_UZ = {"queued": "⏳ navbatda", "running": "⚙️ ishlanmoqda", "pr-ready": "✅ PR tayyor", "failed": "❌ xato",
@@ -56,6 +57,51 @@ def validate_items(items: list[dict]) -> str | None:
     return None
 
 
+# ── qoralama: alohida hujjat + tranzaksiya. Albom (bir nechta rasm) parallel webhook'larda keladi —
+#    FSM'da «o'qib-qo'shib-yozish» qilinsa, xabarlar bir-birini o'chirib yuboradi; «Fix qil» ikki marta bosilsa ham 2 ta hisobot chiqmaydi.
+def _draft_ref(uid: int):
+    return db().collection(DRAFTS).document(str(int(uid)))
+
+
+@aio
+def draft_reset(uid: int) -> None:
+    _draft_ref(uid).delete()
+
+
+@aio
+def draft_add(uid: int, item: dict) -> tuple[list[dict], str | None]:
+    """(qoralama, xato). Chegaradan oshsa xabar qo'shilmaydi."""
+    client = db()
+    ref = _draft_ref(uid)
+
+    @transactional
+    def _go(tx):
+        items = list((ref.get(transaction=tx).to_dict() or {}).get("items") or [])
+        err = validate_items(items + [item])
+        if err:
+            return items, err
+        tx.set(ref, {"items": items + [item], "updated_at": repo.now()})
+        return items + [item], None
+
+    return _go(client.transaction(max_attempts=15))
+
+
+@aio
+def draft_take(uid: int) -> list[dict]:
+    """Qoralamani bir marta oladi (o'qib o'chiradi)."""
+    client = db()
+    ref = _draft_ref(uid)
+
+    @transactional
+    def _go(tx):
+        items = list((ref.get(transaction=tx).to_dict() or {}).get("items") or [])
+        if items:
+            tx.delete(ref)
+        return items
+
+    return _go(client.transaction())
+
+
 @aio
 def _count_today() -> int:
     return sum(1 for _ in db().collection(FIX).where(filter=repo.FieldFilter("day", "==", _today())).stream())
@@ -75,6 +121,8 @@ def create_report(uid: int, items: list[dict]) -> int:
     def _next(tx) -> int:
         snap = counter.get(transaction=tx)
         n = int((snap.to_dict() or {}).get("n", 0)) + 1
+        while client.collection(FIX).document(str(n)).get(transaction=tx).exists:   # hisoblagich tozalangan bo'lsa ham ustiga yozmaymiz
+            n += 1
         tx.set(counter, {"n": n})
         return n
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hmac
 import logging
+import os
 import sys
 
 from aiogram.types import Update
@@ -38,6 +39,7 @@ def _update_user(data: dict) -> tuple[int | None, str | None]:
 
 _digest_at = -1e9
 _hook_at = -1e9
+_profile_done, _profile_at = False, -1e9
 AUTH_FAIL = DistributedLimiter("authfail", capacity=10, per_seconds=60)   # noto'g'ri maxfiy kalit bilan urinishlar (IP bo'yicha)
 
 
@@ -96,6 +98,9 @@ async def warm() -> dict:
             await ensure_webhook()
     except Exception:  # noqa: BLE001
         log.exception("webhook check failed")
+    if not _profile_done and os.environ.get("VERCEL_ENV") == "production":
+        async with bot_session() as bot:
+            await sync_profile_once(bot)
     closed: list = []
     try:   # muddati o'tgan testlarni o'zi yakunlash (instansiyada 5 daqiqada 1 martadan ko'p emas)
         from src.services import deadlines
@@ -131,14 +136,32 @@ async def webhook(request: Request, x_telegram_bot_api_secret_token: str = Heade
         except Exception:  # noqa: BLE001 — Telegram qayta-qayta yubormasligi uchun har doim 200
             log.exception("update %s failed", data.get("update_id"))
             await alert_admin(bot, "webhook", sys.exc_info()[1])
+        await sync_profile_once(bot)
     return {"ok": True}
+
+
+async def sync_profile_once(bot) -> None:
+    """Faqat production'da, har bir instansiyada bir marta (xato bo'lsa 15 daqiqadan keyin qayta). Hech qachon yiqilmaydi."""
+    global _profile_done, _profile_at
+    import time
+    now = time.monotonic()
+    if _profile_done or os.environ.get("VERCEL_ENV") != "production" or now - _profile_at < 900:
+        return
+    _profile_at = now
+    try:
+        from src.services.bot_profile import sync_profile
+        if await sync_profile(bot):
+            log.info("bot profili yangilandi")
+        _profile_done = True
+    except Exception:  # noqa: BLE001
+        log.exception("bot profile sync failed")
 
 
 async def ensure_webhook() -> bool:
     """Telegram'dagi webhook manzili kutilganidan farq qilsa (masalan, bo'sh) — navbatdagi xabarlarni yo'qotmasdan qayta o'rnatadi.
     True — tiklandi."""
     s = get_settings()
-    if not s.public_url:
+    if not s.public_url or os.environ.get("VERCEL_ENV", "production") != "production":   # preview deploy tegmasin
         return False
     url = f"{s.public_url}/api/webhook"
     async with bot_session() as bot:

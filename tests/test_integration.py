@@ -1613,6 +1613,64 @@ def test_fix_report_section(env, api):
     assert len(run(fx.recent(None, 99))) == before
 
 
+def test_fix_draft_concurrency_and_edges(env, api):
+    """Albom (parallel xabarlar) yo'qolmaydi; «Fix qil» ikki marta — bitta hisobot; boshqa fayl turi — tushunarli javob;
+    eski «Bekor» tugmasi boshqa oqimni buzmaydi; hisoblagich tozalansa ham eski hisobot ustiga yozilmaydi."""
+    from src.db import client, repo
+    from src.services import fixreports as fx
+    _, _, s = env
+    run = asyncio.run
+    client.db().recursive_delete(client.db().collection("fix_reports"))
+
+    async def album():
+        await fx.draft_reset(ADMIN)
+        res = await asyncio.gather(*[fx.draft_add(ADMIN, {"kind": "image", "text": "", "file_id": f"F{i}"}) for i in range(10)])
+        assert all(err is None for _, err in res)
+        first, second = await asyncio.gather(fx.draft_take(ADMIN), fx.draft_take(ADMIN))
+        return sorted([len(first), len(second)])
+
+    assert run(album()) == [0, 10]
+    # ikki marta bosish
+    s.clear(); feed(env, msg_update(ADMIN, "/fix")); feed(env, msg_update(ADMIN, "bir marta"))
+    feed(env, cb_update(ADMIN, "fxd:go")); feed(env, cb_update(ADMIN, "fxd:go"))
+    assert len(run(fx.recent(None, 99))) == 1
+    # boshqa turdagi fayl
+    s.clear(); feed(env, msg_update(ADMIN, "/fix"))
+    u = msg_update(ADMIN, None); u["message"]["document"] = {"file_id": "D", "file_unique_id": "d", "mime_type": "application/pdf"}
+    feed(env, u)
+    assert "Faqat matn" in s.last(ADMIN)
+    # menyuga o'tgandan keyin eski qoralama tugmasi: yuborilmaydi
+    feed(env, msg_update(ADMIN, "eski")); feed(env, msg_update(ADMIN, "/help"))
+    feed(env, cb_update(ADMIN, "fxd:go"))
+    assert len(run(fx.recent(None, 99))) == 1
+    # hisoblagich yo'qolsa ham eski hujjat saqlanadi
+    client.db().collection(repo.META).document(fx.META_COUNTER).delete()
+    first = run(fx.recent(None, 99))[0]
+    rid = run(fx.create_report(ADMIN, [{"kind": "text", "text": "yangi"}]))
+    assert rid != first["id"] and run(fx.get(first["id"]))["title"] == first["title"]
+
+
+def test_bot_profile_synced_after_text_change(env, monkeypatch):
+    """Profil matni o'zgarsa bir marta qo'llanadi, o'zgarmasa Telegram'ga tegilmaydi; production'dan boshqada ishlamaydi."""
+    from src.db import client, repo
+    from src.services import bot_profile as bp
+    import src.web.routes_webhook as rw
+    _, bot, s = env
+    client.db().collection(repo.META).document(bp.META_DOC).delete()
+    monkeypatch.setattr(rw, "_profile_done", False)
+    monkeypatch.setattr(rw, "_profile_at", -1e9)
+    monkeypatch.delenv("VERCEL_ENV", raising=False)
+    s.clear(); asyncio.run(rw.sync_profile_once(bot))
+    assert not s.calls
+    monkeypatch.setenv("VERCEL_ENV", "production")
+    asyncio.run(rw.sync_profile_once(bot))
+    assert {"SetMyDescription", "SetMyShortDescription"} <= {c["method"] for c in s.calls}
+    s.clear(); assert asyncio.run(bp.sync_profile(bot)) is False and not s.calls
+    monkeypatch.setattr(bp, "DESCRIPTION", "Yangi tavsif")
+    assert asyncio.run(bp.sync_profile(bot)) is True
+    assert [c["description"] for c in s.calls if c["method"] == "SetMyDescription"] == ["Yangi tavsif"]
+
+
 def test_warm_restores_missing_webhook(env, monkeypatch):
     """Webhook bo'sh/boshqa bo'lsa /api/warm uni o'zi tiklaydi (bot jim qolmasin); to'g'ri bo'lsa tegmaydi."""
     from aiogram.types import WebhookInfo

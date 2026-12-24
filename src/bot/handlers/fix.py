@@ -28,6 +28,7 @@ INTRO = ("🛠 <b>Xato / taklif</b>\n\nMuammo yoki yangi imkoniyatni yozing — 
          "yuborishingiz mumkin. Bir nechta xabarni ketma-ket yuborsangiz, hammasi bitta hisobotga birlashadi.\n"
          "Tayyor bo'lgach <b>🛠 Fix qil</b> tugmasini bosing.")
 DENIED = "Bu bo'lim siz uchun emas."
+MAX_FILE = 20 * 1024 * 1024   # Bot API getFile chegarasi
 
 
 def draft_kb() -> InlineKeyboardMarkup:
@@ -60,8 +61,8 @@ async def cmd_fix(msg: Message, state: FSMContext, user: dict | None) -> None:
         await msg.answer(DENIED)
         return
     await state.clear()
+    await fx.draft_reset(msg.from_user.id)
     await state.set_state(FixSt.collect)
-    await state.update_data(items=[])
     await msg.answer(INTRO)
 
 
@@ -90,43 +91,49 @@ async def cmd_grant(msg: Message, command: CommandObject) -> None:
 
 
 # ── qoralama yig'ish ──
-async def _add(msg: Message, state: FSMContext, item: dict) -> None:
-    data = await state.get_data()
-    items = list(data.get("items", []))
-    items.append(item)
-    err = fx.validate_items(items)
-    if err and len(items) > 1:
-        await msg.answer(f"⚠️ {err}")
+async def _add(msg: Message, item: dict) -> None:
+    items, err = await fx.draft_add(msg.from_user.id, item)
+    if err:
+        await msg.answer(f"⚠️ {err}", reply_markup=draft_kb() if items else None)
         return
-    await state.update_data(items=items)
     kinds = {k: sum(1 for i in items if i["kind"] == k) for k in ("text", "voice", "image")}
     parts = [f"{n} ta {name}" for name, n in (("matn", kinds["text"]), ("ovoz", kinds["voice"]), ("rasm", kinds["image"])) if n]
     await msg.answer(f"📝 Qoralama: {', '.join(parts)}.\nYana qo'shishingiz yoki yuborishingiz mumkin 👇", reply_markup=draft_kb())
 
 
 @router.message(FixSt.collect, TEXT_INPUT)
-async def got_text(msg: Message, state: FSMContext) -> None:
-    await _add(msg, state, {"kind": "text", "text": msg.text.strip()})
+async def got_text(msg: Message) -> None:
+    await _add(msg, {"kind": "text", "text": msg.text.strip()})
 
 
 @router.message(FixSt.collect, F.voice | F.audio)
-async def got_voice(msg: Message, state: FSMContext) -> None:
+async def got_voice(msg: Message) -> None:
     v = msg.voice or msg.audio
-    if (v.duration or 0) > 300:
-        await msg.answer("⚠️ Ovozli xabar 5 daqiqadan oshmasin.")
+    if (v.duration or 0) > 300 or (v.file_size or 0) > MAX_FILE:
+        await msg.answer("⚠️ Ovozli xabar 5 daqiqadan (20 MB dan) oshmasin.")
         return
-    await _add(msg, state, {"kind": "voice", "text": (msg.caption or "").strip(), "file_id": v.file_id})
+    await _add(msg, {"kind": "voice", "text": (msg.caption or "").strip(), "file_id": v.file_id})
 
 
 @router.message(FixSt.collect, F.photo | (F.document & F.document.mime_type.startswith("image/")))
-async def got_image(msg: Message, state: FSMContext) -> None:
-    fid = msg.photo[-1].file_id if msg.photo else msg.document.file_id
-    await _add(msg, state, {"kind": "image", "text": (msg.caption or "").strip(), "file_id": fid})
+async def got_image(msg: Message) -> None:
+    f = msg.photo[-1] if msg.photo else msg.document
+    if (f.file_size or 0) > MAX_FILE:
+        await msg.answer("⚠️ Rasm 20 MB dan oshmasin.")
+        return
+    await _add(msg, {"kind": "image", "text": (msg.caption or "").strip(), "file_id": f.file_id})
+
+
+@router.message(FixSt.collect, F.video | F.video_note | F.document | F.sticker | F.animation)
+async def got_other(msg: Message) -> None:
+    await msg.answer("⚠️ Faqat matn, ovozli xabar yoki rasm (skrinshot) yuboring.")
 
 
 @router.callback_query(FixCb.filter(F.action == "cancel"))
 async def cb_cancel(cq: CallbackQuery, state: FSMContext) -> None:
-    await state.clear()
+    if await state.get_state() == FixSt.collect.state:   # eski tugma boshqa oqimni buzmasin
+        await state.clear()
+        await fx.draft_reset(cq.from_user.id)
     await cq.message.edit_reply_markup(reply_markup=None)
     await cq.message.answer("🗑 Qoralama o'chirildi.")
     await cq.answer()
@@ -137,15 +144,20 @@ async def cb_go(cq: CallbackQuery, state: FSMContext, user: dict | None) -> None
     if not await _allowed(cq.from_user.id, user):
         await cq.answer(DENIED, show_alert=True)
         return
-    items = (await state.get_data()).get("items", [])
-    err = fx.validate_items(items)
-    if err:
-        await cq.answer(err, show_alert=True)
-        return
     if not await fx.can_queue_more():
         await cq.answer(f"Kunlik limit ({fx.MAX_DAILY} ta) tugadi. Ertaga urinib ko'ring.", show_alert=True)
         return
-    rid = await fx.create_report(cq.from_user.id, items)
+    collecting = await state.get_state() == FixSt.collect.state
+    items = await fx.draft_take(cq.from_user.id) if collecting else []
+    if not items:
+        await cq.answer("Qoralama bo'sh yoki allaqachon yuborilgan.", show_alert=True)
+        return
+    try:
+        rid = await fx.create_report(cq.from_user.id, items)
+    except Exception:   # yozib bo'lmadi — qoralama yo'qolmasin
+        for item in items:
+            await fx.draft_add(cq.from_user.id, item)
+        raise
     await state.clear()
     await cq.message.edit_reply_markup(reply_markup=None)
     await cq.message.answer(f"🛠 Hisobot <b>#{rid}</b> navbatga qo'yildi.\n"

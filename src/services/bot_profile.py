@@ -4,10 +4,15 @@ Telegram chegaralari: description ≤ 512, short_description ≤ 120, buyruq tav
 """
 from __future__ import annotations
 
+import hashlib
+import json
+
 from aiogram import Bot
 from aiogram.types import BotCommand, MenuButtonWebApp, WebAppInfo
 
 from src.config import get_settings
+from src.db import repo
+from src.db.client import aio, db
 
 DESCRIPTION = (
     "Ibratli Study — test va uyga vazifalarni tashkil etishga mo'ljallangan ta'lim boti.\n\n"
@@ -47,3 +52,33 @@ async def apply_bot_profile(bot: Bot) -> dict:
     await bot.set_my_short_description(SHORT_DESCRIPTION)
     await bot.set_chat_menu_button(menu_button=MenuButtonWebApp(text=MENU_TEXT, web_app=WebAppInfo(url=s.webapp_url)))
     return {"commands": [c.command for c in COMMANDS], "description": len(DESCRIPTION), "short": len(SHORT_DESCRIPTION)}
+
+
+# ── avtomatik qo'llash: matn kodda o'zgarsa, deploydan keyin Telegram'ga o'zi yuboriladi ──
+META_DOC = "bot_profile"
+
+
+def fingerprint() -> str:
+    data = [DESCRIPTION, SHORT_DESCRIPTION, [(c.command, c.description) for c in COMMANDS], MENU_TEXT,
+            get_settings().webapp_url]
+    return hashlib.sha256(json.dumps(data, ensure_ascii=False).encode()).hexdigest()
+
+
+@aio
+def _applied() -> str:
+    return (db().collection(repo.META).document(META_DOC).get().to_dict() or {}).get("hash", "")
+
+
+@aio
+def _mark_applied(value: str) -> None:
+    db().collection(repo.META).document(META_DOC).set({"hash": value, "at": repo.now()})
+
+
+async def sync_profile(bot: Bot) -> bool:
+    """True — profil yangilandi; False — o'zgarish yo'q."""
+    value = fingerprint()
+    if await _applied() == value:
+        return False
+    await apply_bot_profile(bot)
+    await _mark_applied(value)
+    return True
