@@ -15,14 +15,14 @@ from src.db import repo
 from src.db.client import aio, db
 
 DESCRIPTION = (
-    "Ibratli Study — test va uyga vazifalarni tashkil etishga mo'ljallangan ta'lim boti.\n\n"
-    "O'quvchilar uchun: ustoz tomonidan berilgan kod orqali test topshirish, natijani darhol bilish, "
-    "nishonlar va oylik reyting.\n\n"
-    "Ustozlar uchun: test tuzish (qo'lda, AI/JSON yoki matn orqali), "
-    "guruh jurnali va hisobotlarni yuritish.\n\n"
-    "Boshlash uchun START tugmasini bosing."
+    "👋 Salom! Bu Ibratli Study — o'qish zerikarli bo'lmaydigan joy! 🚀\n\n"
+    "🎒 O'quvchilar: ustoz bergan kodni kiriting, testni yeching va natijani shu zahoti biling. "
+    "Nishonlar yig'ing 🏅, oylik reytingda birinchilikka intiling 🏆\n\n"
+    "👩‍🏫 Ustozlar: testni qo'lda, AI/JSON yoki matn orqali tuzing, "
+    "guruh jurnali va hisobotlarni bir joyda yuriting 📊\n\n"
+    "Tayyormisiz? Unda START tugmasini bosing! 🔥"
 )
-SHORT_DESCRIPTION = "Test va uyga vazifalarni tashkil etish uchun ta'lim boti. O'quvchilar va ustozlar uchun."
+SHORT_DESCRIPTION = "📚 Test yeching, nishon yig'ing, reytingda yuqoriga chiqing! 🚀 O'quvchi va ustozlar uchun quvnoq bot."
 COMMANDS = [
     BotCommand(command="start", description="Boshlash / bosh menyu"),
     BotCommand(command="help", description="Yordam va qo'llanma"),
