@@ -10,14 +10,14 @@ from aiogram.types import BotCommand, MenuButtonWebApp, WebAppInfo
 from src.config import get_settings
 
 DESCRIPTION = (
-    "🚀 Ibratli Study — bilimingizni har kuni bir pog'ona oshiring!\n\n"
-    "👨‍🎓 O'quvchi: ustoz bergan kod bilan test yeching va natijani darhol biling. "
-    "Ketma-ket vazifa bajaring 🔥, nishon yig'ing 🏅, oylik reytingda ko'tariling 🏆\n\n"
-    "👨‍🏫 Ustoz: test tuzing (qo'lda, AI/JSON yoki matn bilan), "
-    "guruh jurnali va hisobotlar doim qo'l ostingizda 📊\n\n"
-    "👇 START tugmasini bosing!"
+    "Ibratli Study — test va uyga vazifalarni tashkil etishga mo'ljallangan ta'lim boti.\n\n"
+    "O'quvchilar uchun: ustoz tomonidan berilgan kod orqali test topshirish, natijani darhol bilish, "
+    "nishonlar va oylik reyting.\n\n"
+    "Ustozlar uchun: test tuzish (qo'lda, AI/JSON yoki matn orqali), "
+    "guruh jurnali va hisobotlarni yuritish.\n\n"
+    "Boshlash uchun START tugmasini bosing."
 )
-SHORT_DESCRIPTION = "🚀 Test yeching, nishon yig'ing, reytingda ko'tariling! O'quvchilar va ustozlar uchun 📚"
+SHORT_DESCRIPTION = "Test va uyga vazifalarni tashkil etish uchun ta'lim boti. O'quvchilar va ustozlar uchun."
 COMMANDS = [
     BotCommand(command="start", description="Boshlash / bosh menyu"),
     BotCommand(command="help", description="Yordam va qo'llanma"),
