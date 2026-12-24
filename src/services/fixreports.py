@@ -21,6 +21,9 @@ MAX_ITEMS, MAX_TEXT = 12, 4000
 STATUS_UZ = {"queued": "⏳ navbatda", "running": "⚙️ ishlanmoqda", "pr-ready": "✅ PR tayyor", "failed": "❌ xato",
              "merged": "🚀 chiqarildi", "closed": "🚫 bekor",
              "answered": "ℹ️ javob berildi"}
+STATUS_SIMPLE = {"queued": "⏳ navbatda", "running": "⚙️ tayyorlanyapti", "pr-ready": "✅ tayyor — tasdig'ingizni kutyapti",
+                 "failed": "😔 bajarilmadi", "merged": "🚀 botga qo'shildi", "closed": "🚫 bekor qilindi",
+                 "answered": "💬 javob berildi"}
 
 
 def _today() -> str:

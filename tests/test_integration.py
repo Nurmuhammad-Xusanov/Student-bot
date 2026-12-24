@@ -1959,3 +1959,23 @@ def test_hostile_requests_never_500(env, api):
     s.clear()
     feed(env, cb_update(ADMIN, "t:view:__x__:0"))
     assert "Kutilmagan xatolik" not in s.alltext(ADMIN) and [c["method"] for c in s.calls] == ["AnswerCallbackQuery"]
+
+
+def test_fix_status_is_plain_for_client(env):
+    """Oddiy foydalanuvchiga /fix_status havolasiz va texnik matnsiz; super-adminga to'liq."""
+    from src.db import repo
+    from src.db.client import db
+    from src.services import fixreports as fx
+    _, _, s = env
+    client_id = 8871
+    register(env, client_id, "Mijoz Ustoz")
+    asyncio.run(fx.set_access(client_id, True))
+    rid = asyncio.run(fx.create_report(client_id, [{"kind": "text", "text": "Tugma ishlamayapti"}]))
+    db().collection(fx.FIX).document(str(rid)).update({"status": "pr-ready", "pr_url": "https://github.com/x/y/pull/9"})
+    s.clear()
+    feed(env, msg_update(client_id, "/fix_status"))
+    mine = s.alltext(client_id)
+    assert "tasdig'ingizni kutyapti" in mine and "http" not in mine and "PR" not in mine
+    feed(env, msg_update(ADMIN, "/fix_status"))
+    assert "pull/9" in s.alltext(ADMIN) and "PR tayyor" in s.alltext(ADMIN)
+    asyncio.run(fx.set_access(client_id, False))

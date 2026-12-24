@@ -45,13 +45,17 @@ async def _allowed(uid: int, user: dict | None) -> bool:
 
 
 async def _status_text(uid: int | None) -> str:
+    """uid=None — super-admin (hammasi, PR havolasi va xato bilan); aks holda o'z hisobotlari, sodda va havolasiz."""
     rows = await fx.recent(uid, 5)
     if not rows:
         return "📊 Hisobotlar hali yo'q."
     lines = ["📊 <b>So'nggi hisobotlar</b>"]
     for r in rows:
-        extra = f' — <a href="{esc(r["pr_url"])}">PR</a>' if r.get("pr_url") else (f" — {esc(str(r['error'])[:60])}" if r.get("error") else "")
-        lines.append(f"#{r['id']} {fx.STATUS_UZ.get(r.get('status'), r.get('status'))} · {esc(r.get('title', ''))}{extra}")
+        names, extra = fx.STATUS_SIMPLE, ""
+        if uid is None:
+            names = fx.STATUS_UZ
+            extra = f' — <a href="{esc(r["pr_url"])}">PR</a>' if r.get("pr_url") else (f" — {esc(str(r['error'])[:60])}" if r.get("error") else "")
+        lines.append(f"#{r['id']} {names.get(r.get('status'), r.get('status'))} · {esc(r.get('title', ''))}{extra}")
     return "\n".join(lines)
 
 
@@ -162,7 +166,7 @@ async def cb_go(cq: CallbackQuery, state: FSMContext, user: dict | None) -> None
     await state.clear()
     await cq.message.edit_reply_markup(reply_markup=None)
     await cq.message.answer(f"🛠 Hisobot <b>#{rid}</b> navbatga qo'yildi.\n"
-                            "Dasturchining kompyuteri yoqiq bo'lganda ishga tushadi — natija shu yerga keladi.\n"
+                            "Tayyor bo'lganda shu yerga yozaman (dasturchining kompyuteri o'chiq bo'lsa, biroz kechikishi mumkin).\n"
                             "Holat: /fix_status")
     await cq.answer("Navbatga qo'yildi")
 
