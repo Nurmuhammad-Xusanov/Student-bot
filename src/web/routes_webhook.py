@@ -74,42 +74,72 @@ async def warm() -> dict:
     if touched:
         _warm_at = now
         await repo.get_user(0)
+    res = await housekeeping()
+    return {"ok": True, "db": touched, **res}
+
+
+HOUSE_BUDGET_S = 50      # Vercel maxDuration (60 s) dan kichik: yarmida uzilib, belgilangan-u yuborilmagan xabar qolmasin
+HOUSE_MIN_LEFT_S = 12    # shundan kam vaqt qolsa yangi bosqich boshlanmaydi (keyingi chaqiruvda bajariladi)
+HOUSE_EVERY_S = 300      # webhook orqali: instansiyada 5 daqiqada ko'pi bilan 1 marta
+_house_at = -1e9
+
+
+async def housekeeping(budget_s: float = HOUSE_BUDGET_S) -> dict:
+    """Muddat ogohlantirishlari, eslatmalar, haftalik xulosa, webhook nazorati va avto-yakunlash. Hech qachon yiqilmaydi.
+    Har bosqich faqat vaqt yetsa boshlanadi va qolgan vaqtdan oshmaydi."""
+    global _digest_at, _hook_at, _house_at
+    import time
+    start = _house_at = time.monotonic()
+
+    def left() -> float:
+        return budget_s - (time.monotonic() - start)
+
+    missed: dict = {}
+    closed: list = []
     try:   # muddati o'tgan uyga vazifalar bo'yicha ogohlantirish (instansiyada 2 daqiqada 1 martadan ko'p emas)
-        missed = await process_missed_deadlines()
-    except Exception:  # noqa: BLE001 — warm hech qachon yiqilmasin
+        if left() > HOUSE_MIN_LEFT_S:
+            missed = await process_missed_deadlines(budget_s=left() - HOUSE_MIN_LEFT_S)
+    except Exception:  # noqa: BLE001
         log.exception("missed-deadline check failed")
-        missed = {}
     try:   # muddatiga 3 soat / 1 soat qolgan testlar: topshirmaganlarga eslatma
-        await process_reminders()
+        if left() > HOUSE_MIN_LEFT_S:
+            await process_reminders(budget_s=left() - HOUSE_MIN_LEFT_S)
     except Exception:  # noqa: BLE001
         log.exception("reminder check failed")
-    try:   # ustozlarga haftalik xulosa (dushanba 08:00 dan keyin, haftasiga 1 marta; asosan kunlik cron / warm chaqiradi)
-        global _digest_at
-        if now - _digest_at > 600:
-            _digest_at = now
+    try:   # ustozlarga haftalik xulosa (dushanba 08:00 dan keyin, haftasiga 1 marta)
+        if left() > HOUSE_MIN_LEFT_S and start - _digest_at > 600:
+            _digest_at = start
             from src.services.progress import process_weekly_digest
             await process_weekly_digest()
     except Exception:  # noqa: BLE001
         log.exception("weekly digest failed")
     try:   # webhook o'chib qolgan bo'lsa (bot "qotib qoladi") — o'zi tiklaydi; 15 daqiqada 1 marta
-        global _hook_at
-        if now - _hook_at > 900:
-            _hook_at = now
+        if left() > HOUSE_MIN_LEFT_S and start - _hook_at > 900:
+            _hook_at = start
             await ensure_webhook()
     except Exception:  # noqa: BLE001
         log.exception("webhook check failed")
-    if not _profile_done and os.environ.get("VERCEL_ENV") == "production":
+    if left() > HOUSE_MIN_LEFT_S and not _profile_done and os.environ.get("VERCEL_ENV") == "production":
         async with bot_session() as bot:
             await sync_profile_once(bot)
-    closed: list = []
     try:   # muddati o'tgan testlarni o'zi yakunlash (instansiyada 5 daqiqada 1 martadan ko'p emas)
         from src.services import deadlines
-        if now - deadlines._last_close >= 300:
+        if left() > HOUSE_MIN_LEFT_S and time.monotonic() - deadlines._last_close >= 300:
             async with bot_session() as bot:
-                closed = await close_expired_tests(bot, require_notified=True, min_interval_s=300)
+                closed = await close_expired_tests(bot, require_notified=True, min_interval_s=300, budget_s=left() - HOUSE_MIN_LEFT_S)
     except Exception:  # noqa: BLE001
         log.exception("auto-close check failed")
-    return {"ok": True, "db": touched, "warned": missed.get("warned", 0), "closed": len(closed)}
+    return {"warned": missed.get("warned", 0), "closed": len(closed)}
+
+
+async def _housekeeping_after_update(started: float) -> None:
+    """Tashqi pinger (noutbuk, GitHub cron) ishlamay qolsa ham eslatma va avto-yakunlash kechikmasin: foydalanuvchiga
+    javob ketgach, 5 daqiqada ko'pi bilan 1 marta. Update'ning o'zi uzoq ishlagan bo'lsa — keyingisiga qoldiriladi."""
+    import time
+    now = time.monotonic()
+    if os.environ.get("VERCEL_ENV") != "production" or now - _house_at < HOUSE_EVERY_S or now - started > 10:
+        return
+    await housekeeping(HOUSE_BUDGET_S - (now - started))
 
 
 @router.post("/webhook")
@@ -122,6 +152,8 @@ async def webhook(request: Request, x_telegram_bot_api_secret_token: str = Heade
         return {"ok": True}
     if not isinstance(data, dict):
         return {"ok": True}
+    import time
+    started = time.monotonic()
     uid, cq_id = _update_user(data)
     async with bot_session() as bot:
         if uid and not await BOT_LIMIT.hit(str(uid)):
@@ -142,6 +174,7 @@ async def webhook(request: Request, x_telegram_bot_api_secret_token: str = Heade
             log.exception("update %s failed", data.get("update_id"))
             await alert_admin(bot, "webhook", sys.exc_info()[1])
         await sync_profile_once(bot)
+    await _housekeeping_after_update(started)
     return {"ok": True}
 
 
@@ -203,7 +236,8 @@ async def cron_close_expired(request: Request, authorization: str = Header(defau
     secret = get_settings().cron_secret
     if not secret or not _eq(authorization, f"Bearer {secret}"):
         raise await _deny(request, 401, "unauthorized")
-    resumed: list = []
+    import time
+    started = time.monotonic()
     async with bot_session() as bot:
         try:  # avval zaxira (tez), keyin testlarni yopish (fast=1 — kechqurungi qo'shimcha ishga tushirish: zaxirasiz)
             backup = {"ok": True, "skipped": True} if fast else await send_backup(bot)
@@ -212,11 +246,11 @@ async def cron_close_expired(request: Request, authorization: str = Header(defau
             await alert_admin(bot, "kunlik zaxira nusxa", e)
             backup = {"ok": False, "error": str(e)[:200]}
         try:   # avval topshirmaganlarga ogohlantirish (test yakunlanmasdan oldin)
-            missed = await process_missed_deadlines(force=True)
+            missed = await process_missed_deadlines(force=True, budget_s=max(5.0, 35 - (time.monotonic() - started)))
         except Exception as e:  # noqa: BLE001
             log.exception("missed-deadline failed")
             await alert_admin(bot, "muddat ogohlantirishi", e)
             missed = {}
-        finished = await close_expired_tests(bot)
-    return {"ok": True, "finished": finished, "resumed": resumed, "missed": missed,
+        finished = await close_expired_tests(bot, budget_s=max(3.0, HOUSE_BUDGET_S - (time.monotonic() - started)))
+    return {"ok": True, "finished": finished, "resumed": [], "missed": missed,
             "backup": {k: v for k, v in backup.items() if k != "counts"}}

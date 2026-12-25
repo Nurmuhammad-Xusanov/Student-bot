@@ -72,7 +72,7 @@ def teacher_summary(test: dict, group: dict, names: list[str], total: int) -> st
     ])
 
 
-async def process_missed_deadlines(*, min_interval_s: float = 120, force: bool = False) -> dict:
+async def process_missed_deadlines(*, min_interval_s: float = 120, force: bool = False, budget_s: float = BUDGET_S) -> dict:
     """Muddati yaqinda o'tgan guruh testlari bo'yicha ogohlantirish yuboradi. Qaytaradi: {"tests": n, "warned": m}."""
     global _last_run
     if not force and time.monotonic() - _last_run < min_interval_s:
@@ -97,7 +97,7 @@ async def process_missed_deadlines(*, min_interval_s: float = 120, force: bool =
     start = time.monotonic()
     async with bot_session() as bot:
         for t in due:
-            if time.monotonic() - start > BUDGET_S:
+            if time.monotonic() - start > budget_s:
                 unfinished = True
                 break
             if not await repo.claim_missed_notice(t["id"]):   # boshqa nusxa allaqachon oldi
@@ -146,7 +146,8 @@ CLOSE_BUDGET_S = 40
 _last_close = 0.0
 
 
-async def close_expired_tests(bot, *, require_notified: bool = False, min_interval_s: float = 0) -> list[str]:
+async def close_expired_tests(bot, *, require_notified: bool = False, min_interval_s: float = 0,
+                              budget_s: float = CLOSE_BUDGET_S) -> list[str]:
     """Muddati o'tgan faol testlarni O'ZI yakunlaydi (natija + guruh reytingi o'quvchilarga ketadi) va to'xtab qolgan xabarlarni davom ettiradi.
     require_notified — guruh testida «muddat o'tdi» ogohlantirishi avval yuborilgan bo'lsa yopadi (warm yo'li)."""
     global _last_close
@@ -158,7 +159,7 @@ async def close_expired_tests(bot, *, require_notified: bool = False, min_interv
     now = repo.now()
     start, done = time.monotonic(), []
     for t in await repo.list_expired_active(now):
-        if time.monotonic() - start > CLOSE_BUDGET_S:
+        if time.monotonic() - start > budget_s:
             break
         end = close_at(t)   # kechikishga ruxsatli test: muddatdan keyin qabul qilish tugagach yopiladi
         if end is None or end > now:
@@ -170,16 +171,16 @@ async def close_expired_tests(bot, *, require_notified: bool = False, min_interv
                 await repo.update_test(t["id"], {"status": "finished", "finished_at": now,
                                                  "broadcast": {"status": "done", "cursor": 0, "total": 0}})
             else:
-                await finish_test(bot, t)
+                await finish_test(bot, t, max(1.0, budget_s - (time.monotonic() - start)))
             done.append(t["code"])
         except Exception as e:  # noqa: BLE001
             log.exception("auto-finish %s failed", t.get("id"))
             await alert_admin(bot, f"testni avto-yakunlash #{t.get('code')}", e)
     for t in await repo.list_partial_broadcasts():
-        if time.monotonic() - start > CLOSE_BUDGET_S:
+        if time.monotonic() - start > budget_s:
             break
         try:
-            await run_broadcast(bot, t)
+            await run_broadcast(bot, t, max(1.0, budget_s - (time.monotonic() - start)))
         except Exception as e:  # noqa: BLE001
             log.exception("resume broadcast %s failed", t.get("id"))
             await alert_admin(bot, f"xabarni davom ettirish #{t.get('code')}", e)
@@ -202,7 +203,7 @@ def reminder_text(test: dict, group: dict, hours_left: float) -> str:
     ])
 
 
-async def process_reminders(*, min_interval_s: float = 120, force: bool = False) -> dict:
+async def process_reminders(*, min_interval_s: float = 120, force: bool = False, budget_s: float = BUDGET_S) -> dict:
     """Muddatiga 3 soat va 1 soat qolganda topshirmagan o'quvchilarga eslatma. Bot kech «uyg'ongan» bo'lsa (masalan 40 daqiqa qolganda) —
     faqat eng yaqin bosqich yuboriladi. Test eslatma vaqtidan keyin yaratilgan bo'lsa — o'sha bosqich o'tkazib yuboriladi."""
     global _last_remind
@@ -216,8 +217,11 @@ async def process_reminders(*, min_interval_s: float = 120, force: bool = False)
     if not upcoming:
         return out
     from src.bot.loader import bot_session
+    start = time.monotonic()
     async with bot_session() as bot:
         for t in upcoming:
+            if time.monotonic() - start > budget_s:   # belgi qo'yilmagan testlar keyingi tekshiruvda davom etadi
+                break
             left_h = (t["deadline"] - now).total_seconds() / 3600
             stage = next(((h, f) for h, f in REMIND_STAGES if left_h <= h), None)
             if not stage or t.get(stage[1]):

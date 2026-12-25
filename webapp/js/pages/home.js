@@ -6,7 +6,7 @@ const ROLE = { student: ["O'quvchi", 'graduation-cap'], teacher: ['Ustoz', 'scho
 
 function header(me) {
   const [label, ic] = ROLE[me.role] || ROLE.student;
-  return `<div class="mb-5 flex items-center gap-2.5"><img src="img/ibratli.webp" alt="" class="h-9 w-9 rounded-xl ring-1 ring-accent/30" width="36" height="36">
+  return `<div class="mb-5 flex items-center gap-2.5"><img src="img/ibratli-216.webp" alt="" class="h-9 w-9 rounded-xl ring-1 ring-accent/30" width="36" height="36">
       <div class="leading-tight"><div class="text-[13px] font-bold uppercase tracking-wider text-accent">Ibratli Study</div><div class="text-[11px] text-muted">O'quv markazi</div></div></div>
     <div class="mb-5 flex items-center gap-3">
       <span class="avatar border border-accent/25 bg-accent/15 text-accent" style="width:52px;height:52px;font-size:18px">${esc(initials(me.name))}</span>
@@ -120,7 +120,7 @@ async function teacherHome(view, me) {
       <div class="min-w-0 flex-1"><div class="text-xs opacity-80">Assalomu alaykum</div>
         <div class="break-words text-[19px] font-bold leading-tight">${esc(me.name)}</div>
         <span class="ib-chip">${label}</span></div>
-      <img src="img/ibratli.webp" alt="" class="h-11 w-11 rounded-xl ring-1 ring-white/25" width="44" height="44"></div></div>
+      <img src="img/ibratli-216.webp" alt="" class="h-11 w-11 rounded-xl ring-1 ring-white/25" width="44" height="44"></div></div>
     <div class="mx-auto max-w-[440px]">
       <button class="ib-cta tap" data-go="import"><span class="text-[18px] font-bold">Test tuzish</span>${icon('wand-sparkles', 26)}</button>
       <div class="mb-3 grid grid-cols-2 gap-3">

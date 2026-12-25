@@ -185,11 +185,11 @@ async def my_progress(actor: Actor = Depends(current_actor)) -> dict:
 @router.get("/my/pending")
 async def my_pending(actor: Actor = Depends(current_actor)) -> dict:
     """O'quvchiga berilgan, hali yechilmagan uyga vazifalar (guruh testlari)."""
-    pending, has_group = await student_pending(actor.uid)
-    groups = await repo.get_groups({t.get("group_id") for t in pending if t.get("group_id")})
+    names: dict[str, str] = {}
+    pending, has_group = await student_pending(actor.uid, actor.user, names)
     return {"has_group": has_group, "pending": [
         {"id": t["id"], "code": t["code"], "title": t["title"], "deadline": t.get("deadline"),
-         "questions": t.get("question_count"), "group": (groups.get(t.get("group_id")) or {}).get("name"),
+         "questions": t.get("question_count"), "group": names.get(t.get("group_id")),
          "late": bool(t.get("deadline") and t["deadline"] < repo.now())} for t in pending]}
 
 
@@ -527,6 +527,8 @@ async def patch_test(tid: str, body: TestPatch, actor: Actor = Depends(teacher_a
         dl = fields.get("deadline") or t.get("deadline")
         if not dl or lu <= dl:
             raise HTTPException(400, "Qabul qilish tugashi muddatdan keyin bo'lishi kerak.")
+        if lu.year > 2100:
+            raise HTTPException(400, "Qabul qilish tugashi juda uzoq.")
         fields["late_until"] = lu
     if fields:
         await repo.update_test(tid, fields)

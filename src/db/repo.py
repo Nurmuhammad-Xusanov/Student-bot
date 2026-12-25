@@ -678,11 +678,13 @@ def create_submission(sub: dict, max_attempts: int = 1, expected_no: int | None 
         upd: dict[str, Any] = {"attempts_used": no,
                                "history": (cur.get("history") or [_hist(cur, 1)]) + [_hist(sub, no)]}
         best = cur["percent"]
-        if sub["percent"] > cur["percent"]:
+        # Urinishlar bonussiz solishtiriladi; ustoz qo'shgan bonus esa yangi eng yaxshi natijaga ham o'tadi
+        from src.core.grading import calc_percent
+        if sub["percent"] > calc_percent(cur["correct"], 0, cur["total"]):
+            best = calc_percent(sub["correct"], float(cur.get("bonus") or 0), sub["total"])
             upd.update({k: sub.get(k) for k in _BEST_FIELDS})
-            upd["best_no"] = no
-            tx.update(test_ref, {"stats.sum_percent": Increment(sub["percent"] - cur["percent"])})
-            best = sub["percent"]
+            upd.update(best_no=no, percent=best)
+            tx.update(test_ref, {"stats.sum_percent": Increment(best - cur["percent"])})
         tx.update(ref, upd)
         return {**sub, "id": ref.id, "attempt_no": no, "best_percent": best}
 

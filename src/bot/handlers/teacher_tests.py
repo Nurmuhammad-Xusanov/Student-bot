@@ -271,6 +271,8 @@ def parse_deadline(text: str, now_local: datetime) -> datetime | None:
         raise ValueError
     d, mo, y, h, mi = m.groups()
     year = int(y) + (2000 if y and len(y) == 2 else 0) if y else now_local.year
+    if year > 2100:   # juda uzoq sana keyingi hisoblarda (muddat + 4 soat, vaqt mintaqasi) OverflowError berardi
+        raise ValueError
     dt = datetime(year, int(mo), int(d), int(h) if h else 23, int(mi) if mi else 59, tzinfo=now_local.tzinfo)
     if not y and dt <= now_local:   # yil yozilmagan va sana bu yilda o'tib ketgan — keyingi yil deb olamiz
         dt = dt.replace(year=dt.year + 1)
@@ -394,5 +396,5 @@ async def cb_finish_ok(cq: CallbackQuery, callback_data: TestCb, role: str, bot:
             note = (f"⏳ {res['sent']}/{res['total']} o'quvchiga yuborildi. "
                     "Qolganlariga yuborish uchun «📨 Qolganlarga yuborish» tugmasini bosing.")
         else:
-            note = f"✅ Test yakunlandi. Natijalar {res['total']} o'quvchiga yuborildi."
+            note = f"✅ Test yakunlandi. Natijalar {res['sent']} o'quvchiga yuborildi."
         await cq.message.answer(note + "\n\n" + await _card_text(t), reply_markup=test_panel_kb(t))

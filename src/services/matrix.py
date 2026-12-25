@@ -127,6 +127,30 @@ async def _build_matrix(group: dict) -> dict:
 
 # ───────────────────────────── Student Inspector ─────────────────────────────
 
+_POOL: dict[int, tuple[float, int, dict[int, dict]]] = {}
+POOL_TTL_S = 60
+
+
+async def _owner_pool(viewer: int) -> dict[int, dict]:
+    """Ustozning qidiriladigan o'quvchilari. 60 soniya keshlanadi: har bosilgan harfda barcha natijalar (3000 tagacha) qayta o'qilmasin."""
+    import time
+    hit, gen = _POOL.get(viewer), repo.GEN[0]
+    if hit and time.monotonic() - hit[0] < POOL_TTL_S and hit[1] == gen:
+        return hit[2]
+    groups, solved = await asyncio.gather(repo.list_owner_groups(viewer), repo.list_owner_students(viewer))
+    pool: dict[int, dict] = {}
+    for g in groups:
+        for uid_s, m in (g.get("members") or {}).items():
+            e = pool.setdefault(int(uid_s), {"id": int(uid_s), "name": m.get("name") or "", "groups": []})
+            e["groups"].append(g["name"])
+    for uid, name in solved.items():
+        pool.setdefault(uid, {"id": uid, "name": name, "groups": []})
+    if len(_POOL) > 100:
+        _POOL.clear()
+    _POOL[viewer] = (time.monotonic(), gen, pool)
+    return pool
+
+
 async def search_students(viewer: int, role: str, q: str) -> list[dict]:
     q = " ".join((q or "").lower().split())
     if len(q) < 2:
@@ -136,14 +160,7 @@ async def search_students(viewer: int, role: str, q: str) -> list[dict]:
         return [{"id": int(u["id"]), "name": u.get("full_name") or "", "username": u.get("tg_username")}
                 for u in users if u.get("full_name")]
 
-    groups, solved = await asyncio.gather(repo.list_owner_groups(viewer), repo.list_owner_students(viewer))
-    pool: dict[int, dict] = {}
-    for g in groups:
-        for uid_s, m in (g.get("members") or {}).items():
-            e = pool.setdefault(int(uid_s), {"id": int(uid_s), "name": m.get("name") or "", "groups": []})
-            e["groups"].append(g["name"])
-    for uid, name in solved.items():
-        pool.setdefault(uid, {"id": uid, "name": name, "groups": []})
+    pool = await _owner_pool(viewer)
     words = q.split()
     hits = [p for p in pool.values() if all(w in p["name"].lower() for w in words)]
     return sorted(hits, key=lambda p: p["name"].lower())[:30]

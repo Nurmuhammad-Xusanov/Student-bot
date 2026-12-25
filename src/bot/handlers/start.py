@@ -49,14 +49,14 @@ def _teacher_kb(stats: dict) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-async def send_overview(msg: Message, uid: int, role: str) -> None:
+async def send_overview(msg: Message, uid: int, role: str, user: dict | None = None) -> None:
     """Rolga mos "bugungi holat" xabari. Xato bo'lsa bosh menyuni to'smaydi."""
     try:
         if is_teacher(role):
             stats = await overview.teacher_stats(uid)
             await msg.answer(copy.teacher_home(stats), reply_markup=_teacher_kb(stats))
         else:
-            pending, has_group = await overview.student_pending(uid)
+            pending, has_group = await overview.student_pending(uid, user)
             await msg.answer(copy.student_home(pending, has_group), reply_markup=_student_kb(pending))
     except Exception:  # noqa: BLE001
         log.exception("overview failed for %s", uid)
@@ -88,7 +88,7 @@ async def cmd_start(msg: Message, command: CommandObject, state: FSMContext, bot
         return
     await msg.answer(f"🏠 <b>Bosh menyu</b>\n{ROLE_LABELS[role]}: <b>{esc(user['full_name'])}</b>",
                      reply_markup=main_menu(role))
-    await send_overview(msg, msg.from_user.id, role)
+    await send_overview(msg, msg.from_user.id, role, user)
 
 
 @router.message(Reg.name, TEXT_INPUT)

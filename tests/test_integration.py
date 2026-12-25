@@ -76,7 +76,7 @@ def env():
     # Emulyatorni tozalash
     import urllib.request
     host = os.environ["FIRESTORE_EMULATOR_HOST"]
-    req = urllib.request.Request(f"http://{host}/emulator/v1/projects/demo-testbot/databases/(default)/documents",
+    req = urllib.request.Request(f"http://{host}/emulator/v1/projects/{os.environ.get('GCLOUD_PROJECT', 'demo-testbot')}/databases/(default)/documents",
                                  method="DELETE")
     urllib.request.urlopen(req)
     client._db = None
@@ -1481,11 +1481,11 @@ def test_bug_regressions(env, api, monkeypatch):
     real_finish = test_flow.finish_test
     calls = {"n": 0}
 
-    async def flaky_finish(bot, test):
+    async def flaky_finish(bot, test, *budget):
         if test["id"] == exp[0]["id"]:
             calls["n"] += 1
             raise RuntimeError("sinov xatosi")
-        return await real_finish(bot, test)
+        return await real_finish(bot, test, *budget)
     monkeypatch.setattr(test_flow, "finish_test", flaky_finish)
     resp = TestClient(app).get("/api/cron/close-expired", headers={"Authorization": "Bearer cron"})
     assert resp.status_code == 200 and calls["n"] == 1
@@ -2002,3 +2002,94 @@ def test_fix_flow_keeps_one_status_message(env):
     asyncio.run(fx.set_status_msg(r["id"], who, 77))
     assert asyncio.run(fx.get(r["id"]))["msgs"] == {str(who): 77}
     asyncio.run(fx.set_access(who, False))
+
+
+# ───────────── to'liq tekshiruv (dekabr) regressiyalari ─────────────
+
+def test_bonus_survives_better_retake(env, api):
+    """Bonus olgan o'quvchi keyingi urinishda yaxshiroq yechsa: bonus yangi natijaga ham qo'shiladi va statistika mos qoladi."""
+    from src.db import repo
+    _, t = _group_test(ADMIN, [(9101, "Bonusli Oquvchi")], env, "Bonus qayta", options={"max_attempts": 3})
+    run = asyncio.run
+    sid = repo.submission_id(t["id"], 9101)
+    web_submit(api, t["code"], 9101, {"answers": {"1": "d", "2": "d"}})                                  # 0/2
+    assert api("POST", f"/api/submissions/{sid}/bonus", ADMIN, json={"delta": 1}).json()["submission"]["percent"] == 50.0
+    r = web_submit(api, t["code"], 9101, {"answers": {"1": "a", "2": "d"}}).json()["submission"]          # 1/2 + 1 bonus
+    sub = run(repo.get_submission(sid))
+    assert sub["correct"] == 1 and sub["bonus"] == 1 and sub["percent"] == 100.0 and sub["best_no"] == 2 and r["best_percent"] == 100.0
+    assert run(repo.get_test(t["id"]))["stats"]["sum_percent"] == 100.0
+    web_submit(api, t["code"], 9101, {"answers": {"1": "a", "2": "d"}})                                   # teng natija almashtirmaydi
+    sub = run(repo.get_submission(sid))
+    assert sub["best_no"] == 2 and sub["percent"] == 100.0 and run(repo.get_test(t["id"]))["stats"]["sum_percent"] == 100.0
+
+
+def test_search_reads_pool_once(env, api, monkeypatch):
+    """Qidiruv: har harfda hamma natijalar qayta o'qilmaydi; guruh o'zgarsa kesh yangilanadi; boshqa ustozga oqib chiqmaydi."""
+    from src.db import repo
+    from src.services import matrix
+    g, _ = _group_test(ADMIN, [(9111, "Qidiruvchan Bola")], env, "Qidiruv guruhi")
+    real, n = repo.list_owner_students, {"n": 0}
+
+    async def counted(owner, *a):
+        n["n"] += 1
+        return await real(owner, *a)
+    monkeypatch.setattr(repo, "list_owner_students", counted)
+    monkeypatch.setattr(matrix, "_POOL", {})
+
+    async def many():
+        return [await matrix.search_students(ADMIN, "teacher", q) for q in ("qi", "qidir", "qidiruvchan")]
+    assert all(any(x["id"] == 9111 for x in r) for r in asyncio.run(many())) and n["n"] == 1
+    register(env, 9112, "Qidiruvchan Ikkinchi")
+    asyncio.run(repo.add_member(g["id"], 9112, "Qidiruvchan Ikkinchi"))
+    assert {9111, 9112} <= {x["id"] for x in asyncio.run(matrix.search_students(ADMIN, "teacher", "qidiruvchan"))}
+    assert not asyncio.run(matrix.search_students(TEACHER2, "teacher", "qidiruvchan"))
+
+
+def test_pending_shows_group_name(env, api):
+    _group_test(ADMIN, [(9121, "Vazifali Bola")], env, "Nomli guruh")
+    p = api("GET", "/api/my/pending", 9121).json()["pending"]
+    assert [(x["title"], x["group"]) for x in p] == [("Nomli guruh", "Nomli guruh")]
+
+
+def test_housekeeping_budget_and_isolation(env, monkeypatch):
+    """Fon ishlari: bosqich yiqilsa qolganlari davom etadi; vaqt kam qolsa yangi bosqich boshlanmaydi; webhook orqali faqat production'da, 5 daqiqada 1 marta."""
+    import src.web.routes_webhook as rw
+    ran: list[str] = []
+
+    def fake(name, result, fail=False):
+        async def f(*a, budget_s: float = 0, **kw):
+            assert 0 < budget_s < 60
+            ran.append(name)
+            if fail:
+                raise RuntimeError("sinov")
+            return result
+        return f
+    monkeypatch.setattr(rw, "process_missed_deadlines", fake("missed", {}, fail=True))
+    monkeypatch.setattr(rw, "process_reminders", fake("remind", {}))
+    monkeypatch.setattr(rw, "close_expired_tests", fake("close", ["1"]))
+    from src.services import deadlines
+    monkeypatch.setattr(deadlines, "_last_close", -1e9)
+    for k in ("_digest_at", "_hook_at"):
+        monkeypatch.setattr(rw, k, time.monotonic())
+    monkeypatch.setattr(rw, "_house_at", -1e9)
+    monkeypatch.setattr(rw, "_profile_done", True)
+    assert asyncio.run(rw.housekeeping()) == {"warned": 0, "closed": 1} and ran == ["missed", "remind", "close"]
+    ran.clear(); asyncio.run(rw.housekeeping(rw.HOUSE_MIN_LEFT_S + 0.0))
+    assert ran == []                                                                # vaqt yetmasa hech biri boshlanmaydi
+    monkeypatch.delenv("VERCEL_ENV", raising=False)
+    monkeypatch.setattr(rw, "_house_at", -1e9)
+    asyncio.run(rw._housekeeping_after_update(time.monotonic())); assert ran == []
+    monkeypatch.setenv("VERCEL_ENV", "production")
+    asyncio.run(rw._housekeeping_after_update(time.monotonic() - 30)); assert ran == []      # update'ning o'zi uzoq ishlagan
+    asyncio.run(rw._housekeeping_after_update(time.monotonic())); assert ran == ["missed", "remind", "close"]
+    asyncio.run(rw._housekeeping_after_update(time.monotonic())); assert len(ran) == 3       # 5 daqiqa o'tmagan
+
+
+def test_far_dates_are_rejected(env, api):
+    from src.bot.handlers.teacher_tests import parse_deadline
+    from src.db.repo import now as repo_now
+    _, t = _group_test(ADMIN, [(9131, "Uzoq Sana")], env, "Uzoq sana")
+    api("PATCH", f"/api/tests/{t['id']}", ADMIN, json={"deadline": "2030-01-01T10:00:00Z"})
+    assert api("PATCH", f"/api/tests/{t['id']}", ADMIN, json={"late_until": "9999-12-31T23:59:00Z"}).status_code == 400
+    with pytest.raises(ValueError):
+        parse_deadline("31.12.9999 23:59", repo_now())

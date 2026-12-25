@@ -6,13 +6,16 @@ import asyncio
 from src.db import repo
 
 
-async def student_pending(uid: int) -> tuple[list[dict], bool]:
-    """(bajarilmagan faol uyga vazifalar — muddat bo'yicha tartiblangan, o'quvchi biror guruhga a'zomi)."""
-    user = await repo.get_user(uid)
+async def student_pending(uid: int, user: dict | None = None, names: dict[str, str] | None = None) -> tuple[list[dict], bool]:
+    """(bajarilmagan faol uyga vazifalar — muddat bo'yicha tartiblangan, o'quvchi biror guruhga a'zomi).
+    user — allaqachon o'qilgan (yangi) profil; names — berilsa, {guruh_id: nomi} bilan to'ldiriladi (qayta o'qimaslik uchun)."""
+    user = user or await repo.get_user(uid)
     gids = (user or {}).get("group_ids") or []
     if not gids:
         return [], False
     groups = await repo.get_groups(gids)
+    if names is not None:
+        names.update({g["id"]: g["name"] for g in groups.values()})
     live = [g["id"] for g in groups.values() if not g.get("is_archived")]
     if not live:
         return [], bool(groups)

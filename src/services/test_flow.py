@@ -52,7 +52,7 @@ async def create_test(draft: TestDraft, *, owner_id: int, group_id: str | None,
     return await repo.create_test(meta, draft.questions, draft.key)
 
 
-async def finish_test(bot: Bot, test: dict) -> dict:
+async def finish_test(bot: Bot, test: dict, budget_s: float = BROADCAST_BUDGET_S) -> dict:
     """Testni yakunlaydi, ustozga reyting yuboradi va o'quvchilarga ommaviy xabarni boshlaydi."""
     subs = await repo.list_test_submissions(test["id"]) if test["status"] != "finished" else []
     first = test["status"] != "finished" and await repo.claim_finish(test["id"], len(subs))
@@ -66,7 +66,7 @@ async def finish_test(bot: Bot, test: dict) -> dict:
             log.exception("hardest block failed")
             hardest = []
         await send_chunks(bot, test["owner_id"], texts.chunk(texts.ranking_lines(test, ranked, "🏁 Yakuniy natijalar") + hardest))
-    return await run_broadcast(bot, test)
+    return await run_broadcast(bot, test, budget_s)
 
 
 def non_solvers_of(test: dict, group: dict | None, solved: set[int]) -> list[tuple[int, str]]:
@@ -151,7 +151,7 @@ async def _report_undelivered(bot: Bot, test: dict, failed: list[int], names: di
                     "«To'liq natijalar» orqali ko'rishni ayting yoki botni qayta ishga tushirsin.")
 
 
-async def run_broadcast(bot: Bot, test: dict) -> dict:
+async def run_broadcast(bot: Bot, test: dict, budget_s: float = BROADCAST_BUDGET_S) -> dict:
     """Yakunlangan test: har bir o'quvchiga eng yaxshi natija + o'rin + butun guruh reytingi, TOPSHIRMAGANLARGA esa qizil
     «BAJARMADINGIZ» xabari; hammada «Bajarmaganlar» ro'yxati ko'rinadi. Vaqt byudjeti tugasa — cursor saqlanadi ('partial')."""
     claimed, bc = await repo.claim_broadcast(test["id"])
@@ -166,7 +166,7 @@ async def run_broadcast(bot: Bot, test: dict) -> dict:
     i = int(bc.get("cursor", 0))
     failed: list[int] = [int(u) for u in bc.get("failed", [])]
     while i < total:
-        if time.monotonic() - start > BROADCAST_BUDGET_S:
+        if time.monotonic() - start > budget_s:
             await repo.update_test(test["id"], {"broadcast": {"status": "partial", "cursor": i, "total": total, "failed": failed}})
             log.info("broadcast %s paused at %s/%s", test["id"], i, total)
             return {"status": "partial", "sent": i, "total": total}

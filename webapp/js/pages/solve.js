@@ -1,7 +1,7 @@
 // Testni yechish: savol matni bilan (KaTeX) yoki faqat javob varaqasi. Yopishqoq savollar navigatori, jonli taymer, natija halqasi.
 import {
   $, $$, ApiError, LETTERS, api, confirmDialog, esc, fmtDate, fmtNum, getMe, go, haptic, hideMainButton, mainButton, onLeave, pageHeader,
-  renderMath, toast, updateMainButton,
+  reload, renderMath, toast, updateMainButton,
 } from '../core.js';
 import { animateRings, badge, confetti, countdown, emptyState, icon, iconBox, ring } from '../ui.js';
 import { bindOtp, otpHtml } from '../otp.js';
@@ -14,7 +14,7 @@ function examOn(view) {
   view.classList.add('exam');
   onLeave(() => { document.documentElement.classList.remove('exam-on'); view.classList.remove('exam'); });
 }
-const examHead = (test, sub) => `<header class="ex-top"><img src="img/ibratli.webp" alt="" width="72" height="72">
+const examHead = (test, sub) => `<header class="ex-top"><img src="img/ibratli-216.webp" alt="" width="72" height="72">
   <div class="min-w-0"><div class="ex-eyebrow">IBRATLI STUDY</div><h1 class="ex-title">${esc(test.title)}</h1>
   <p class="ex-sub">${sub}</p></div></header>`;
 
@@ -101,7 +101,10 @@ function renderSheet(view, test, questions, access, attempt) {
   const qt = test.question_types;
   const total = qt.length;
   const byNum = Object.fromEntries((questions || []).map((q) => [q.num, q]));
-  const storeKey = `ans_${test.code}`;
+  // Javoblar aynan shu urinishga bog'lanadi: bitta telefondagi boshqa o'quvchiga yoki keyingi urinishga o'tib qolmasin
+  const storePrefix = `ans_${test.code}`;
+  const storeKey = attempt ? `${storePrefix}_${attempt.started_at}` : storePrefix;
+  try { Object.keys(localStorage).filter((k) => k.startsWith(storePrefix) && k !== storeKey).forEach((k) => localStorage.removeItem(k)); } catch { /* */ }
   let answers = {};
   try { answers = JSON.parse(localStorage.getItem(storeKey) || '{}'); } catch { answers = {}; }
 
@@ -203,7 +206,19 @@ function renderSheet(view, test, questions, access, attempt) {
   const guard = attempt ? startGuard(view, `guard_${test.code}_${attempt.started_at}`) : null;
   if (guard) onLeave(() => guard.stop());
 
+  const RETRY_MS = 40_000;   // server vaqt tugagach yana 45 soniya qabul qiladi
+  let sending = false, autoDue = false, netFailed = false;
   const send = async (auto) => {
+    if (sending) { autoDue = autoDue || auto; return; }   // qo'sh bosish / qo'lda yuborish paytida vaqt tugashi
+    sending = true;
+    $('#finish', view).disabled = true;
+    try { await submit(auto); } finally {
+      sending = false;
+      const f = $('#finish', view); if (f) f.disabled = false;
+    }
+    if (autoDue && view.isConnected && $('#finish', view)) { autoDue = false; await send(true); }
+  };
+  const submit = async (auto) => {
     closeMathKb();
     const clean = Object.fromEntries(Object.entries(answers).filter(([, v]) => String(v || '').trim()));
     if (auto && !Object.keys(clean).length) {
@@ -214,24 +229,40 @@ function renderSheet(view, test, questions, access, attempt) {
       });
       return;
     }
+    const until = Date.now() + RETRY_MS;
     try {
-      const { submission } = await api('POST', `/tests/by-code/${test.code}/submit`, { answers: clean, away: guard?.payload() });
+      let submission;
+      for (;;) {
+        try {
+          ({ submission } = await api('POST', `/tests/by-code/${test.code}/submit`, { answers: clean, away: guard?.payload() }));
+          break;
+        } catch (e) {
+          const temporary = e.status === 0 || e.status === 429 || e.status >= 500;
+          netFailed = netFailed || temporary;
+          if (!auto || !temporary || Date.now() > until) throw e;
+          toast("Vaqt tugadi. Internet yo'q — javoblar qayta yuborilmoqda, ilovani yopmang", 'bad');
+          await new Promise((r) => { setTimeout(r, 2500); });
+        }
+      }
       try { localStorage.removeItem(storeKey); } catch { /* */ }
       guard?.stop(true);
       haptic('success');
       if (auto) toast('Vaqt tugadi — javoblaringiz avtomatik yuborildi', 'ok');
+      if (!view.isConnected) return;
       showResult(view, test, submission, false, false, questions, { allowed: submission.attempts_left > 0, used: submission.attempt_no, max: submission.max_attempts });
     } catch (e) {
       haptic('error');
       toast(e.message, 'bad');
+      // Vaqt tugagan yoki javob oldingi so'rovda yetib borgan bo'lishi mumkin — haqiqiy holatni serverdan olamiz
+      if (view.isConnected && (auto || (netFailed && e.status >= 400 && e.status < 500 && e.status !== 429))) reload();
     }
   };
 
   // ── taymer: boshlanganidan 1 soat (server vaqti bo'yicha, qurilma soati og'ishini hisobga olib) ──
   if (attempt) {
     const skew = new Date(attempt.expires_at).getTime() - new Date(attempt.server_now).getTime();
-    const stop = countdown($('#timer', view), new Date(Date.now() + skew).toISOString(), () => { stop(); send(true); });
-    onLeave(stop);
+    // setTimeout: vaqt allaqachon tugagan bo'lsa, countdown shu zahoti chaqiradi — sahifa avval to'liq tayyor bo'lsin
+    onLeave(countdown($('#timer', view), new Date(Date.now() + skew).toISOString(), () => setTimeout(() => send(true), 0)));
   } else if (hasDeadline && !access.late) {
     const stop = countdown($('#timer', view), test.deadline, () => toast("Muddat tugadi — javoblar qabul qilinmasligi mumkin", 'bad'));
     onLeave(stop);
@@ -284,9 +315,10 @@ function renderSheet(view, test, questions, access, attempt) {
   async function finishBtn() {
     closeMathKb();
     const missing = total - answered();
+    const note = test.max_attempts > 1 ? 'Eng yaxshi natijangiz hisobga olinadi.' : "Qayta yuborib bo'lmaydi.";
     const ok = await confirmDialog(missing
-      ? `${missing} ta savol javobsiz qoldi. Baribir yuborasizmi? Qayta yuborib bo'lmaydi.`
-      : "Javoblarni yuborasizmi? Qayta yuborib bo'lmaydi.");
+      ? `${missing} ta savol javobsiz qoldi. Baribir yuborasizmi? ${note}`
+      : `Javoblarni yuborasizmi? ${note}`);
     if (!ok) return;
     await send(false);
   }
