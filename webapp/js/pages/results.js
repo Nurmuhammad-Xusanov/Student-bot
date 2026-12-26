@@ -17,7 +17,9 @@ export default async function results(view) {
     });
     return;
   }
-  view.innerHTML = pageHeader('Natijalarim', count) + `<div class="space-y-2.5">${list.map((r) => `
+  const mistakes = list.reduce((s, r) => s + (r.mistakes || 0), 0);
+  view.innerHTML = pageHeader('Natijalarim', count) + (mistakes
+    ? `<button class="btn btn-primary mb-3 w-full" data-go="practice">${icon('target', 18)} Xatolar ustida ishlash · ${mistakes}</button>` : '') + `<div class="space-y-2.5">${list.map((r) => `
     <${r.review ? `button data-go="review/${r.test_id}"` : 'div'} class="card flex w-full items-center gap-3.5 p-3.5 text-left">
       ${pctBox(r.percent)}
       <div class="min-w-0 flex-1">

@@ -6,7 +6,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Path
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from pydantic import BaseModel, Field
 
 from src.bot.loader import bot_session
@@ -17,7 +17,9 @@ from src.db import repo
 from src.services import matrix as mx
 from src.services.deadlines import DEADLINE_RESET
 from src.services.integrity import analyze
+from src.services import practice
 from src.services.overview import student_pending
+from src.services.practice import review_status
 from src.services.report_flow import send_report
 from src.services.roles import can_manage
 from src.services.submission_flow import (SubmitError, attempt_state, check_access, close_at, max_attempts_of, submit,
@@ -27,6 +29,7 @@ from src.web.auth import Actor, current_actor, teacher_actor
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api")
+TEST_ID = r"^t_[A-Za-z0-9]{1,40}$"   # repo.create_test beradigan ID (yo'l ajratuvchi yoki band nomlar o'tmasin)
 
 
 # ───────────────────────────── modellar ─────────────────────────────
@@ -155,15 +158,6 @@ async def me(actor: Actor = Depends(current_actor)) -> dict:
             "groups": [{"id": g["id"], "name": g["name"]} for g in groups.values() if not g.get("is_archived")]}
 
 
-def review_status(t: dict) -> tuple[bool, str]:
-    """O'quvchi o'z javoblarini to'g'ri javoblar bilan ko'ra oladimi: test yakunlangan va kalit ochiq bo'lsa."""
-    if t["status"] != "finished":
-        return False, "To'g'ri javoblar ustoz testni yakunlagandan keyin ko'rinadi."
-    if not t.get("reveal_key", True):
-        return False, "Ustoz bu test uchun to'g'ri javoblarni yopgan."
-    return True, ""
-
-
 @router.get("/my/progress")
 async def my_progress(actor: Actor = Depends(current_actor)) -> dict:
     """O'quvchi uchun: har bir guruhda ketma-ket vazifalar (streak), oylik reyting o'rni, nishonlar va oylik reyting."""
@@ -204,7 +198,8 @@ async def my_results(actor: Actor = Depends(current_actor)) -> dict:
         out.append({"test_id": s["test_id"], "code": s["test_code"], "title": s["test_title"],
                     "correct": s["correct"], "total": s["total"], "bonus": s.get("bonus", 0),
                     "percent": s["percent"], "late": s.get("is_late", False), "submitted_at": s["submitted_at"],
-                    "status": t["status"] if t else None, "review": can, "review_note": why})
+                    "status": t["status"] if t else None, "review": can, "review_note": why,
+                    "mistakes": len(practice.left_nums(t, s))})   # hali to'g'rilanmagan xatolar (mashq uchun)
     return {"results": out}
 
 
@@ -217,7 +212,34 @@ async def my_review(tid: str, actor: Actor = Depends(current_actor)) -> dict:
     can, why = review_status(t)
     if not can:
         raise HTTPException(403, why)
-    return await mx.detail_payload(t, sub)
+    return {**await mx.detail_payload(t, sub), "mistakes": len(practice.left_nums(t, sub))}
+
+
+# ───────────────────────────── o'quvchi: xatolar ustida ishlash ─────────────────────────────
+
+class PracticeAnswer(BaseModel):
+    test_id: str = Field(pattern=TEST_ID)
+    num: int = Field(ge=1, le=1000)
+    answer: str = Field("", max_length=500)   # bo'sh — «bilmayman»
+
+
+@router.get("/my/practice")
+async def practice_overview(actor: Actor = Depends(current_actor)) -> dict:
+    return await practice.overview(actor.uid)
+
+
+@router.get("/my/practice/questions")
+async def practice_questions(test_id: Annotated[str | None, Query(pattern=TEST_ID)] = None,
+                             actor: Actor = Depends(current_actor)) -> dict:
+    return await practice.questions(actor.uid, test_id)
+
+
+@router.post("/my/practice/check")
+async def practice_check(body: PracticeAnswer, actor: Actor = Depends(current_actor)) -> dict:
+    res = await practice.check(actor.uid, body.test_id, body.num, body.answer)
+    if res is None:
+        raise HTTPException(404, "Bu savol mashq ro'yxatida yo'q.")
+    return res
 
 
 # ───────────────────────────── o'quvchi: yechish ─────────────────────────────

@@ -11,7 +11,7 @@ import string
 from datetime import datetime, timedelta, timezone
 from typing import Any, Iterable
 
-from google.api_core.exceptions import AlreadyExists
+from google.api_core.exceptions import AlreadyExists, NotFound
 from google.cloud.firestore_v1 import Query
 from google.cloud.firestore_v1.base_query import FieldFilter
 from google.cloud.firestore_v1.field_path import FieldPath
@@ -696,6 +696,15 @@ def create_submission(sub: dict, max_attempts: int = 1, expected_no: int | None 
 @aio
 def get_submission(sid: str) -> dict | None:
     return _d(db().collection(SUBS).document(sid).get())
+
+
+@aio
+def mark_fixed(sid: str, num: int) -> None:
+    """Xatolar ustida ishlash: savol mashqda to'g'ri yechildi (natija shu orada o'chirilgan bo'lsa — jim o'tadi)."""
+    try:
+        db().collection(SUBS).document(sid).update({"fixed": ArrayUnion([int(num)])})
+    except NotFound:
+        pass
 
 
 @aio

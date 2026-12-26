@@ -53,6 +53,7 @@ Running cost: **$0 / month**.
 - **Attempts:** the teacher allows 1 – 3 attempts per test; the best one counts. Ties are broken by best-attempt number, then time spent.
 - **Deadline reminders:** 3 hours and 1 hour before the deadline, with a "Work now" button. Missing the deadline triggers a clear warning and a late-submission button when allowed.
 - **Final results:** when a test closes, the whole group receives the full ranking, including who did not do it.
+- **Mistake practice:** students re-solve the questions they got wrong in finished tests, with instant feedback. Solved ones leave the list; scores and rankings never change.
 - **Progress:** current streak of on-time submissions, monthly leaderboard and badges (streaks, perfect scores, month leaders).
 
 <p align="center">

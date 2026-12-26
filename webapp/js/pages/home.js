@@ -70,6 +70,11 @@ async function studentHome(view, me) {
       <span class="min-w-0 flex-1"><span class="block text-[15px] font-bold">${g.streak ? `${g.streak} ta ketma-ket vazifa` : 'Oylik reyting'}${g.place ? ` · ${g.place}/${g.board_n}-o'rin` : ''}</span>
         <span class="block truncate text-xs text-muted">${esc(g.name)}${g.badges.length ? ' · ' + esc(g.badges.join(' · ')) : ''}</span></span>
       <span class="text-muted">${icon('chevron-right', 18)}</span></button>`).join('') : '';
+  const mistakes = results.reduce((s, r) => s + (r.mistakes || 0), 0);
+  const practiceCard = mistakes ? `<button class="tap card mb-3 flex w-full items-center gap-3.5 p-3.5 text-left" data-go="practice">
+      ${iconBox('target', 'rose', 20)}<span class="min-w-0 flex-1"><span class="block text-[15px] font-bold">Xatolar ustida ishlash</span>
+        <span class="block truncate text-xs text-muted">${mistakes} ta savolni qayta yechib ko'ring</span></span>
+      <span class="text-muted">${icon('chevron-right', 18)}</span></button>` : '';
   const n = results.length;
   const avg = n ? results.reduce((s, r) => s + r.percent, 0) / n : null;
   const tone = pctTone(avg);
@@ -80,7 +85,7 @@ async function studentHome(view, me) {
         <span class="min-w-0 flex-1"><span class="block truncate text-[15px] font-semibold">${esc(t.title)}</span>
           <span class="block truncate text-xs text-muted">${t.group ? esc(t.group) + ' · ' : ''}${t.deadline ? fmtDate(t.deadline) + (t.late ? ' · o\'tib ketgan' : ' gacha') : 'muddat belgilanmagan'}</span></span>
         <span class="text-muted">${icon('chevron-right', 18)}</span></button>`).join('')}</div></div>` : '';
-  view.innerHTML = wrap(`${header(me)}${hw}${progCard}
+  view.innerHTML = wrap(`${header(me)}${hw}${practiceCard}${progCard}
     <div class="card mb-3 p-4">
       <div class="flex items-end justify-between">
         <div><div class="text-xs font-medium text-muted">O'rtacha natija</div>

@@ -2093,3 +2093,79 @@ def test_far_dates_are_rejected(env, api):
     assert api("PATCH", f"/api/tests/{t['id']}", ADMIN, json={"late_until": "9999-12-31T23:59:00Z"}).status_code == 400
     with pytest.raises(ValueError):
         parse_deadline("31.12.9999 23:59", repo_now())
+
+
+def test_practice_mistakes(env, api):
+    """Xatolar ustida ishlash: faqat yakunlangan va kaliti ochiq testlar; to'g'ri yechilgani ro'yxatdan chiqadi; natija o'zgarmaydi."""
+    from src.core.test_draft import from_quick_key, parse_test_json
+    from src.db import repo
+    from src.services.test_flow import create_test
+    run, kid, other = asyncio.run, 9141, 9142
+    g = run(repo.create_group(ADMIN, "Mashq guruhi"))
+    for u, nm in ((kid, "Mashqchi Bola"), (other, "Boshqa Bola")):
+        register(env, u, nm)
+        run(repo.add_member(g["id"], u, nm))
+    draft = parse_test_json({"title": "Mashq testi", "questions": [
+        {"type": "choice", "text": "1+1?", "options": {"A": "1", "B": "2"}, "answer": "B"},
+        {"type": "open", "text": "1/2 + 1/4?", "answer": ["3/4", "0.75"]},
+        {"type": "choice", "text": "2+2?", "options": {"A": "4", "B": "5", "C": "6"}, "answer": "A"}]})
+    t = run(create_test(draft, owner_id=ADMIN, group_id=g["id"]))
+    sheet = run(create_test(from_quick_key("Matnsiz varaqa", {1: "a", 2: "b"}), owner_id=ADMIN, group_id=g["id"]))
+    for x, answers in ((t, {"1": "a", "3": "a"}), (sheet, {"1": "b"})):
+        assert api("POST", f"/api/tests/by-code/{x['code']}/start", kid).status_code == 200
+        assert api("POST", f"/api/tests/by-code/{x['code']}/submit", kid, json={"answers": answers}).status_code == 200
+
+    def check(uid, num, answer="", tid=t["id"]):
+        return api("POST", "/api/my/practice/check", uid, json={"test_id": tid, "num": num, "answer": answer})
+
+    # Test hali davom etyapti — savol ham, javob ham berilmaydi
+    assert api("GET", "/api/my/practice", kid).json() == {"tests": [], "left": 0, "total": 0}
+    assert api("GET", f"/api/my/practice/questions?test_id={t['id']}", kid).json()["questions"] == []
+    assert check(kid, 1).status_code == 404
+    for x in (t, sheet):
+        run(repo.update_test(x["id"], {"status": "finished"}))
+
+    before = run(repo.get_submission(repo.submission_id(t["id"], kid)))
+    ov = api("GET", "/api/my/practice", kid).json()
+    assert [(x["test_id"], x["left"], x["total"]) for x in ov["tests"]] == [(t["id"], 2, 2)]     # matnsiz varaqa kirmaydi
+    assert {r["test_id"]: r["mistakes"] for r in api("GET", "/api/my/results", kid).json()["results"]} == {t["id"]: 2, sheet["id"]: 0}
+    assert api("GET", f"/api/my/results/{t['id']}", kid).json()["mistakes"] == 2
+    qs = api("GET", "/api/my/practice/questions", kid).json()
+    assert sorted(q["num"] for q in qs["questions"]) == [1, 2] and qs["left"] == 2
+    assert all(set(q) == {"test_id", "title", "num", "type", "options_count", "text", "options"} for q in qs["questions"])
+
+    assert check(kid, 1, "a").json() == {"correct": False, "answer": ["b"]}
+    assert check(kid, 2).json() == {"correct": False, "answer": ["3/4", "0.75"]}      # «bilmayman»
+    assert api("GET", "/api/my/practice", kid).json()["left"] == 2
+    assert check(kid, 2, "0,75").json()["correct"] is True and check(kid, 2, "3/4").json()["correct"] is True
+    assert [q["num"] for q in api("GET", f"/api/my/practice/questions?test_id={t['id']}", kid).json()["questions"]] == [1]
+    assert check(kid, 1, "B").json()["correct"] is True
+    assert api("GET", "/api/my/practice", kid).json()["left"] == 0
+    after = run(repo.get_submission(repo.submission_id(t["id"], kid)))
+    assert sorted(after.pop("fixed")) == [1, 2] and after == before                    # ball, foiz, xatolar o'zgarmaydi
+
+    # To'g'ri yechilgan savol, yechmagan o'quvchi, matnsiz test, yopilgan kalit, g'alati ID — 404/422
+    assert check(kid, 3, "a").status_code == 404 and check(other, 1, "b").status_code == 404
+    assert check(kid, 2, "b", sheet["id"]).status_code == 404
+    for tid in ("__x__", "a/b", "..", "", "t_" + "x" * 99):
+        assert check(kid, 1, "b", tid).status_code == 422, tid
+    assert api("GET", "/api/my/practice/questions?test_id=__x__", kid).status_code == 422
+    assert check(kid, 10 ** 9).status_code == 422 and check(kid, 1, "x" * 501).status_code == 422
+    run(repo.update_test(t["id"], {"reveal_key": False}))
+    assert check(kid, 1, "b").status_code == 404 and api("GET", "/api/my/practice", kid).json()["tests"] == []
+    run(repo.mark_fixed("yoq_1", 1))                                                     # o'chirilgan natija — xatosiz
+
+
+def test_practice_session_is_capped(env, api):
+    from src.core.test_draft import parse_test_json
+    from src.db import repo
+    from src.services import practice
+    from src.services.test_flow import create_test
+    register(env, 9151, "Ko'p Xatoli")
+    draft = parse_test_json({"title": "Katta test", "questions": [
+        {"type": "choice", "text": f"{i}?", "options": {"A": "1", "B": "2"}, "answer": "A"} for i in range(30)]})
+    t = asyncio.run(create_test(draft, owner_id=ADMIN, group_id=None))
+    web_submit(api, t["code"], 9151, {"answers": {"1": "a"}})
+    asyncio.run(repo.update_test(t["id"], {"status": "finished"}))
+    d = api("GET", "/api/my/practice/questions", 9151).json()
+    assert d["left"] == 29 and len(d["questions"]) == practice.SESSION_MAX == len({q["num"] for q in d["questions"]})

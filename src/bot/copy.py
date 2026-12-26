@@ -71,6 +71,8 @@ def help_text(role: str) -> str:
             "• Formulali va ochiq savollar uchun 📱 Ilovadan foydalaning</blockquote>\n"
             "<b>📈 Natijalarim</b>\n"
             "<blockquote>Barcha yechgan testlar. Ustoz testni yakunlagach to'g'ri javoblar va xatolaringiz ko'rinadi.</blockquote>\n"
+            "<b>🎯 Xatolar ustida ishlash</b>\n"
+            "<blockquote>Yakunlangan testlardagi xato savollaringizni 📱 Ilovada qayta yeching. Natijangiz va reytingga ta'sir qilmaydi.</blockquote>\n"
             "⚠️ Har bir testga faqat <b>1 marta</b> javob berish mumkin.\n\n" + privacy
         )
     admin = ("\n\n<b>🛡 Super-admin</b>\n<blockquote>/admin — ustozlarni boshqarish\n/gen_teacher — ustozlik havolasi\n"

@@ -102,6 +102,7 @@ export function renderDetail(view, d, own = false) {
         ${r.late ? badge('Kechikkan', 'warn', 'alarm-clock') : ''}
       </div>
     </div>
+    ${own && d.mistakes ? `<button class="btn btn-primary mb-3 w-full" data-go="practice/${d.test.id}">${icon('target', 18)} Xatolarni qayta yechish · ${d.mistakes}</button>` : ''}
     <div class="card mb-3 p-4"><div class="mb-3 flex items-center gap-2 text-[15px] font-bold">${icon('layout-grid', 18)} Savollar xaritasi</div>
       <div class="qmap" id="qmap">${d.questions.map((q) => `<button class="qcell ${q.ok ? 'ok' : q.given ? 'bad' : 'na'}" data-n="${q.num}">${q.num}</button>`).join('')}</div></div>
     <div class="space-y-3" id="qlist">${d.questions.map((q) => {
